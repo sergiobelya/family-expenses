@@ -1,5 +1,6 @@
 parameters:
     app.expense.amount.max: 100000000
+    app.expense.allocations.max_rows: 20
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'

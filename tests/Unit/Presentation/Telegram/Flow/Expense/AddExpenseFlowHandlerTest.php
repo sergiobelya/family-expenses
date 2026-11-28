@@ -9,6 +9,7 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraft;
 use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -72,11 +73,11 @@ final class AddExpenseFlowHandlerTest extends TestCase
 
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertIsArray($initialDraftState);
-        self::assertSame('store', $initialDraftState['step']);
+        self::assertSame(ExpenseDraftStep::STORE, $initialDraftState['step']);
         self::assertNotNull($initialDraftState['purchase_date']);
         self::assertNotNull($savedDraft->purchaseDate);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
-        self::assertSame('store', $savedDraft->currentStep);
+        self::assertSame(ExpenseDraftStep::STORE, $savedDraft->currentStep);
         self::assertSame('00:00:00', $savedDraft->purchaseDate->format('H:i:s'));
         self::assertSame('Europe/Warsaw', $savedDraft->purchaseDate->getTimezone()->getName());
         self::assertSame(51, $savedDraft->cardMessageId);
@@ -234,7 +235,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
         $draft->setCardMessage(40);
         $draft->setStatus(ExpenseDraftStatus::PAUSED);
 
@@ -267,7 +268,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('amount');
+        $draft->setStep(ExpenseDraftStep::AMOUNT);
         $draft->setCardMessage(40);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
@@ -279,7 +280,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
 
             public function supports(ExpenseDraft $draft): bool
             {
-                return $draft->currentStep === 'amount';
+                return $draft->currentStep === ExpenseDraftStep::AMOUNT;
             }
 
             public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraft $draft): ExpenseDraft
@@ -318,7 +319,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
         $draft->setCardMessage(41);
         $draft->setStatus(ExpenseDraftStatus::PAUSED);
 
@@ -349,7 +350,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
         $draft->setCardMessage(41);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
@@ -383,7 +384,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $repository->method('find')->willReturn($draft);
@@ -416,7 +417,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $repository->method('find')->willReturn($draft);

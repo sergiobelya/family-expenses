@@ -13,8 +13,10 @@ readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface
     private const string PREFIX = 'expense:draft:';
     private const int TTL_SECONDS = 86400; // 24 hours
 
-    public function __construct(private ClientInterface $redis)
-    {
+    public function __construct(
+        private ClientInterface $redis,
+        private ExpenseDraftSerializer $serializer
+    ) {
     }
 
     public function find(UserId $userId, FamilyId $familyId): ?ExpenseDraft
@@ -30,7 +32,7 @@ readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface
             return null;
         }
 
-        return ExpenseDraft::fromArray($decoded);
+        return $this->serializer->deserialize($decoded);
     }
 
     /**
@@ -45,7 +47,7 @@ readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface
     public function save(ExpenseDraft $draft): void
     {
         $key = self::PREFIX . $draft->userId->toRfc4122() . ':' . $draft->familyId->toRfc4122();
-        $encoded = json_encode($draft->toArray(), JSON_THROW_ON_ERROR);
+        $encoded = json_encode($this->serializer->serialize($draft), JSON_THROW_ON_ERROR);
 
         $ttl = $this->calculateTtl($draft);
         $this->redis->setex($key, $ttl, $encoded);

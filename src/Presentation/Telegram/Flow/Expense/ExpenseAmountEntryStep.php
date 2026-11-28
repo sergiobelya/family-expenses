@@ -4,6 +4,8 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftAllocation;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -23,12 +25,15 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         private ExpenseDraftCallbackData $callbackData,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
+        private ExpenseCategoryPickerScreen $categoryPickerScreen,
+        private ExpenseSplitEditorScreen $splitScreen,
+        private MoneyAmountFormatter $amountFormatter,
     ) {
     }
 
     public function supports(ExpenseDraft $draft): bool
     {
-        return $draft->currentStep === 'amount' || $this->currencySelectionFlow->supports($draft);
+        return $draft->currentStep === ExpenseDraftStep::AMOUNT || $this->currencySelectionFlow->supports($draft);
     }
 
     public function handle(
@@ -63,7 +68,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
             return $draft;
         }
 
-        if ($draft->currentStep === 'amount' && $update->text !== null) {
+        if ($draft->currentStep === ExpenseDraftStep::AMOUNT && $update->text !== null) {
             return $this->handleAmountInput($context, $draft, $update->text);
         }
 
@@ -95,11 +100,46 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
             return $draft;
         }
 
-        $draft->setAmount($amount->toDecimalString(), $currency);
-        $draft->setStep($draft->returnStep ?? 'category');
-        $this->renderNextStep($context, $draft);
+        $this->saveAmount($context, $draft, $amount->toDecimalString(), $currency);
 
         return $draft;
+    }
+
+    private function saveAmount(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraft $draft,
+        string $amount,
+        string $currency
+    ): void {
+        if (count($draft->categoryAllocations) === 1) {
+            $allocation = $draft->categoryAllocations[0];
+            $draft->setCategoryAllocations([
+                new ExpenseDraftAllocation($allocation->categoryId, $amount),
+            ], $draft->categoryCustomized);
+        }
+        $hasSplit = count($draft->categoryAllocations) > 1;
+        $draft->setAmount($amount, $currency);
+        if ($hasSplit) {
+            $this->showSplitTotalChanged($context, $draft, $amount, $currency);
+            return;
+        }
+
+        $draft->setStep($this->returnStep($draft));
+        $this->renderNextStep($context, $draft);
+    }
+
+    private function showSplitTotalChanged(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraft $draft,
+        string $amount,
+        string $currency
+    ): void {
+        $draft->setStep(ExpenseDraftStep::SPLIT);
+        $notice = $this->translator->trans('expense.add.split.total_changed', [
+            '%{amount}' => $this->amountFormatter->formatNumber($amount, $currency, $context->language),
+            '%{currency}' => $currency,
+        ], null, $context->language);
+        $draft->setCardMessage($this->splitScreen->renderEditor($context, $draft, $draft->cardMessageId, notice: $notice));
     }
 
     private function handleCallback(
@@ -173,7 +213,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
             return;
         }
 
-        $draft->setStep($draft->returnStep ?? 'category');
+        $draft->setStep($this->returnStep($draft));
         $this->renderNextStep($context, $draft);
     }
 
@@ -185,7 +225,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
     ): void {
         $this->answerCallback($callbackQueryId);
         $isReviewBack = $action === CallbackActions::EXPENSE_AMOUNT_BACK_REVIEW_ACTION;
-        $draft->setStep($isReviewBack ? 'review' : 'store');
+        $draft->setStep($isReviewBack ? ExpenseDraftStep::REVIEW : ExpenseDraftStep::STORE);
         if (!$isReviewBack) {
             $messageId = $this->storePickerScreen->renderList($context, $draft, $draft->cardMessageId);
             $draft->setCardMessage($messageId);
@@ -211,13 +251,23 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
     private function renderNextStep(TelegramFamilyMemberContext $context, ExpenseDraft $draft): void
     {
         $messageId = match ($draft->currentStep) {
-            'store' => $this->storePickerScreen->renderList($context, $draft, $draft->cardMessageId),
-            'category' => $this->draftScreen->renderCategoryPrompt($context, $draft, $draft->cardMessageId),
+            ExpenseDraftStep::STORE => $this->storePickerScreen->renderList($context, $draft, $draft->cardMessageId),
+            ExpenseDraftStep::CATEGORY => $this->categoryPickerScreen->render($context, $draft, $draft->cardMessageId),
+            ExpenseDraftStep::REVIEW => $this->draftScreen->renderReviewSummary($context, $draft, $draft->cardMessageId),
             default => $draft->cardMessageId ?? throw new \LogicException(
-                sprintf('No renderer is available for expense draft step "%s".', $draft->currentStep)
+                sprintf('No renderer is available for expense draft step "%s".', $draft->currentStep->value),
             ),
         };
         $draft->setCardMessage($messageId);
+    }
+
+    private function returnStep(ExpenseDraft $draft): ExpenseDraftStep
+    {
+        if ($draft->returnStep === null || $draft->returnStep === '') {
+            return ExpenseDraftStep::CATEGORY;
+        }
+
+        return ExpenseDraftStep::tryFrom($draft->returnStep) ?? ExpenseDraftStep::CATEGORY;
     }
 
     private function answerCallback(string $callbackQueryId): void

@@ -22,6 +22,7 @@ use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Expense\Domain\ExpenseDraftStatus;
 use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
 use App\Family\Domain\Entity\Family;
@@ -54,7 +55,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
         $draft->setCardMessage(51);
         $storeId = StoreId::generate();
         $callbackData = new ExpenseDraftCallbackData();
@@ -84,7 +85,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
         $draft->setCardMessage(51);
         $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Market'), $context->user->getId());
         $categoryId = CategoryId::generate();
@@ -118,7 +119,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         );
 
         self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
-        self::assertSame('amount', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::AMOUNT, $draft->currentStep);
         self::assertSame('amount', $draft->awaitingInput);
         self::assertSame($store->getId(), $draft->storeId);
         self::assertSame($categoryId, $draft->defaultCategoryId);
@@ -129,7 +130,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store_search', 'store_search');
+        $draft->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->setCardMessage(51);
 
         $catalog = $this->createMock(CatalogRepositoryInterface::class);
@@ -155,7 +156,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
         $step->handle($this->message('  market  '), $context, $draft);
 
-        self::assertSame('store_search', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::STORE_SEARCH, $draft->currentStep);
         self::assertSame('market', $draft->storeSearchQuery);
     }
 
@@ -163,7 +164,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store_search', 'store_search');
+        $draft->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->setCardMessage(51);
         $store = Store::create(
             $context->activeFamily->getId(),
@@ -209,7 +210,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
         $step->handle($this->message('market'), $context, $draft);
 
-        self::assertSame('store', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::STORE, $draft->currentStep);
         self::assertNull($draft->storeSearchQuery);
         self::assertIsString($renderedText);
         self::assertStringContainsString('expense.add.store.search.unavailable', $renderedText);
@@ -222,7 +223,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store_search', 'store_search');
+        $draft->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->setCardMessage(51);
 
         $catalog = $this->createMock(CatalogRepositoryInterface::class);
@@ -266,7 +267,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store_search', 'store_search');
+        $draft->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->setStoreSearchQuery('market');
         $draft->setCardMessage(51);
         $stateData = null;
@@ -298,7 +299,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         );
 
         self::assertSame(ExpenseDraftStatus::PAUSED, $draft->status);
-        self::assertSame('store', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::STORE, $draft->currentStep);
         self::assertSame('store', $draft->returnStep);
         self::assertIsArray($stateData);
         self::assertSame('market', $stateData['value']);
@@ -310,7 +311,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('store', null, 'store');
+        $draft->setStep(ExpenseDraftStep::STORE, null, 'store');
         $draft->setStatus(ExpenseDraftStatus::PAUSED);
         $draft->setCardMessage(51);
         $store = Store::create($context->activeFamily->getId(), StoreName::fromString('New Market'), $context->user->getId());
@@ -366,7 +367,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $return->handle($context, $this->returnContext($draft), (string) $store->getId());
 
         self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
-        self::assertSame('amount', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::AMOUNT, $draft->currentStep);
         self::assertSame($store->getId(), $draft->storeId);
         self::assertSame($categoryId, $draft->defaultCategoryId);
         self::assertSame(70, $draft->cardMessageId);

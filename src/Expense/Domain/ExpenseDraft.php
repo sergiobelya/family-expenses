@@ -7,7 +7,6 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use DateTimeImmutable;
-use DateTimeInterface;
 
 /**
  * Expense draft data stored in Redis.
@@ -20,13 +19,14 @@ use DateTimeInterface;
  */
 final class ExpenseDraft
 {
-    private function __construct(
+    /** @internal Use createNew() for new drafts; Redis hydration uses its serializer. */
+    public function __construct(
         public ExpenseDraftStatus $status,
         public UserId $userId,
         public FamilyId $familyId,
         public int $telegramUserId,
         public int $chatId,
-        public string $currentStep,
+        public ExpenseDraftStep $currentStep,
         public ?string $awaitingInput,
         public ?string $returnStep,
         public ?int $cardMessageId,
@@ -36,7 +36,7 @@ final class ExpenseDraft
         public ?string $storeSearchQuery,
         public ?string $amount,
         public ?string $currency,
-        /** @var list<array{category_id: string, amount: string}> */
+        /** @var list<ExpenseDraftAllocation> */
         public array $categoryAllocations,
         public bool $categoryCustomized,
         public ?DateTimeImmutable $purchaseDate,
@@ -46,6 +46,7 @@ final class ExpenseDraft
         public DateTimeImmutable $expiresAt,
         public ?string $currencySearchQuery = null,
         public int $currencyPage = 0,
+        public ExpenseDraftCategoryState $categoryFlow = new ExpenseDraftCategoryState(),
     ) {
     }
 
@@ -66,7 +67,7 @@ final class ExpenseDraft
             familyId: $familyId,
             telegramUserId: $telegramUserId,
             chatId: $chatId,
-            currentStep: '',
+            currentStep: ExpenseDraftStep::INITIAL,
             awaitingInput: null,
             returnStep: null,
             cardMessageId: null,
@@ -93,7 +94,7 @@ final class ExpenseDraft
         $this->updatedAt = new DateTimeImmutable();
     }
 
-    public function setStep(string $step, ?string $awaitingInput = null, ?string $returnStep = null): void
+    public function setStep(ExpenseDraftStep $step, ?string $awaitingInput = null, ?string $returnStep = null): void
     {
         $this->currentStep = $step;
         $this->awaitingInput = $awaitingInput;
@@ -163,9 +164,24 @@ final class ExpenseDraft
         $this->updatedAt = new DateTimeImmutable();
     }
 
-    /**
-     * @param list<array{category_id: string, amount: string}> $allocations
-     */
+    public function setCategoryFlowState(
+        ?string $searchQuery,
+        int $page,
+        ?CategoryId $targetCategoryId = null,
+        ?int $targetRow = null,
+        bool $useRemaining = false
+    ): void {
+        $nextState = new ExpenseDraftCategoryState($searchQuery, max(0, $page), $targetCategoryId, $targetRow, $useRemaining);
+        if ($this->categoryFlow->equals($nextState)) {
+            return;
+        }
+
+        $this->categoryFlow = $nextState;
+        $this->cardRevision++;
+        $this->updatedAt = new DateTimeImmutable();
+    }
+
+    /** @param list<ExpenseDraftAllocation> $allocations */
     public function setCategoryAllocations(array $allocations, bool $customized = true): void
     {
         $this->categoryAllocations = $allocations;
@@ -195,118 +211,8 @@ final class ExpenseDraft
         return (new DateTimeImmutable()) >= $this->expiresAt;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function toArray(): array
-    {
-        return [
-            'status' => $this->status->value,
-            'user_id' => $this->userId->toRfc4122(),
-            'family_id' => $this->familyId->toRfc4122(),
-            'telegram_user_id' => $this->telegramUserId,
-            'chat_id' => $this->chatId,
-            'current_step' => $this->currentStep,
-            'awaiting_input' => $this->awaitingInput,
-            'return_step' => $this->returnStep,
-            'card_message_id' => $this->cardMessageId,
-            'card_revision' => $this->cardRevision,
-            'store_id' => $this->storeId?->toRfc4122(),
-            'default_category_id' => $this->defaultCategoryId?->toRfc4122(),
-            'store_search_query' => $this->storeSearchQuery,
-            'amount' => $this->amount,
-            'currency' => $this->currency,
-            'currency_search_query' => $this->currencySearchQuery,
-            'currency_page' => $this->currencyPage,
-            'category_allocations' => $this->categoryAllocations,
-            'category_customized' => $this->categoryCustomized,
-            'purchase_date' => $this->purchaseDate?->format(DateTimeImmutable::RFC3339),
-            'idempotency_key' => $this->idempotencyKey,
-            'created_at' => $this->createdAt->format(DateTimeImmutable::RFC3339),
-            'updated_at' => $this->updatedAt->format(DateTimeImmutable::RFC3339),
-            'expires_at' => $this->expiresAt->format(DateTimeImmutable::RFC3339),
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     */
-    public static function fromArray(array $payload): self
-    {
-        return new self(
-            status: ExpenseDraftStatus::from((string) ($payload['status'] ?? 'active')),
-            userId: UserId::fromString((string) ($payload['user_id'] ?? '')),
-            familyId: FamilyId::fromString((string) ($payload['family_id'] ?? '')),
-            telegramUserId: (int) ($payload['telegram_user_id'] ?? 0),
-            chatId: (int) ($payload['chat_id'] ?? 0),
-            currentStep: (string) ($payload['current_step'] ?? ''),
-            awaitingInput: $payload['awaiting_input'] ?? null,
-            returnStep: $payload['return_step'] ?? null,
-            cardMessageId: $payload['card_message_id'] ?? null,
-            cardRevision: (int) ($payload['card_revision'] ?? 0),
-            storeId: isset($payload['store_id']) ? StoreId::fromString((string) $payload['store_id']) : null,
-            defaultCategoryId: isset($payload['default_category_id'])
-                ? CategoryId::fromString((string) $payload['default_category_id'])
-                : null,
-            storeSearchQuery: isset($payload['store_search_query']) ? (string) $payload['store_search_query'] : null,
-            amount: $payload['amount'] ?? null,
-            currency: $payload['currency'] ?? null,
-            currencySearchQuery: isset($payload['currency_search_query'])
-                ? (string) $payload['currency_search_query']
-                : null,
-            currencyPage: max(0, (int) ($payload['currency_page'] ?? 0)),
-            categoryAllocations: self::parseAllocations($payload),
-            categoryCustomized: (bool) ($payload['category_customized'] ?? false),
-            purchaseDate: self::parseDate($payload['purchase_date'] ?? null),
-            idempotencyKey: (string) ($payload['idempotency_key'] ?? ''),
-            createdAt: self::parseRequiredDate($payload['created_at'] ?? '2026-01-01T00:00:00+00:00'),
-            updatedAt: self::parseRequiredDate($payload['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
-            expiresAt: self::parseRequiredDate($payload['expires_at'] ?? '2026-01-01T00:00:00+00:00'),
-        );
-    }
-
     private static function generateIdempotencyKey(): string
     {
         return bin2hex(random_bytes(16));
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     * @return list<array{category_id: string, amount: string}>
-     */
-    private static function parseAllocations(array $payload): array
-    {
-        $raw = $payload['category_allocations'] ?? [];
-        if (!is_array($raw) || empty($raw)) {
-            return [];
-        }
-
-        $result = [];
-        foreach ($raw as $item) {
-            if (is_array($item) && isset($item['category_id'], $item['amount'])) {
-                $result[] = [
-                    'category_id' => (string) $item['category_id'],
-                    'amount' => (string) $item['amount'],
-                ];
-            }
-        }
-
-        return $result;
-    }
-
-    private static function parseDate(?string $value): ?DateTimeImmutable
-    {
-        if (!$value) {
-            return null;
-        }
-
-        $date = DateTimeImmutable::createFromFormat(DateTimeInterface::RFC3339, $value);
-        return $date ?: new DateTimeImmutable($value);
-    }
-
-    private static function parseRequiredDate(string $value): DateTimeImmutable
-    {
-        $date = DateTimeImmutable::createFromFormat(DateTimeInterface::RFC3339, $value);
-        return $date ?: new DateTimeImmutable($value);
     }
 }

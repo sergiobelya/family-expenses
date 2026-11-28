@@ -5,6 +5,7 @@ namespace App\Expense\Application;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Expense\Domain\ExpenseDraftStatus;
 use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
 use DateTimeImmutable;
@@ -62,7 +63,7 @@ final readonly class ExpenseDraftService
         FamilyId $familyId,
         int $telegramUserId,
         int $chatId,
-        string $initialStep,
+        ExpenseDraftStep $initialStep,
         DateTimeImmutable $purchaseDate
     ): ExpenseDraft {
         $this->authorization->assertMember($familyId, $requestedByUserId);

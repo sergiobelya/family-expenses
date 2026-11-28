@@ -7,13 +7,17 @@ use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftAllocation;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftSerializer;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ExpenseDraft::class)]
+#[CoversClass(ExpenseDraftSerializer::class)]
 final class ExpenseDraftTest extends TestCase
 {
     public function testCreateNewDraftIsActive(): void
@@ -52,9 +56,9 @@ final class ExpenseDraftTest extends TestCase
     public function testSetStepIncrementsRevision(): void
     {
         $draft = $this->createDraft();
-        $draft->setStep('AE-06', 'amount');
+        $draft->setStep(ExpenseDraftStep::AMOUNT, 'amount');
 
-        self::assertSame('AE-06', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::AMOUNT, $draft->currentStep);
         self::assertSame('amount', $draft->awaitingInput);
         self::assertSame(1, $draft->cardRevision);
     }
@@ -62,7 +66,7 @@ final class ExpenseDraftTest extends TestCase
     public function testSettingCardMessageDoesNotInvalidateDraftCallbacks(): void
     {
         $draft = $this->createDraft();
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
         $revision = $draft->cardRevision;
         $draft->setCardMessage(123);
 
@@ -96,8 +100,8 @@ final class ExpenseDraftTest extends TestCase
     {
         $draft = $this->createDraft();
         $allocations = [
-            ['category_id' => 'cat-uuid', 'amount' => '100.00'],
-            ['category_id' => 'cat-uuid-2', 'amount' => '25.50'],
+            new ExpenseDraftAllocation(CategoryId::generate(), '100.00'),
+            new ExpenseDraftAllocation(CategoryId::generate(), '25.50'),
         ];
         $draft->setCategoryAllocations($allocations);
 
@@ -127,7 +131,7 @@ final class ExpenseDraftTest extends TestCase
     public function testIsExpired(): void
     {
         $past = (new DateTimeImmutable())->modify('-1 second');
-        $draft = ExpenseDraft::fromArray([
+        $draft = (new ExpenseDraftSerializer())->deserialize([
             'status' => 'active',
             'user_id' => UserId::generate()->toRfc4122(),
             'family_id' => FamilyId::generate()->toRfc4122(),
@@ -153,20 +157,24 @@ final class ExpenseDraftTest extends TestCase
         self::assertTrue($draft->isExpired());
     }
 
-    public function testToArrayAndFromArrayRoundTrip(): void
+    public function testSerializerRoundTrip(): void
     {
         $storeId = StoreId::generate();
         $defaultCategoryId = CategoryId::generate();
+        $allocationCategoryId = CategoryId::generate();
         $draft = $this->createDraft();
         $draft->setStore($storeId, $defaultCategoryId);
         $draft->setStoreSearchQuery('market');
         $draft->setCurrencySearchQuery('pound');
         $draft->setCurrencyPage(1);
+        $draft->setCategoryFlowState('food', 2, $defaultCategoryId, 1, true);
         $draft->setAmount('125.50', 'PLN');
-        $draft->setStep('AE-08');
+        $draft->setCategoryAllocations([new ExpenseDraftAllocation($allocationCategoryId, '125.50')]);
+        $draft->setStep(ExpenseDraftStep::AMOUNT);
         $draft->setPurchaseDate(new DateTimeImmutable('2026-06-15', new DateTimeZone('UTC')));
 
-        $array = $draft->toArray();
+        $serializer = new ExpenseDraftSerializer();
+        $array = $serializer->serialize($draft);
         self::assertSame('active', $array['status']);
         self::assertSame('125.50', $array['amount']);
         self::assertSame('PLN', $array['currency']);
@@ -175,8 +183,16 @@ final class ExpenseDraftTest extends TestCase
         self::assertSame('market', $array['store_search_query']);
         self::assertSame('pound', $array['currency_search_query']);
         self::assertSame(1, $array['currency_page']);
+        self::assertSame('food', $array['category_flow']['search_query']);
+        self::assertSame(2, $array['category_flow']['page']);
+        self::assertSame($defaultCategoryId->toRfc4122(), $array['category_flow']['target_category_id']);
+        self::assertSame(1, $array['category_flow']['target_row']);
+        self::assertTrue($array['category_flow']['use_remaining']);
+        self::assertSame([
+            ['category_id' => $allocationCategoryId->toRfc4122(), 'amount' => '125.50'],
+        ], $array['category_allocations']);
 
-        $restored = ExpenseDraft::fromArray($array);
+        $restored = $serializer->deserialize($array);
         self::assertSame($draft->status, $restored->status);
         self::assertTrue($draft->userId->equals($restored->userId));
         self::assertTrue($draft->familyId->equals($restored->familyId));
@@ -188,8 +204,17 @@ final class ExpenseDraftTest extends TestCase
         self::assertSame('market', $restored->storeSearchQuery);
         self::assertSame('pound', $restored->currencySearchQuery);
         self::assertSame(1, $restored->currencyPage);
+        self::assertSame('food', $restored->categoryFlow->searchQuery);
+        self::assertSame(2, $restored->categoryFlow->page);
+        self::assertNotNull($restored->categoryFlow->targetCategoryId);
+        self::assertTrue($defaultCategoryId->equals($restored->categoryFlow->targetCategoryId));
+        self::assertSame(1, $restored->categoryFlow->targetRow);
+        self::assertTrue($restored->categoryFlow->useRemaining);
         self::assertSame($draft->amount, $restored->amount);
         self::assertSame($draft->currency, $restored->currency);
+        self::assertCount(1, $restored->categoryAllocations);
+        self::assertTrue($allocationCategoryId->equals($restored->categoryAllocations[0]->categoryId));
+        self::assertSame('125.50', $restored->categoryAllocations[0]->amount);
         self::assertSame($draft->currentStep, $restored->currentStep);
         self::assertNotNull($draft->purchaseDate);
         self::assertNotNull($restored->purchaseDate);
@@ -222,7 +247,7 @@ final class ExpenseDraftTest extends TestCase
             'expires_at' => '2026-01-02T12:00:00+00:00',
         ];
 
-        $draft = ExpenseDraft::fromArray($array);
+        $draft = (new ExpenseDraftSerializer())->deserialize($array);
         self::assertSame(ExpenseDraftStatus::PAUSED, $draft->status);
         self::assertNull($draft->storeId);
         self::assertNull($draft->purchaseDate);

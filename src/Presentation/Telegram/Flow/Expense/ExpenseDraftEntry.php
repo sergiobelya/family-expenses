@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Expense\Domain\ExpenseDraftStatus;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use DateTimeImmutable;
@@ -39,7 +40,7 @@ final readonly class ExpenseDraftEntry
             $context->activeFamily->getId(),
             $context->telegramUserId,
             $context->chatId,
-            'store',
+            ExpenseDraftStep::STORE,
             new DateTimeImmutable('today', $context->activeFamily->getTimezone()->toDateTimeZone())
         );
         $this->draftCard->render($context, $draft, $messageId);

@@ -75,7 +75,7 @@ final class StoreNameInputHandler
 
         $data['value'] = $name->getValue();
         if ($matches !== []) {
-            $this->utils->getStateRepository()->set($this->utils->state($context, 'warning', $data));
+            $this->utils->setState($this->utils->newState($context, 'warning', $data));
             $operation = ($data['operation'] ?? 'create') === 'rename' ? 'rename' : 'create';
             $builder = new InlineKeyboardBuilder()
                 ->button(
@@ -103,10 +103,8 @@ final class StoreNameInputHandler
         $this->save($context, $data, $renderList, $renderDetails);
     }
 
-    /**
-     * @param array<string, mixed> $data
-     * @return array{name: string, id: Uuid}|null
-     */
+    /** @param array<string, mixed> $data
+     * @return array{name: string, id: Uuid}|null */
     private function findConflictingStore(
         FamilyId $familyId,
         CatalogName $name,
@@ -136,7 +134,7 @@ final class StoreNameInputHandler
         Uuid $existingStoreId
     ): void {
         $data['value'] = $value;
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'hard_conflict', $data));
+        $this->utils->setState($this->utils->newState($context, 'hard_conflict', $data));
         $builder = new InlineKeyboardBuilder()
             ->button(
                 $this->utils->trans('catalog.open_conflict'),

@@ -104,6 +104,7 @@ final readonly class CallbackActions
     public const string CATALOG_SEARCH_PREFIX = 'catalog:search:';
     public const string CATALOG_PAGE_PREFIX = 'catalog:page:';
     public const string CATALOG_RETURN_PREFIX = 'catalog:return:';
+    public const string CATALOG_RETURN_CATEGORY_PREFIX = 'catalog:return:category:';
 
     // ── Add Expense Flow ────────────────────────────────────────────────────
 
@@ -156,6 +157,15 @@ final readonly class CallbackActions
     public const string EXPENSE_CATEGORY_CREATE = 'exp:cat:create';
     public const string EXPENSE_CATEGORY_CREATE_QUERY = 'exp:cat:create:';
     public const string EXPENSE_CATEGORY_SPLIT = 'exp:cat:split';
+    public const string EXPENSE_CATEGORY_SELECT_ACTION_PREFIX = 'k';
+    public const string EXPENSE_CATEGORY_CONTINUE_ACTION = 'kc';
+    public const string EXPENSE_CATEGORY_SEARCH_ACTION = 'kq';
+    public const string EXPENSE_CATEGORY_SEARCH_BACK_ACTION = 'kb';
+    public const string EXPENSE_CATEGORY_PAGE_ACTION_PREFIX = 'kp:';
+    public const string EXPENSE_CATEGORY_CREATE_ACTION = 'kn';
+    public const string EXPENSE_CATEGORY_CREATE_QUERY_ACTION = 'knq';
+    public const string EXPENSE_CATEGORY_SPLIT_ACTION = 'ks';
+    public const string EXPENSE_CATEGORY_BACK_ACTION = 'ka';
 
     // Split (AE-09)
     public const string EXPENSE_SPLIT_ADD = 'exp:split:add';
@@ -166,6 +176,17 @@ final readonly class CallbackActions
     public const string EXPENSE_SPLIT_PICK_SEARCH = 'exp:split:search';
     public const string EXPENSE_SPLIT_PICK_PREFIX = 'exp:split:pick:';
     public const string EXPENSE_SPLIT_USE_REMAINING = 'exp:split:use:remaining';
+    public const string EXPENSE_SPLIT_ADD_ACTION = 'sa';
+    public const string EXPENSE_SPLIT_ADD_REMAINING_ACTION = 'sr';
+    public const string EXPENSE_SPLIT_REMOVE_ACTION_PREFIX = 'srm:';
+    public const string EXPENSE_SPLIT_EDIT_ACTION_PREFIX = 'se:';
+    public const string EXPENSE_SPLIT_DONE_ACTION = 'sd';
+    public const string EXPENSE_SPLIT_SEARCH_ACTION = 'ss';
+    public const string EXPENSE_SPLIT_SEARCH_BACK_ACTION = 'sb';
+    public const string EXPENSE_SPLIT_PICK_BACK_ACTION = 'st';
+    public const string EXPENSE_SPLIT_USE_REMAINING_ACTION = 'su';
+    public const string EXPENSE_SPLIT_BACK_ACTION = 'sk';
+    public const string EXPENSE_SPLIT_AMOUNT_BACK_ACTION = 'sba';
 
     // Review (AE-10)
     public const string EXPENSE_CONFIRM = 'exp:confirm';

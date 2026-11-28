@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Expense\Domain;
+
+enum ExpenseDraftStep: string
+{
+    case INITIAL = '';
+    case STORE = 'store';
+    case STORE_SEARCH = 'store_search';
+    case AMOUNT = 'amount';
+    case CATEGORY = 'category';
+    case CATEGORY_SEARCH = 'category_search';
+    case CURRENCY_LIST = 'currency_list';
+    case CURRENCY_SEARCH = 'currency_search';
+    case SPLIT = 'split';
+    case SPLIT_PICK_CATEGORY = 'split_pick_category';
+    case SPLIT_SEARCH = 'split_search';
+    case SPLIT_AMOUNT = 'split_amount';
+    case REVIEW = 'review';
+    case UNKNOWN = 'unknown';
+}

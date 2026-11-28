@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Catalog\StoreEntryScreen;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -24,7 +25,7 @@ final readonly class ExpenseStoreCreationHandoff
         ExpenseDraft $draft,
         ?string $prefillName = null
     ): void {
-        $draft->setStep('store', null, 'store');
+        $draft->setStep(ExpenseDraftStep::STORE, null, 'store');
         $this->draftService->pauseDraft($draft, $context->user->getId());
 
         $returnContext = [

@@ -8,6 +8,7 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraft;
 use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -26,7 +27,7 @@ final class ExpenseDraftServiceTest extends TestCase
                 self::assertTrue($draft->userId->equals($userId));
                 self::assertTrue($draft->familyId->equals($familyId));
                 self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
-                self::assertSame('store', $draft->currentStep);
+                self::assertSame(ExpenseDraftStep::STORE, $draft->currentStep);
                 self::assertSame($purchaseDate, $draft->purchaseDate);
 
                 return true;
@@ -39,11 +40,11 @@ final class ExpenseDraftServiceTest extends TestCase
             $familyId,
             123456,
             111,
-            'store',
+            ExpenseDraftStep::STORE,
             $purchaseDate
         );
 
-        self::assertSame('store', $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::STORE, $draft->currentStep);
         self::assertSame($purchaseDate, $draft->purchaseDate);
     }
 }

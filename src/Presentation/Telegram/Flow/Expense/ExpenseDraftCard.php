@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use LogicException;
 
@@ -35,12 +36,14 @@ final readonly class ExpenseDraftCard
         $step = $this->stepRouter->resolve($draft);
         if ($step !== null) {
             $renderedMessageId = $step->render($context, $draft, $messageId, $errorKey);
-        } elseif ($draft->currentStep === 'store') {
+        } elseif ($draft->currentStep === ExpenseDraftStep::STORE) {
             $renderedMessageId = $this->screen->renderDraft($context, $draft, $messageId, $errorKey);
-        } elseif ($draft->currentStep === 'amount') {
+        } elseif ($draft->currentStep === ExpenseDraftStep::AMOUNT) {
             $renderedMessageId = $this->screen->renderAmountPrompt($context, $draft, $messageId, $errorKey);
-        } elseif ($draft->currentStep === 'category') {
+        } elseif ($draft->currentStep === ExpenseDraftStep::CATEGORY) {
             $renderedMessageId = $this->screen->renderCategoryPrompt($context, $draft, $messageId, $errorKey);
+        } elseif ($draft->currentStep === ExpenseDraftStep::REVIEW) {
+            $renderedMessageId = $this->screen->renderReviewSummary($context, $draft, $messageId);
         } else {
             throw new LogicException('No renderer is registered for the current expense draft step.');
         }

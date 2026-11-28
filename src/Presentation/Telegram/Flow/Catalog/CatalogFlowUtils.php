@@ -27,11 +27,6 @@ final readonly class CatalogFlowUtils
     ) {
     }
 
-    public function getStateRepository(): UserInteractionStateRepository
-    {
-        return $this->stateRepository;
-    }
-
     /**
      * @param array<string, mixed> $markup
      * @param array<string, mixed> $params
@@ -85,7 +80,7 @@ final readonly class CatalogFlowUtils
             } elseif ($messageId !== null) {
                 $data['message_id'] = $messageId;
             }
-            $this->stateRepository->set($this->state($context, $current->step, $data));
+            $this->stateRepository->set($this->newState($context, $current->step, $data));
         }
     }
 
@@ -97,14 +92,24 @@ final readonly class CatalogFlowUtils
     /**
      * @param array<string, mixed> $data
      */
-    public function state(TelegramFamilyMemberContext $context, string $step, array $data): UserInteractionState
+    public function newState(TelegramFamilyMemberContext $context, string $step, array $data): UserInteractionState
     {
-        $old = $this->stateRepository->get($context->telegramUserId);
+        $old = $this->getState($context);
         if (!array_key_exists('message_id', $data) && isset($old?->data['message_id'])) {
             $data['message_id'] = $old->data['message_id'];
         }
 
         return new UserInteractionState($context->telegramUserId, self::FLOW_NAME, $step, $data);
+    }
+
+    public function getState(TelegramFamilyMemberContext $context): ?UserInteractionState
+    {
+        return $this->stateRepository->get($context->telegramUserId);
+    }
+
+    public function setState(UserInteractionState $state): void
+    {
+        $this->stateRepository->set($state);
     }
 
     /** @return array<string, mixed> */

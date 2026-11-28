@@ -4,7 +4,6 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Domain\ExpenseDraft;
 use App\Expense\Domain\Entity\ExpenseStore;
-use App\Expense\Domain\Entity\ExpenseCategory;
 use App\Family\Domain\Entity\Family;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
@@ -75,7 +74,7 @@ final readonly class ExpenseCardRenderer
     /**
      * Builds the card text body from the draft data.
      *
-     * @param list<array{category: ExpenseCategory, amount: string}>|null $allocations
+     * @param list<ExpenseCategoryAllocationView>|null $allocations
      */
     public function buildCardText(
         Family $family,
@@ -115,12 +114,12 @@ final readonly class ExpenseCardRenderer
             if (count($allocations) === 1) {
                 $a = $allocations[0];
                 $lines[] = '🏷 ' . $this->translator->trans('expense.add.category.label') . ': '
-                    . $this->escape($a['category']->getName());
+                    . $this->escape($a->categoryName);
             } else {
                 $lines[] = '🏷 ' . $this->translator->trans('expense.add.category.label') . ':';
                 foreach ($allocations as $a) {
-                    $lines[] = '  • ' . $this->escape($a['category']->getName())
-                        . ' — ' . $this->amountFormatter->format($a['amount'], $draft->currency ?? 'PLN', $locale);
+                    $lines[] = '  • ' . $this->escape($a->categoryName)
+                        . ' — ' . $this->amountFormatter->format($a->amount, $draft->currency ?? 'PLN', $locale);
                 }
             }
         } else {

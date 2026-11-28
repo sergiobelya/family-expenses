@@ -37,7 +37,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     public function renderList(TelegramFamilyMemberContext $context, int $page, ?string $notice = null): void
     {
         $familyId = $context->activeFamily->getId();
-        $state = $this->utils->getStateRepository()->get($context->telegramUserId);
+        $state = $this->utils->getState($context);
         $entries = $this->catalog->findStores($familyId);
         $start = $page * CatalogFlowUtils::PAGE_SIZE;
         $entries = array_slice($entries, $start, CatalogFlowUtils::PAGE_SIZE);
@@ -45,7 +45,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         $text = $this->buildListText($context, $entries, $notice);
         $keyboard = $this->buildListKeyboard($entries, $page, $start, $familyId);
 
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'list', ['type' => 'store', 'page' => $page]));
+        $this->utils->setState($this->utils->newState($context, 'list', ['type' => 'store', 'page' => $page]));
         $this->utils->render($context, $text, $keyboard, $state);
     }
 
@@ -124,7 +124,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     public function renderDetails(TelegramFamilyMemberContext $context, Uuid $id, ?string $notice = null): void
     {
         $familyId = $context->activeFamily->getId();
-        $state = $this->utils->getStateRepository()->get($context->telegramUserId);
+        $state = $this->utils->getState($context);
         $returnContext = $state?->data['expense_return_context'] ?? null;
         $entry = $this->catalog->findStore($familyId, new StoreId($id));
         if ($entry === null) {
@@ -156,7 +156,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
                 CallbackActions::CATALOG_RETURN_PREFIX . 'expense'
             );
         }
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'store_details', $stateData));
+        $this->utils->setState($this->utils->newState($context, 'store_details', $stateData));
         if ($notice !== null) {
             $text .= "\n\n" . $this->utils->trans($notice);
         }
@@ -170,7 +170,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
         }
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'delete_confirmation', [
+        $this->utils->setState($this->utils->newState($context, 'delete_confirmation', [
             'type' => 'store',
             'id' => (string) $id,
         ]));
@@ -228,7 +228,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         if ($expenseReturnContext !== null) {
             $data['expense_return_context'] = $expenseReturnContext;
         }
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'store_name', $data));
+        $this->utils->setState($this->utils->newState($context, 'store_name', $data));
         $prompt = $this->utils->namePrompt($value);
         if (is_string($expenseReturnContext['pause_message'] ?? null)) {
             $prompt = $expenseReturnContext['pause_message'] . "\n\n" . $prompt;
@@ -254,7 +254,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
 
     public function startSearch(TelegramFamilyMemberContext $context): void
     {
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'search', [
+        $this->utils->setState($this->utils->newState($context, 'search', [
             'type' => 'store',
         ]));
         $this->utils->render(

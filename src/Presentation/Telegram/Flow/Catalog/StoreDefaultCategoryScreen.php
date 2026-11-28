@@ -66,7 +66,7 @@ final class StoreDefaultCategoryScreen
                 'callback_data' => CallbackActions::CATALOG_DEFAULT_CATEGORY_PREFIX . ':new:' . $storeId,
             ]]]
         );
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'default_category', [
+        $this->utils->setState($this->utils->newState($context, 'default_category', [
             'store_id' => (string) $storeId,
             'query' => $query,
             'page' => $page,

@@ -43,6 +43,7 @@ class CallbackDataLengthTest extends TestCase
         CallbackActions::CATALOG_SEARCH_PREFIX,
         CallbackActions::CATALOG_PAGE_PREFIX,
         CallbackActions::CATALOG_RETURN_PREFIX,
+        CallbackActions::CATALOG_RETURN_CATEGORY_PREFIX,
         CallbackActions::FAMILY_SELECT_PREFIX,
         CallbackActions::FAMILY_SELECT_FOR_EXPENSE_PREFIX,
         CallbackActions::FAMILY_SELECT_FOR_EXPENSE_ADD_PREFIX,

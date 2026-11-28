@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -22,7 +23,7 @@ final readonly class ExpenseCurrencySelectionFlow
 
     public function supports(ExpenseDraft $draft): bool
     {
-        return in_array($draft->currentStep, ['currency_list', 'currency_search'], true);
+        return in_array($draft->currentStep, [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_SEARCH], true);
     }
 
     public function render(
@@ -32,8 +33,8 @@ final readonly class ExpenseCurrencySelectionFlow
         ?string $errorKey = null
     ): int {
         return match ($draft->currentStep) {
-            'currency_list' => $this->screen->renderCurrencyList($context, $draft, $messageId, $errorKey),
-            'currency_search' => $this->screen->renderCurrencySearch($context, $draft, $messageId, $errorKey),
+            ExpenseDraftStep::CURRENCY_LIST => $this->screen->renderCurrencyList($context, $draft, $messageId, $errorKey),
+            ExpenseDraftStep::CURRENCY_SEARCH => $this->screen->renderCurrencySearch($context, $draft, $messageId, $errorKey),
             default => throw new \LogicException('The draft is not in a currency selection step.'),
         };
     }
@@ -43,12 +44,12 @@ final readonly class ExpenseCurrencySelectionFlow
         ExpenseDraft $draft,
         ?string $text
     ): bool {
-        if (!in_array($draft->currentStep, ['currency_list', 'currency_search'], true) || $text === null) {
+        if (!in_array($draft->currentStep, [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_SEARCH], true) || $text === null) {
             return false;
         }
 
-        if ($draft->currentStep === 'currency_list') {
-            $draft->setStep('currency_search', 'currency_search', $draft->returnStep);
+        if ($draft->currentStep === ExpenseDraftStep::CURRENCY_LIST) {
+            $draft->setStep(ExpenseDraftStep::CURRENCY_SEARCH, 'currency_search', $draft->returnStep);
         }
 
         $query = trim($text);
@@ -153,7 +154,7 @@ final readonly class ExpenseCurrencySelectionFlow
         $returnStep = $draft->returnStep;
         $draft->setCurrencySearchQuery(null);
         $draft->setCurrencyPage(0);
-        $draft->setStep('currency_list', null, $returnStep);
+        $draft->setStep(ExpenseDraftStep::CURRENCY_LIST, null, $returnStep);
         $this->renderCurrencyList($context, $draft);
     }
 
@@ -179,7 +180,7 @@ final readonly class ExpenseCurrencySelectionFlow
         $this->answerCallback($callbackQueryId);
         $returnStep = $draft->returnStep;
         $draft->setCurrencySearchQuery(null);
-        $draft->setStep('currency_search', 'currency_search', $returnStep);
+        $draft->setStep(ExpenseDraftStep::CURRENCY_SEARCH, 'currency_search', $returnStep);
         $this->renderCurrencySearch($context, $draft);
     }
 
@@ -192,7 +193,7 @@ final readonly class ExpenseCurrencySelectionFlow
         $returnStep = $draft->returnStep;
         $draft->setCurrencySearchQuery(null);
         $draft->setCurrencyPage(0);
-        $draft->setStep('amount', $draft->amount === null ? 'amount' : null, $returnStep);
+        $draft->setStep(ExpenseDraftStep::AMOUNT, $draft->amount === null ? 'amount' : null, $returnStep);
         $this->renderAmount($context, $draft);
     }
 
@@ -212,7 +213,7 @@ final readonly class ExpenseCurrencySelectionFlow
 
         $this->answerCallback($callbackQueryId);
         $selectedCurrency = (string) ($draft->currency ?? $context->activeFamily->getDefaultExpenseCurrency());
-        if ($selectedCurrency === (string) $currency && $draft->currentStep === 'amount') {
+        if ($selectedCurrency === (string) $currency && $draft->currentStep === ExpenseDraftStep::AMOUNT) {
             return;
         }
 
@@ -230,7 +231,7 @@ final readonly class ExpenseCurrencySelectionFlow
         $draft->setCurrency((string) $currency);
         $draft->setCurrencySearchQuery(null);
         $draft->setCurrencyPage(0);
-        $draft->setStep('amount', $draft->amount === null ? 'amount' : null, $returnStep);
+        $draft->setStep(ExpenseDraftStep::AMOUNT, $draft->amount === null ? 'amount' : null, $returnStep);
 
         if ($draft->amount === null || $selectedCurrency === (string) $currency) {
             return null;

@@ -7,6 +7,7 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Catalog\Domain\Entity\Store;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -45,7 +46,7 @@ final readonly class ExpenseStoreReturn
         if (
             $draft === null
             || $draft->status !== ExpenseDraftStatus::PAUSED
-            || $draft->currentStep !== 'store'
+            || $draft->currentStep !== ExpenseDraftStep::STORE
             || $draft->returnStep !== 'store'
             || !hash_equals($draft->idempotencyKey, (string) ($returnContext['draft_token'] ?? ''))
             || $draft->telegramUserId !== $context->telegramUserId
@@ -74,14 +75,17 @@ final readonly class ExpenseStoreReturn
         ));
         if ($store === null) {
             $this->draftService->resumeDraft($draft, $context->user->getId());
-            $draft->setStep('store');
+            $draft->setStep(ExpenseDraftStep::STORE);
             $this->draftCard->render($context, $draft, $draft->cardMessageId, 'expense.add.store.unavailable_generic');
             return;
         }
 
         $this->draftService->resumeDraft($draft, $context->user->getId());
         $draft->setStore($store->getId(), $store->getDefaultCategoryId());
-        $draft->setStep((string) ($returnContext['return_step'] ?? 'amount'), 'amount');
+        $draft->setStep(
+            ExpenseDraftStep::tryFrom((string) ($returnContext['return_step'] ?? '')) ?? ExpenseDraftStep::AMOUNT,
+            'amount'
+        );
         $this->draftCard->reanchor($context, $draft);
     }
 

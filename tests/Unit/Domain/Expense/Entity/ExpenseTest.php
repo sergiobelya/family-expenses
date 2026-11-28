@@ -17,7 +17,7 @@ use App\Expense\Domain\Entity\ExpenseStore;
 use App\Expense\Domain\Event\ExpenseCreated;
 use App\Expense\Domain\Event\ExpenseDeleted;
 use App\Expense\Domain\Event\ExpenseEdited;
-use App\Expense\Domain\Exception\AllocationReconciliationException;
+use App\Core\Domain\Exception\InvalidValueException;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -129,7 +129,7 @@ final class ExpenseTest extends TestCase
             ),
         ];
 
-        $this->expectException(AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         Expense::create(
             familyId: $this->familyId,
             authorUserId: $this->userId,
@@ -154,7 +154,7 @@ final class ExpenseTest extends TestCase
             ),
         ];
 
-        $this->expectException(AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         Expense::create(
             familyId: $this->familyId,
             authorUserId: $this->userId,
@@ -285,7 +285,7 @@ final class ExpenseTest extends TestCase
             ),
         ];
 
-        $this->expectException(AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         $expense->edit(
             store: $this->store,
             amount: $this->amount,

@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Family\Application\Query\GetActiveFamilyCountQuery;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -72,7 +73,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
 
         $this->createScreen($telegram, $dispatcher)->renderList($context, $draft, null);
 
@@ -133,7 +134,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
 
         $screen = $this->createScreen(
             $telegram,
@@ -186,7 +187,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
 
         $this->createScreen($telegram, $dispatcher)->renderList($context, $draft, null);
 
@@ -240,7 +241,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             $context->chatId,
             new \DateTimeImmutable()
         );
-        $draft->setStep('store');
+        $draft->setStep(ExpenseDraftStep::STORE);
 
         $this->createScreen($telegram, $dispatcher)->renderList($context, $draft, null);
 

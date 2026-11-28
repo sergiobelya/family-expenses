@@ -9,6 +9,7 @@ use App\Catalog\Domain\Entity\Store;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -35,7 +36,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
     public function supports(ExpenseDraft $draft): bool
     {
-        return in_array($draft->currentStep, ['store', 'store_search'], true);
+        return in_array($draft->currentStep, [ExpenseDraftStep::STORE, ExpenseDraftStep::STORE_SEARCH], true);
     }
 
     public function handle(
@@ -47,7 +48,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
             return $this->handleCallback($update, $context, $draft);
         }
 
-        if ($draft->currentStep !== 'store_search' || $update->text === null) {
+        if ($draft->currentStep !== ExpenseDraftStep::STORE_SEARCH || $update->text === null) {
             $this->draftScreen->showUnexpectedInput($context, $draft);
             return $draft;
         }
@@ -61,7 +62,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        if ($draft->currentStep === 'store_search') {
+        if ($draft->currentStep === ExpenseDraftStep::STORE_SEARCH) {
             if ($draft->storeSearchQuery === null) {
                 return $this->pickerScreen->renderSearchPrompt($context, $draft, $messageId, $errorKey);
             }
@@ -122,7 +123,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
             $this->answerCallback($update);
             $draft->setStore($store->getId(), $store->getDefaultCategoryId());
-            $draft->setStep('amount', 'amount');
+            $draft->setStep(ExpenseDraftStep::AMOUNT, 'amount');
             $this->draftCard->render($context, $draft, $draft->cardMessageId);
             return $draft;
         }
@@ -138,7 +139,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         if ($action === CallbackActions::EXPENSE_STORE_SEARCH_ACTION) {
             $this->answerCallback($update);
             $draft->setStoreSearchQuery(null);
-            $draft->setStep('store_search', 'store_search');
+            $draft->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
             $this->renderPrompt($context, $draft);
             return $draft;
         }
@@ -146,13 +147,13 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         if ($action === CallbackActions::EXPENSE_STORE_SEARCH_BACK_ACTION) {
             $this->answerCallback($update);
             $draft->setStoreSearchQuery(null);
-            $draft->setStep('store');
+            $draft->setStep(ExpenseDraftStep::STORE);
             return $this->renderList($context, $draft);
         }
 
         if ($action === CallbackActions::EXPENSE_STORE_CREATE_ACTION) {
             $this->answerCallback($update);
-            $prefillName = $draft->currentStep === 'store_search' ? $draft->storeSearchQuery : null;
+            $prefillName = $draft->currentStep === ExpenseDraftStep::STORE_SEARCH ? $draft->storeSearchQuery : null;
             $this->creationHandoff->start($context, $draft, $prefillName);
             return $draft;
         }
@@ -195,7 +196,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         [$results, $noticeKey] = $this->findMatches($context, $query);
         if ($noticeKey === 'expense.add.store.search.unavailable') {
             $draft->setStoreSearchQuery(null);
-            $draft->setStep('store');
+            $draft->setStep(ExpenseDraftStep::STORE);
 
             return $this->renderList(
                 $context,

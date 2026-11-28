@@ -382,7 +382,7 @@ final class EditExpenseHandlerTest extends TestCase
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
         );
 
-        $this->expectException(\App\Expense\Domain\Exception\AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         ($this->handler)($command);
     }
 
