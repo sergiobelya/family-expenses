@@ -91,8 +91,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testEditExpenseSuccessfully(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
-            ->with($this->expense->getId())
+            ->method('findByIdAndFamily')
+            ->with($this->expense->getId(), $this->familyId)
             ->willReturn($this->expense);
 
         $newStore = new ExpenseStore(StoreId::generate(), 'Lidl', $this->familyId);
@@ -136,8 +136,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsMoreAllocationsThanConfiguredLimit(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
-            ->with($this->expense->getId())
+            ->method('findByIdAndFamily')
+            ->with($this->expense->getId(), $this->familyId)
             ->willReturn($this->expense);
         $this->storeRepository->expects($this->never())->method('findById');
         $this->categoryRepository->expects($this->never())->method('findById');
@@ -191,7 +191,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsExpenseNotFound(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn(null);
 
         $command = new EditExpenseCommand(
@@ -215,8 +216,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsNonAuthor(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
-            ->with($this->expense->getId())
+            ->method('findByIdAndFamily')
+            ->with($this->expense->getId(), $this->familyId)
             ->willReturn($this->expense);
 
         $this->authorization->expects($this->once())
@@ -244,7 +245,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsStoreNotFound(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $unknownStoreId = StoreId::generate();
@@ -274,7 +276,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsCategoryNotFound(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $this->storeRepository->expects($this->once())
@@ -308,7 +311,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsUnsupportedCurrency(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $command = new EditExpenseCommand(
@@ -333,7 +337,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsZeroAmount(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $command = new EditExpenseCommand(
@@ -358,7 +363,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsFutureDate(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $this->storeRepository->expects($this->once())
@@ -391,7 +397,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testRejectsMismatchedAllocations(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $this->storeRepository->expects($this->once())
@@ -423,7 +430,8 @@ final class EditExpenseHandlerTest extends TestCase
     public function testEditWithMultipleAllocations(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn($this->expense);
 
         $category2 = new ExpenseCategory(CategoryId::generate(), 'Transport', $this->familyId);

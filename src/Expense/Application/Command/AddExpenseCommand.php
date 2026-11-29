@@ -20,6 +20,35 @@ final readonly class AddExpenseCommand
         public string $currency,
         public array $allocations,
         public DateTimeImmutable $purchaseDate,
+        public ?string $idempotencyKey = null,
     ) {
+    }
+
+    /**
+     * @return array{
+     *     store_id: string,
+     *     amount: string,
+     *     currency: string,
+     *     allocations: list<array{category_id: string, amount: string}>,
+     *     purchase_date: string
+     * }
+     */
+    public function snapshot(): array
+    {
+        $allocations = [];
+        foreach ($this->allocations as $allocation) {
+            $allocations[] = [
+                'category_id' => $allocation->categoryId->toRfc4122(),
+                'amount' => $allocation->amount,
+            ];
+        }
+
+        return [
+            'store_id' => $this->storeId->toRfc4122(),
+            'amount' => $this->amount,
+            'currency' => $this->currency,
+            'allocations' => $allocations,
+            'purchase_date' => $this->purchaseDate->format('Y-m-d'),
+        ];
     }
 }

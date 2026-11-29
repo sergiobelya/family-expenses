@@ -80,8 +80,8 @@ final class DeleteExpenseHandlerTest extends TestCase
     public function testDeleteExpenseSuccessfully(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
-            ->with($this->expense->getId())
+            ->method('findByIdAndFamily')
+            ->with($this->expense->getId(), $this->familyId)
             ->willReturn($this->expense);
 
         $this->expenseRepository->expects($this->once())
@@ -121,7 +121,8 @@ final class DeleteExpenseHandlerTest extends TestCase
     public function testRejectsExpenseNotFound(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
+            ->method('findByIdAndFamily')
+            ->with(self::anything(), $this->familyId)
             ->willReturn(null);
 
         $command = new DeleteExpenseCommand(
@@ -138,8 +139,8 @@ final class DeleteExpenseHandlerTest extends TestCase
     public function testRejectsNonAuthor(): void
     {
         $this->expenseRepository->expects($this->once())
-            ->method('findById')
-            ->with($this->expense->getId())
+            ->method('findByIdAndFamily')
+            ->with($this->expense->getId(), $this->familyId)
             ->willReturn($this->expense);
 
         $this->authorization->expects($this->once())

@@ -9,6 +9,7 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use DateTimeImmutable;
 use DateTimeZone;
+use IntlDateFormatter;
 use RuntimeException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -128,7 +129,7 @@ final readonly class ExpenseCardRenderer
         }
 
         // Date line
-        $dateText = $this->formatDate($draft->purchaseDate, (string) $family->getTimezone());
+        $dateText = $this->formatDate($draft->purchaseDate, (string) $family->getTimezone(), $locale);
         $lines[] = '📅 ' . $dateText;
         $lines[] = '';
 
@@ -147,7 +148,7 @@ final readonly class ExpenseCardRenderer
     /**
      * Formats a date for display: "26 Oct 2026 (today)".
      */
-    public function formatDate(?DateTimeImmutable $date, ?string $timezone = null): string
+    public function formatDate(?DateTimeImmutable $date, ?string $timezone = null, string $locale = 'en'): string
     {
         if ($date === null) {
             return $this->translator->trans('expense.add.date.empty');
@@ -155,16 +156,27 @@ final readonly class ExpenseCardRenderer
 
         $dateTimezone = new DateTimeZone($timezone ?? date_default_timezone_get());
         $date = $date->setTimezone($dateTimezone);
-        $text = $date->format('j M Y');
+        $formatter = new IntlDateFormatter(
+            $locale,
+            IntlDateFormatter::NONE,
+            IntlDateFormatter::NONE,
+            $dateTimezone->getName(),
+            IntlDateFormatter::GREGORIAN,
+            'd MMM yyyy',
+        );
+        $text = $formatter->format($date);
+        if ($text === false) {
+            $text = $date->format('Y-m-d');
+        }
 
         // Check if today or yesterday
         $today = new DateTimeImmutable('today', $dateTimezone);
         $yesterday = $today->modify('-1 day');
 
         if ($date->format('Y-m-d') === $today->format('Y-m-d')) {
-            $text .= ' (' . $this->translator->trans('expense.add.date.today') . ')';
+            $text .= ' (' . $this->translator->trans('expense.add.date.today', [], null, $locale) . ')';
         } elseif ($date->format('Y-m-d') === $yesterday->format('Y-m-d')) {
-            $text .= ' (' . $this->translator->trans('expense.add.date.yesterday') . ')';
+            $text .= ' (' . $this->translator->trans('expense.add.date.yesterday', [], null, $locale) . ')';
         }
 
         return $text;
@@ -183,7 +195,9 @@ final readonly class ExpenseCardRenderer
         }
     }
 
-    /** @param array<string, mixed>|null $keyboard */
+    /**
+     * @param array<string, mixed>|null $keyboard
+     */
     private function sendReplacementCard(int $chatId, int $previousMessageId, string $text, ?array $keyboard): int
     {
         $newMessageId = $this->sendNewCard($chatId, $text, $keyboard);
@@ -194,7 +208,9 @@ final readonly class ExpenseCardRenderer
         return $newMessageId;
     }
 
-    /** @param array<string, mixed>|null $keyboard */
+    /**
+     * @param array<string, mixed>|null $keyboard
+     */
     private function sendNewCard(int $chatId, string $text, ?array $keyboard): int
     {
         $response = $this->telegramClient->sendMessage(
@@ -224,14 +240,20 @@ final readonly class ExpenseCardRenderer
         $builder = new InlineKeyboardBuilder();
         $lastRow = null;
         foreach ($buttons as $btn) {
-            $row = $btn['row'] ?? null;
-            if ($row !== null && $lastRow !== null && $row !== $lastRow) {
+            if (!isset($btn['row'])) {
+                $builder->row();
+                $builder->button($btn['text'], $btn['callback']);
+                $builder->row();
+                $lastRow = null;
+                continue;
+            }
+
+            $row = $btn['row'];
+            if ($lastRow !== null && $row !== $lastRow) {
                 $builder->row();
             }
             $builder->button($btn['text'], $btn['callback']);
-            if ($row !== null) {
-                $lastRow = $row;
-            }
+            $lastRow = $row;
         }
         return $builder->toArray();
     }

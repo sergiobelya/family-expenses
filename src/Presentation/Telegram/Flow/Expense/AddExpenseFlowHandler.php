@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -30,6 +31,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private MainMenuKeyboard $mainMenuKeyboard,
+        private ExpenseSaveScreen $saveScreen,
     ) {
     }
 
@@ -97,13 +99,8 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             return;
         }
 
-        if ($draft->status === ExpenseDraftStatus::SAVING) {
-            $this->screen->showSaveInProgress($context);
-            return;
-        }
-
-        if ($draft->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
-            $this->draftCard->showSaveUnknown($context, $session);
+        if (in_array($draft->status, [ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN], true)) {
+            $this->reconcileSaveState($context, $session);
             return;
         }
 
@@ -123,7 +120,10 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
 
         $step = $this->stepRouter->resolve($session);
         if ($step !== null) {
-            $this->saveSession($context, $step->handle($update, $context, $session));
+            $updatedSession = $step->handle($update, $context, $session);
+            if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
+                $this->saveSession($context, $updatedSession);
+            }
             return;
         }
 
@@ -154,6 +154,27 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         $draft = $session?->draft;
         $terminalDraft = $draft !== null && $draft->status->isTerminal();
         if ($callback !== null && ($draft === null || $terminalDraft)) {
+            if (
+                $draft?->status === ExpenseDraftStatus::SAVED
+                && $callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION
+                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+            ) {
+                $this->telegramClient->answerCallbackQuery($callbackQueryId);
+                $this->draftEntry->startDraft($context);
+                return;
+            }
+            if (
+                $draft?->status === ExpenseDraftStatus::SAVED
+                && $callback['action'] === CallbackActions::EXPENSE_OPEN_EXPENSE
+                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+            ) {
+                $this->telegramClient->answerCallbackQuery($callbackQueryId);
+                $this->telegramClient->sendMessage(
+                    $context->chatId,
+                    $this->screen->trans('main_menu.feature_coming_soon', $context),
+                );
+                return;
+            }
             $messageKey = $terminalDraft
                 ? 'expense.add.callback.stale'
                 : 'expense.add.expired.message';
@@ -194,6 +215,25 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         }
 
         if ($draft->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
+            if (
+                in_array($callback['action'], [
+                    CallbackActions::EXPENSE_RETRY_ACTION,
+                    CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION,
+                    CallbackActions::EXPENSE_CANCEL,
+                    CallbackActions::EXPENSE_CANCEL_YES,
+                    CallbackActions::EXPENSE_CANCEL_NO,
+                ], true)
+                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+            ) {
+                $step = $this->stepRouter->resolve($session);
+                if ($step !== null) {
+                    $updatedSession = $step->handle($update, $context, $session);
+                    if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
+                        $this->saveSession($context, $updatedSession);
+                    }
+                    return;
+                }
+            }
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
             $this->draftCard->showSaveUnknown($context, $session);
             return;
@@ -215,7 +255,10 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
 
         $step = $this->stepRouter->resolve($session);
         if ($step !== null) {
-            $this->saveSession($context, $step->handle($update, $context, $session));
+            $updatedSession = $step->handle($update, $context, $session);
+            if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
+                $this->saveSession($context, $updatedSession);
+            }
             return;
         }
 
@@ -260,6 +303,27 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $session->draft,
             $session->interaction
         );
+    }
+
+    private function reconcileSaveState(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
+    {
+        $status = $this->draftService->getSaveAttemptStatus(
+            $session->draft,
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+        );
+        if ($status === ExpenseSaveAttemptStatus::COMPLETED) {
+            $session->draft->setStatus(ExpenseDraftStatus::SAVED);
+            $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
+        } elseif ($status === ExpenseSaveAttemptStatus::PENDING) {
+            $session->draft->setStatus(ExpenseDraftStatus::SAVE_UNKNOWN);
+            $session->interaction->setCardMessage($this->saveScreen->showSaveUnknown($context, $session));
+        } else {
+            $session->draft->setStatus(ExpenseDraftStatus::ACTIVE);
+            $session->interaction->setStep(ExpenseDraftStep::REVIEW);
+            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+        }
+        $this->saveSession($context, $session);
     }
 
     private function entryIntent(?string $text, TelegramUserContext $context): ?ExpenseEntryIntent

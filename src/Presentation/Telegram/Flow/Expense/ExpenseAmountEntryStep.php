@@ -37,13 +37,13 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draftSession
     ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
-            return $this->handleCallback($update, $context, $draft);
+            return $this->handleCallback($update, $context, $draftSession);
         }
 
-        return $this->handleTextInput($update, $context, $draft);
+        return $this->handleTextInput($update, $context, $draftSession);
     }
 
     public function render(

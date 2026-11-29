@@ -46,6 +46,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseStorePickerScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseStoreReturn;
 use App\Presentation\Telegram\Flow\Expense\ExpenseStoreSelectionStep;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
+use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -359,7 +360,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             $dispatcher,
             new MoneyAmountFormatter()
         );
-        $card = new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository);
+        $card = new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository, ExpenseSaveScreenFactory::create($screen, $telegram, $translator));
         $return = new ExpenseStoreReturn(
             $draftService,
             $interactionRepository,
@@ -405,7 +406,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             $draftService,
             $interactionRepository,
             $this->createMock(MessageBusDispatcherInterface::class),
-            new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository),
+            new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository, ExpenseSaveScreenFactory::create($screen, $telegram, $translator)),
             $screen,
             $telegram,
             $translator
@@ -456,7 +457,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             $dispatcher,
             new MoneyAmountFormatter()
         );
-        $draftCard = new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository);
+        $draftCard = new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository, ExpenseSaveScreenFactory::create($screen, $telegram, $translator));
         $catalogSearch = $this->createMock(CatalogSearchInterface::class);
         $picker = new ExpenseStorePickerScreen($renderer, $callbackData, $dispatcher, $translator);
         $catalogUtils = new CatalogFlowUtils(

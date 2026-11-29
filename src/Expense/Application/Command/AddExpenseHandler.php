@@ -24,8 +24,12 @@ use App\Expense\Domain\Exception\{
 use App\Expense\Domain\Repository\{
     CategoryRepositoryInterface,
     ExpenseRepositoryInterface,
+    ExpenseSaveAttemptRepositoryInterface,
     StoreRepositoryInterface
 };
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
+use App\Expense\Domain\Exception\ExpenseSaveAttemptConflictException;
+use DateTimeImmutable;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -38,12 +42,36 @@ final readonly class AddExpenseHandler
         private ExpenseAmountValidator $amountValidator,
         private ExpenseAllocationCountValidator $allocationCountValidator,
         private ExpenseAuthorizationService $authorization,
+        private ExpenseSaveAttemptRepositoryInterface $saveAttemptRepository,
     ) {
     }
 
     public function __invoke(AddExpenseCommand $command): Expense
     {
         $this->authorization->assertMember($command->familyId, $command->userId);
+        $attempt = null;
+        if ($command->idempotencyKey !== null) {
+            $attempt = $this->saveAttemptRepository->findByIdempotencyKeyForUpdate($command->idempotencyKey, $command->familyId);
+            if ($attempt !== null && !$attempt->userId->equals($command->userId)) {
+                throw new ExpenseSaveAttemptConflictException();
+            }
+            if ($attempt === null || $attempt->snapshot !== $command->snapshot()) {
+                throw new ExpenseSaveAttemptConflictException();
+            }
+            if ($attempt->status === ExpenseSaveAttemptStatus::COMPLETED) {
+                if ($attempt->expenseId === null) {
+                    throw new ExpenseSaveAttemptConflictException();
+                }
+                $expense = $this->expenseRepository->findByIdAndFamily($attempt->expenseId, $command->familyId);
+                if ($expense !== null) {
+                    return $expense;
+                }
+                throw new ExpenseSaveAttemptConflictException();
+            }
+            if (!$attempt->isPending()) {
+                throw new ExpenseSaveAttemptConflictException();
+            }
+        }
         $this->allocationCountValidator->validate(count($command->allocations));
 
         $currency = CurrencyCode::fromString($command->currency);
@@ -63,6 +91,10 @@ final readonly class AddExpenseHandler
         );
 
         $this->expenseRepository->save($expense);
+        if ($attempt !== null) {
+            $attempt->markCompleted($expense->getId(), new DateTimeImmutable());
+            $this->saveAttemptRepository->save($attempt);
+        }
 
         return $expense;
     }

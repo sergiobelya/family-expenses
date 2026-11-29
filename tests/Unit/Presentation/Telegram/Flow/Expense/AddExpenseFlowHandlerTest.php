@@ -35,6 +35,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
+use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -339,9 +340,9 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 return $draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT;
             }
 
-            public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draft): ExpenseDraftSession
+            public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ExpenseDraftSession
             {
-                return $draft;
+                return $draftSession;
             }
 
             public function render(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession, ?int $messageId, ?string $errorKey = null): int
@@ -571,10 +572,11 @@ final class AddExpenseFlowHandlerTest extends TestCase
             new MoneyAmountFormatter()
         );
         $stepRouter = new AddExpenseStepRouter($steps);
-        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository);
+        $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegram, $translator);
+        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository, $saveScreen);
 
         return new AddExpenseFlowHandler(
-            new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard),
+            new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen),
             $draftCard,
             $screen,
             $callbackData,
@@ -582,7 +584,8 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $telegram,
             $draftService,
             $interactionRepository,
-            new MainMenuKeyboard($translator)
+            new MainMenuKeyboard($translator),
+            $saveScreen
         );
     }
 

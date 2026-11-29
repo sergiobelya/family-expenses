@@ -9,11 +9,14 @@ use App\Expense\Application\Draft\ExpenseDraftConcurrencyException;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
 use DateTimeImmutable;
 use LogicException;
 
 final readonly class ExpenseDraftService
 {
+    private const int COMPLETED_SAVE_RECOVERY_SECONDS = 3600;
+
     public function __construct(
         private ExpenseDraftRepositoryInterface $draftRepository,
         private ExpenseAuthorizationService $authorization,
@@ -28,7 +31,20 @@ final readonly class ExpenseDraftService
         $this->authorization->assertMember($familyId, $requestedByUserId);
         $draft = $this->draftRepository->find($requestedByUserId, $familyId);
         if ($draft === null) {
-            return null;
+            $latestAttempt = $this->saveAttemptRepository->findLatestByUserAndFamily($requestedByUserId, $familyId);
+            if (
+                $latestAttempt === null
+                || $latestAttempt->isFailed()
+                || $latestAttempt->snapshot === []
+                || ($latestAttempt->isCompleted() && (
+                    $latestAttempt->completedAt === null
+                    || $latestAttempt->completedAt < new DateTimeImmutable('-' . self::COMPLETED_SAVE_RECOVERY_SECONDS . ' seconds')
+                ))
+            ) {
+                return null;
+            }
+            $draft = ExpenseDraft::restoreFromSaveAttempt($latestAttempt);
+            $this->draftRepository->save($draft);
         }
 
         if (
@@ -100,6 +116,33 @@ final readonly class ExpenseDraftService
         }
 
         $this->draftRepository->remove($requestedByUserId, $familyId, $expectedRevision);
+    }
+
+    public function discardAfterMembershipLoss(ExpenseDraft $draft, UserId $requestedByUserId, FamilyId $familyId): void
+    {
+        if (!$draft->userId->equals($requestedByUserId) || !$draft->familyId->equals($familyId)) {
+            throw new LogicException('Expense draft does not belong to the requested user and family.');
+        }
+        $this->draftRepository->remove($requestedByUserId, $familyId, $draft->persistenceRevision);
+    }
+
+    public function isSaveAttemptCompleted(ExpenseDraft $draft, UserId $requestedByUserId, FamilyId $familyId): bool
+    {
+        $this->assertDraftAccess($draft, $requestedByUserId, $familyId);
+        $attempt = $this->saveAttemptRepository->findByIdempotencyKey($draft->idempotencyKey, $familyId);
+        return $attempt !== null
+            && $attempt->userId->equals($requestedByUserId)
+            && $attempt->isCompleted();
+    }
+
+    public function getSaveAttemptStatus(ExpenseDraft $draft, UserId $requestedByUserId, FamilyId $familyId): ?ExpenseSaveAttemptStatus
+    {
+        $this->assertDraftAccess($draft, $requestedByUserId, $familyId);
+        $attempt = $this->saveAttemptRepository->findByIdempotencyKey($draft->idempotencyKey, $familyId);
+        if ($attempt === null || !$attempt->userId->equals($requestedByUserId)) {
+            return null;
+        }
+        return $attempt->status;
     }
 
     public function pauseDraft(ExpenseDraft $draft, UserId $requestedByUserId, FamilyId $familyId): void

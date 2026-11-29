@@ -30,18 +30,18 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draftSession
     ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
-            return $this->handleCallback($update, $context, $draft);
+            return $this->handleCallback($update, $context, $draftSession);
         }
-        if ($draft->interaction->currentStep === ExpenseDraftStep::CATEGORY_SEARCH && $update->text !== null) {
-            return $this->handleSearchInput($context, $draft, $update->text);
+        if ($draftSession->interaction->currentStep === ExpenseDraftStep::CATEGORY_SEARCH && $update->text !== null) {
+            return $this->handleSearchInput($context, $draftSession, $update->text);
         }
 
-        $this->draftScreen->showUnexpectedInput($context, $draft);
+        $this->draftScreen->showUnexpectedInput($context, $draftSession);
 
-        return $draft;
+        return $draftSession;
     }
 
     public function render(

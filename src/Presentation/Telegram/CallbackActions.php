@@ -209,6 +209,7 @@ final readonly class CallbackActions
 
     // Success (AE-14)
     public const string EXPENSE_ADD_ANOTHER = 'exp:add:another';
+    public const string EXPENSE_ADD_ANOTHER_ACTION = 'aa';
     public const string EXPENSE_OPEN_EXPENSE = 'exp:open';
 
     // Cancel (AE-16)

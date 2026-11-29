@@ -10,7 +10,7 @@ interface ExpenseRepositoryInterface
 {
     public function save(Expense $expense): void;
 
-    public function findById(ExpenseId $id): ?Expense;
+    public function findByIdAndFamily(ExpenseId $id, FamilyId $familyId): ?Expense;
 
     /**
      * @return Expense[]

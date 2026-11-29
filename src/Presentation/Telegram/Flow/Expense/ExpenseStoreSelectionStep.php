@@ -7,6 +7,7 @@ use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Application\Query\SearchStoresQuery;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -38,18 +39,18 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draftSession
     ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
-            return $this->handleCallback($update, $context, $draft);
+            return $this->handleCallback($update, $context, $draftSession);
         }
 
-        if ($draft->interaction->currentStep !== ExpenseDraftStep::STORE_SEARCH || $update->text === null) {
-            $this->draftScreen->showUnexpectedInput($context, $draft);
-            return $draft;
+        if ($draftSession->interaction->currentStep !== ExpenseDraftStep::STORE_SEARCH || $update->text === null) {
+            $this->draftScreen->showUnexpectedInput($context, $draftSession);
+            return $draftSession;
         }
 
-        return $this->search($context, $draft, $update->text);
+        return $this->search($context, $draftSession, $update->text);
     }
 
     public function render(
@@ -119,6 +120,17 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
             $this->answerCallback($update);
             $draft->draft->setStore($store->getId(), $store->getDefaultCategoryId());
+            if ($draft->interaction->returnStep === 'review') {
+                if (!$draft->draft->categoryCustomized) {
+                    $allocations = $store->getDefaultCategoryId() !== null && $draft->draft->amount !== null
+                        ? [new ExpenseAllocationData($store->getDefaultCategoryId(), $draft->draft->amount)]
+                        : [];
+                    $draft->draft->setCategoryAllocations($allocations, false);
+                }
+                $draft->interaction->setStep(ExpenseDraftStep::REVIEW);
+                $this->draftScreen->renderReviewSummary($context, $draft, $draft->interaction->cardMessageId);
+                return $draft;
+            }
             $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');
             $this->draftCard->render($context, $draft, $draft->interaction->cardMessageId);
             return $draft;

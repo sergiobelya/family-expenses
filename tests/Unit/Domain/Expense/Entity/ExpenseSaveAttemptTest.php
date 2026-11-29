@@ -64,6 +64,20 @@ final class ExpenseSaveAttemptTest extends TestCase
         self::assertSame($failedAt, $attempt->completedAt);
     }
 
+    public function testFailedAttemptCanBePreparedAgainAfterDefiniteRejection(): void
+    {
+        $attempt = $this->createPending();
+        $failedAt = new DateTimeImmutable('2026-01-01 12:01:00', new DateTimeZone('UTC'));
+        $snapshot = ['amount' => '25.00'];
+        $attempt->markFailed($failedAt);
+
+        $attempt->prepareRetry($snapshot);
+
+        self::assertTrue($attempt->isPending());
+        self::assertNull($attempt->completedAt);
+        self::assertSame($snapshot, $attempt->snapshot);
+    }
+
     private function createPending(): ExpenseSaveAttempt
     {
         return ExpenseSaveAttempt::pending(

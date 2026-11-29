@@ -30,15 +30,21 @@ class ExpenseSaveAttempt
         public ExpenseSaveAttemptStatus $status,
         public DateTimeImmutable $createdAt,
         public ?DateTimeImmutable $completedAt,
+        /** @var array<string, mixed> */
+        public array $snapshot = [],
     ) {
     }
 
+    /**
+     * @param array<string, mixed> $snapshot
+     */
     public static function pending(
         ExpenseSaveAttemptId $id,
         UserId $userId,
         FamilyId $familyId,
         string $idempotencyKey,
         DateTimeImmutable $now,
+        array $snapshot = [],
     ): self {
         return new self(
             id: $id,
@@ -49,6 +55,7 @@ class ExpenseSaveAttempt
             status: ExpenseSaveAttemptStatus::PENDING,
             createdAt: $now,
             completedAt: null,
+            snapshot: $snapshot,
         );
     }
 
@@ -63,6 +70,19 @@ class ExpenseSaveAttempt
     {
         $this->status = ExpenseSaveAttemptStatus::FAILED;
         $this->completedAt = $failedAt;
+    }
+
+    /**
+     * @param array<string, mixed> $snapshot
+     */
+    public function prepareRetry(array $snapshot): void
+    {
+        if ($this->status !== ExpenseSaveAttemptStatus::FAILED) {
+            return;
+        }
+        $this->snapshot = $snapshot;
+        $this->status = ExpenseSaveAttemptStatus::PENDING;
+        $this->completedAt = null;
     }
 
     public function isPending(): bool
