@@ -3,7 +3,6 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use LogicException;
 
@@ -13,13 +12,14 @@ final readonly class ExpenseDraftCard
         private ExpenseDraftScreen $screen,
         private AddExpenseStepRouter $stepRouter,
         private ExpenseDraftService $draftService,
+        private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
     ) {
     }
 
-    public function reanchor(TelegramFamilyMemberContext $context, ExpenseDraft $draft): void
+    public function reanchor(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
-        $previousMessageId = $draft->cardMessageId;
-        $newMessageId = $this->render($context, $draft, null);
+        $previousMessageId = $draftSession->interaction->cardMessageId;
+        $newMessageId = $this->render($context, $draftSession, null);
 
         if ($previousMessageId !== null && $previousMessageId !== $newMessageId) {
             $this->screen->closeMovedCard($context->chatId, $previousMessageId);
@@ -28,35 +28,45 @@ final readonly class ExpenseDraftCard
 
     public function render(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        $step = $this->stepRouter->resolve($draft);
+        $step = $this->stepRouter->resolve($draftSession);
         if ($step !== null) {
-            $renderedMessageId = $step->render($context, $draft, $messageId, $errorKey);
-        } elseif ($draft->currentStep === 'store') {
-            $renderedMessageId = $this->screen->renderDraft($context, $draft, $messageId, $errorKey);
-        } elseif ($draft->currentStep === 'amount') {
-            $renderedMessageId = $this->screen->renderAmountPrompt($context, $draft, $messageId, $errorKey);
-        } elseif ($draft->currentStep === 'category') {
-            $renderedMessageId = $this->screen->renderCategoryPrompt($context, $draft, $messageId, $errorKey);
+            $renderedMessageId = $step->render($context, $draftSession, $messageId, $errorKey);
+        } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::STORE) {
+            $renderedMessageId = $this->screen->renderDraft($context, $draftSession, $messageId, $errorKey);
+        } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT) {
+            $renderedMessageId = $this->screen->renderAmountPrompt($context, $draftSession, $messageId, $errorKey);
+        } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::CATEGORY) {
+            $renderedMessageId = $this->screen->renderCategoryPrompt($context, $draftSession, $messageId, $errorKey);
+        } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::REVIEW) {
+            $renderedMessageId = $this->screen->renderReviewSummary($context, $draftSession, $messageId);
         } else {
             throw new LogicException('No renderer is registered for the current expense draft step.');
         }
 
-        $draft->setCardMessage($renderedMessageId);
-        $this->draftService->saveDraft($draft, $context->user->getId(), $context->activeFamily->getId());
+        $draftSession->interaction->setCardMessage($renderedMessageId);
+        $this->draftService->saveDraft($draftSession->draft, $context->user->getId(), $context->activeFamily->getId());
+        $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
+        $this->interactionStateRepository->saveInteractionState(
+            $draftSession->draft,
+            $draftSession->interaction
+        );
 
         return $renderedMessageId;
     }
 
-    public function showSaveUnknown(TelegramFamilyMemberContext $context, ExpenseDraft $draft): void
+    public function showSaveUnknown(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
-        $messageId = $this->screen->showSaveUnknown($context, $draft);
-        if ($draft->cardMessageId !== $messageId) {
-            $draft->setCardMessage($messageId);
-            $this->draftService->saveDraft($draft, $context->user->getId(), $context->activeFamily->getId());
+        $messageId = $this->screen->showSaveUnknown($context, $draftSession);
+        if ($draftSession->interaction->cardMessageId !== $messageId) {
+            $draftSession->interaction->setCardMessage($messageId);
+            $this->interactionStateRepository->saveInteractionState(
+                $draftSession->draft,
+                $draftSession->interaction
+            );
         }
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Expense\Domain\ExpenseDraft;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 final readonly class AddExpenseStepRouter
@@ -16,10 +15,10 @@ final readonly class AddExpenseStepRouter
     ) {
     }
 
-    public function resolve(ExpenseDraft $draft): ?AddExpenseStepInterface
+    public function resolve(ExpenseDraftSession $draftSession): ?AddExpenseStepInterface
     {
         foreach ($this->steps as $step) {
-            if ($step->supports($draft)) {
+            if ($step->supports($draftSession)) {
                 return $step;
             }
         }

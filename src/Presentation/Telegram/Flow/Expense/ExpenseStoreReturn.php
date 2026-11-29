@@ -6,7 +6,7 @@ use App\Catalog\Application\Query\GetStoreQuery;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Catalog\Domain\Entity\Store;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -17,6 +17,7 @@ final readonly class ExpenseStoreReturn
 {
     public function __construct(
         private ExpenseDraftService $draftService,
+        private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseDraftCard $draftCard,
         private ExpenseDraftScreen $draftScreen,
@@ -38,25 +39,33 @@ final readonly class ExpenseStoreReturn
 
         $draft = $this->draftService->findDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId
+            $context->activeFamily->getId()
+        );
+        $interaction = $this->interactionStateRepository->findInteractionState(
+            $context->user->getId(),
+            $context->activeFamily->getId()
         );
         if (
             $draft === null
+            || $interaction === null
             || $draft->status !== ExpenseDraftStatus::PAUSED
-            || $draft->currentStep !== 'store'
-            || $draft->returnStep !== 'store'
+            || !$interaction->isSynchronizedWithDraft($draft->updatedAt)
+            || $interaction->currentStep !== ExpenseDraftStep::STORE
+            || $interaction->returnStep !== 'store'
             || !hash_equals($draft->idempotencyKey, (string) ($returnContext['draft_token'] ?? ''))
-            || $draft->telegramUserId !== $context->telegramUserId
-            || $draft->chatId !== $context->chatId
+            || $interaction->telegramUserId !== $context->telegramUserId
+            || $interaction->chatId !== $context->chatId
         ) {
             $this->showStaleMessage($context);
             return;
         }
 
         if ($draft->isExpired()) {
-            $this->draftService->removeDraft($context->user->getId(), $context->activeFamily->getId());
+            $this->draftService->removeDraft(
+                $context->user->getId(),
+                $context->activeFamily->getId(),
+                $draft->persistenceRevision
+            );
             $this->draftScreen->showExpired($context, null, null, null);
             return;
         }
@@ -73,16 +82,32 @@ final readonly class ExpenseStoreReturn
             StoreId::fromString($storeIdValue)
         ));
         if ($store === null) {
-            $this->draftService->resumeDraft($draft, $context->user->getId());
-            $draft->setStep('store');
-            $this->draftCard->render($context, $draft, $draft->cardMessageId, 'expense.add.store.unavailable_generic');
+            $this->draftService->resumeDraft(
+                $draft,
+                $context->user->getId(),
+                $context->activeFamily->getId()
+            );
+            $interaction->setStep(ExpenseDraftStep::STORE);
+            $this->draftCard->render(
+                $context,
+                new ExpenseDraftSession($draft, $interaction),
+                $interaction->cardMessageId,
+                'expense.add.store.unavailable_generic'
+            );
             return;
         }
 
-        $this->draftService->resumeDraft($draft, $context->user->getId());
+        $this->draftService->resumeDraft(
+            $draft,
+            $context->user->getId(),
+            $context->activeFamily->getId()
+        );
         $draft->setStore($store->getId(), $store->getDefaultCategoryId());
-        $draft->setStep((string) ($returnContext['return_step'] ?? 'amount'), 'amount');
-        $this->draftCard->reanchor($context, $draft);
+        $interaction->setStep(
+            ExpenseDraftStep::tryFrom((string) ($returnContext['return_step'] ?? '')) ?? ExpenseDraftStep::AMOUNT,
+            'amount'
+        );
+        $this->draftCard->reanchor($context, new ExpenseDraftSession($draft, $interaction));
     }
 
     /** @param array<string, mixed>|null $returnContext */

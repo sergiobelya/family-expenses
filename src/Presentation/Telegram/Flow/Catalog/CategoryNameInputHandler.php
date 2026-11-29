@@ -6,6 +6,7 @@ use App\Catalog\Application\Command\CreateCategoryCommand;
 use App\Catalog\Application\Command\RenameCategoryCommand;
 use App\Catalog\Application\Query\CatalogSearchInterface;
 use App\Catalog\Domain\Entity\Category;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
 use App\Catalog\Domain\Exception\CatalogNameConflictException;
 use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
@@ -76,7 +77,7 @@ final class CategoryNameInputHandler
 
         $data['value'] = $name->getValue();
         if ($matches !== []) {
-            $this->utils->getStateRepository()->set($this->utils->state($context, 'warning', $data));
+            $this->utils->setState($this->utils->newState($context, 'warning', $data));
             $operation = ($data['operation'] ?? 'create') === 'rename' ? 'rename' : 'create';
             $builder = new InlineKeyboardBuilder()
                 ->button(
@@ -133,7 +134,7 @@ final class CategoryNameInputHandler
         Uuid $existingId
     ): void {
         $data['value'] = $value;
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'hard_conflict', $data));
+        $this->utils->setState($this->utils->newState($context, 'hard_conflict', $data));
         $builder = new InlineKeyboardBuilder()
             ->button(
                 $this->utils->trans('catalog.open_conflict'),
@@ -189,8 +190,17 @@ final class CategoryNameInputHandler
             throw new RuntimeException('Catalog entry was not persisted after a successful command.');
         }
 
+        $expenseReturnContext = $data['expense_return_context'] ?? null;
+        if (is_array($expenseReturnContext)) {
+            $returnContext = ExpenseCategoryCreationReturnContext::fromArray($expenseReturnContext);
+            if ($returnContext !== null) {
+                $this->showCreatedCategoryForExpenseReturn($context, $created, $returnContext);
+                return;
+            }
+        }
+
         if ($returnStoreId !== null) {
-            $this->utils->getStateRepository()->set($this->utils->state($context, 'created_category_return', [
+            $this->utils->setState($this->utils->newState($context, 'created_category_return', [
                 'store_id' => $returnStoreId,
                 'category_id' => (string) $created->getId(),
             ]));
@@ -202,5 +212,26 @@ final class CategoryNameInputHandler
         }
 
         $renderDetails($context, $created->getId()->toUuid(), 'catalog.saved');
+    }
+
+    private function showCreatedCategoryForExpenseReturn(
+        TelegramFamilyMemberContext $context,
+        Category $category,
+        ExpenseCategoryCreationReturnContext $returnContext
+    ): void {
+        $this->utils->setState($this->utils->newState($context, 'created_expense_category_return', [
+            'category_id' => (string) $category->getId(),
+            'expense_return_context' => $returnContext->toArray(),
+        ]));
+        $builder = new InlineKeyboardBuilder()->button(
+            $this->utils->trans('expense.add.draft.return'),
+            CallbackActions::CATALOG_RETURN_CATEGORY_PREFIX
+                . rtrim(strtr(base64_encode($category->getId()->toUuid()->toBinary()), '+/', '-_'), '=')
+        );
+        $this->utils->render(
+            $context,
+            $this->utils->trans('catalog.category_created'),
+            $builder->toArray()
+        );
     }
 }

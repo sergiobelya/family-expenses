@@ -9,6 +9,7 @@ use App\Core\Domain\ValueObject\{
     StoreId
 };
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\{
     Expense,
@@ -35,6 +36,7 @@ final readonly class AddExpenseHandler
         private StoreRepositoryInterface $storeRepository,
         private CategoryRepositoryInterface $categoryRepository,
         private ExpenseAmountValidator $amountValidator,
+        private ExpenseAllocationCountValidator $allocationCountValidator,
         private ExpenseAuthorizationService $authorization,
     ) {
     }
@@ -42,6 +44,7 @@ final readonly class AddExpenseHandler
     public function __invoke(AddExpenseCommand $command): Expense
     {
         $this->authorization->assertMember($command->familyId, $command->userId);
+        $this->allocationCountValidator->validate(count($command->allocations));
 
         $currency = CurrencyCode::fromString($command->currency);
         $totalAmount = MoneyAmount::fromDecimalWithValidation($command->amount, $currency);

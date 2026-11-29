@@ -15,6 +15,7 @@ Code is organized by Bounded Contexts in `src/`:
 - Most classes should be `final readonly` to prevent unintended inheritance and mutation. Exceptions: domain entities (Doctrine needs reflection for hydration), abstract base classes, and classes that must be mocked in tests without stub implementations. If a class has a non-readonly dependency (e.g., a mutable service), the class itself may not be `readonly`, but most properties should still be marked `readonly`.
 - Avoid using `Closure` as a dependency injection parameter when the logic can be extracted into a dedicated class. A dedicated class (e.g., a `*Renderer`, `*Builder`, `*Screen`, `*Step`, `*Util`, `*Validator`, etc.) makes the dependency explicit, testable, and reusable.
 - Keep methods and classes short and readable. Methods should be no longer than 30 lines, and classes should be no longer than 350 lines unless they cannot be split by design. Decompose large classes into smaller, single-responsibility components. Use private methods to break up long methods.
+- Avoid associative arrays as general-purpose structured data, especially across method or component boundaries. Prefer typed DTOs or value objects with named properties for these contracts. Keep associative arrays at serialization and integration boundaries where the format requires them (e.g., Redis/JSON payloads, DBAL rows, or framework APIs), and convert them to typed objects at the boundary. Ordinary lists may remain arrays.
 
 ### Layer Responsibilities within a Context
 - **`Domain/`**: Pure domain logic and POPO entities. No framework or ORM dependencies.
@@ -97,3 +98,7 @@ Validate each rule at the lowest level that has the data it needs. A rule lives 
 - **Error mapping.** Presentation maps exceptions and problems to a `TranslatableMessage` through the centralized mapper (`MapExceptionToTranslatableMessage`). The mapper returns a `Symfony\Component\Translation\TranslatableMessage` that holds the translation key and interpolation parameters (e.g., `%{maxAmount}`, `%{precision}`). Callers extract the key via `getMessage()` and parameters via `getParameters()`, then pass them to `TranslatorInterface::trans()`. The flow orchestrator catches typed exceptions in one place. Presentation alone chooses how to show the error (card error line, toast, or return to a step). Unmapped exceptions are logged and shown as a generic error.
 - **Output escaping.** Escape user text when rendering, not when validating. Keep the typed value on a validation error.
 - **Symfony Validator.** Allowed in Presentation only, for transport payload shape and syntax (e.g. API request DTOs). Business and user-facing rules live in value objects and Application validators; do not duplicate them as constraints.
+
+## 9. Code Style
+- Follow PER Coding Style 3.1.
+- When class or method PHPDoc is necessary, format the block across multiple lines; do not use one-line PHPDoc for class or method descriptions or annotations. This does not apply to inline type annotations such as `@var`, which may be written on one line. Avoid PHPDoc when it is not necessary.

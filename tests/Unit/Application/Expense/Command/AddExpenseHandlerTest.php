@@ -12,6 +12,7 @@ use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\AddExpenseHandler;
 use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Entity\ExpenseCategory;
@@ -56,6 +57,7 @@ final class AddExpenseHandlerTest extends TestCase
             $this->storeRepository,
             $this->categoryRepository,
             new ExpenseAmountValidator(),
+            new ExpenseAllocationCountValidator(),
             $this->authorization
         );
 
@@ -138,6 +140,32 @@ final class AddExpenseHandlerTest extends TestCase
         $expense = ($this->handler)($command);
 
         $this->assertCount(2, $expense->getAllocations());
+    }
+
+    #[Test]
+    public function testRejectsMoreAllocationsThanConfiguredLimit(): void
+    {
+        $this->storeRepository->expects($this->never())->method('findById');
+        $this->categoryRepository->expects($this->never())->method('findById');
+        $this->expenseRepository->expects($this->never())->method('save');
+
+        $allocations = [];
+        for ($index = 0; $index < 21; $index++) {
+            $allocations[] = new AllocationItem(CategoryId::generate(), '1.00');
+        }
+        $command = new AddExpenseCommand(
+            familyId: $this->familyId,
+            userId: $this->userId,
+            storeId: $this->storeId,
+            amount: '21.00',
+            currency: 'PLN',
+            allocations: $allocations,
+            purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+        );
+
+        $this->expectException(InvalidValueException::class);
+        $this->expectExceptionMessage('expense_allocation_limit_exceeded');
+        ($this->handler)($command);
     }
 
     #[Test]
@@ -292,7 +320,7 @@ final class AddExpenseHandlerTest extends TestCase
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
         );
 
-        $this->expectException(\App\Expense\Domain\Exception\AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         ($this->handler)($command);
     }
 
@@ -319,7 +347,7 @@ final class AddExpenseHandlerTest extends TestCase
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
         );
 
-        $this->expectException(\App\Expense\Domain\Exception\AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         ($this->handler)($command);
     }
 
@@ -346,7 +374,7 @@ final class AddExpenseHandlerTest extends TestCase
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
         );
 
-        $this->expectException(\App\Expense\Domain\Exception\AllocationReconciliationException::class);
+        $this->expectException(InvalidValueException::class);
         ($this->handler)($command);
     }
 

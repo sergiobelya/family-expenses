@@ -16,4 +16,10 @@ enum ErrorType: string
     case MONEY_AMOUNT_TOO_PRECISE_ZERO = 'money_amount_too_precise_zero';
     case MONEY_AMOUNT_TOO_LARGE = 'money_amount_too_large';
     case PURCHASE_DATE_IN_FUTURE = 'purchase_date_in_future';
+    case EXPENSE_ALLOCATION_EMPTY = 'expense_allocation_empty';
+    case EXPENSE_ALLOCATION_LIMIT_EXCEEDED = 'expense_allocation_limit_exceeded';
+    case EXPENSE_ALLOCATION_INVALID_AMOUNT = 'expense_allocation_invalid_amount';
+    case EXPENSE_ALLOCATION_DUPLICATE_CATEGORY = 'expense_allocation_duplicate_category';
+    case EXPENSE_ALLOCATION_TOTAL_EXCEEDED = 'expense_allocation_total_exceeded';
+    case EXPENSE_ALLOCATION_TOTAL_MISMATCH = 'expense_allocation_total_mismatch';
 }

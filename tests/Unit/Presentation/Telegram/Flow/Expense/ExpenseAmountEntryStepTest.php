@@ -2,12 +2,16 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
+use App\Catalog\Application\Query\ListCategoriesQuery;
+use App\Catalog\Domain\Entity\Category;
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
-use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -20,9 +24,16 @@ use App\Presentation\Telegram\Flow\Expense\AmountParser;
 use App\Presentation\Telegram\Flow\Expense\ExpenseAmountEntryStep;
 use App\Presentation\Telegram\Flow\Expense\ExpenseAmountScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCardRenderer;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerKeyboard;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerPresentation;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCurrencySelectionFlow;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
+use App\Presentation\Telegram\Flow\Expense\ExpenseSplitCalculator;
+use App\Presentation\Telegram\Flow\Expense\ExpenseSplitEditorScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseStorePickerScreen;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use DateTimeImmutable;
@@ -39,26 +50,37 @@ final class ExpenseAmountEntryStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
+        $markup = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
             ->method('editMessageText')
-            ->willReturn(['ok' => true, 'result' => ['message_id' => 51]]);
+            ->willReturnCallback(static function (
+                int|string $chatId,
+                int $messageId,
+                string $cardText,
+                ?array $replyMarkup = null
+            ) use (&$markup): array {
+                $markup = $replyMarkup;
+
+                return ['ok' => true, 'result' => ['message_id' => 51]];
+            });
         $step = $this->createStep($telegram);
 
         $step->handle($this->message('00125,50'), $context, $draft);
 
-        self::assertSame('125.5', $draft->amount);
-        self::assertSame('PLN', $draft->currency);
-        self::assertSame('category', $draft->currentStep);
-        self::assertSame(51, $draft->cardMessageId);
+        self::assertSame('125.5', $draft->draft->amount);
+        self::assertSame('PLN', $draft->draft->currency);
+        self::assertSame(ExpenseDraftStep::CATEGORY, $draft->interaction->currentStep);
+        self::assertSame(51, $draft->interaction->cardMessageId);
+        self::assertContains('expense.add.category.create_first', $this->buttonTexts($markup));
     }
 
     public function testChangingCurrencyPreservesAmountAndBlocksContinueWhenPrecisionConflicts(): void
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setAmount('12.5', 'PLN');
-        $draft->setStep('amount');
+        $draft->draft->setAmount('12.5', 'PLN');
+        $draft->interaction->setStep(ExpenseDraftStep::AMOUNT);
         $callbackData = new ExpenseDraftCallbackData();
         $markup = null;
         $text = '';
@@ -78,16 +100,16 @@ final class ExpenseAmountEntryStepTest extends TestCase
                 return ['ok' => true, 'result' => ['message_id' => $messageId]];
             });
         $step = $this->createStep($telegram, $callbackData);
-        $callback = $callbackData->forDraft(
+        $callback = $callbackData->forDraftSession(
             $draft,
             CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX . 'ISK'
         );
 
         $step->handle($this->callbackUpdate($callback), $context, $draft);
 
-        self::assertSame('12.5', $draft->amount);
-        self::assertSame('ISK', $draft->currency);
-        self::assertSame('amount', $draft->currentStep);
+        self::assertSame('12.5', $draft->draft->amount);
+        self::assertSame('ISK', $draft->draft->currency);
+        self::assertSame(ExpenseDraftStep::AMOUNT, $draft->interaction->currentStep);
         self::assertStringContainsString('expense.add.currency.precision_conflict', $text);
         self::assertIsArray($markup);
         $buttonTexts = [];
@@ -101,8 +123,8 @@ final class ExpenseAmountEntryStepTest extends TestCase
     {
         $context = $this->createContext('uk');
         $draft = $this->createDraft($context);
-        $draft->setAmount('12.345', 'ISK');
-        $draft->setStep('amount');
+        $draft->draft->setAmount('12.345', 'ISK');
+        $draft->interaction->setStep(ExpenseDraftStep::AMOUNT);
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
@@ -141,7 +163,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             }
         );
         $step = $this->createStep($telegram, $callbackData, $this->createTranslator('uk'));
-        $callback = $callbackData->forDraft($draft, CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION);
+        $callback = $callbackData->forDraftSession($draft, CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION);
 
         $step->handle($this->callbackUpdate($callback), $context, $draft);
 
@@ -154,7 +176,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('currency_search', 'currency_search', 'amount');
+        $draft->interaction->setStep(ExpenseDraftStep::CURRENCY_SEARCH, 'currency_search', 'amount');
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
@@ -172,7 +194,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
 
         $step->handle($this->message(' USD '), $context, $draft);
 
-        self::assertSame('USD', $draft->currencySearchQuery);
+        self::assertSame('USD', $draft->interaction->currencySearchQuery);
         self::assertStringContainsString('expense.add.currency.search.results', $text);
     }
 
@@ -180,7 +202,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
     {
         $context = $this->createContext();
         $draft = $this->createDraft($context);
-        $draft->setStep('currency_list', null, 'amount');
+        $draft->interaction->setStep(ExpenseDraftStep::CURRENCY_LIST, null, 'amount');
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
@@ -198,15 +220,16 @@ final class ExpenseAmountEntryStepTest extends TestCase
 
         $step->handle($this->message('USD'), $context, $draft);
 
-        self::assertSame('currency_search', $draft->currentStep);
-        self::assertSame('currency_search', $draft->awaitingInput);
-        self::assertSame('USD', $draft->currencySearchQuery);
+        self::assertSame(ExpenseDraftStep::CURRENCY_SEARCH, $draft->interaction->currentStep);
+        self::assertSame('currency_search', $draft->interaction->awaitingInput);
+        self::assertSame('USD', $draft->interaction->currencySearchQuery);
         self::assertStringContainsString('expense.add.currency.search.results', $text);
     }
 
     public function testCategoryPromptFormatsAmountUsingContextLocale(): void
     {
         $context = $this->createContext('uk');
+        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
         $draft = $this->createDraft($context);
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -229,7 +252,11 @@ final class ExpenseAmountEntryStepTest extends TestCase
 
             return $key;
         });
-        $step = $this->createStep($telegram, translator: $translator);
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->method('dispatchQuery')->willReturnCallback(
+            static fn (object $query): array => $query instanceof ListCategoriesQuery ? [$category] : []
+        );
+        $step = $this->createStep($telegram, translator: $translator, dispatcher: $dispatcher);
 
         $step->handle($this->message('00125,50'), $context, $draft);
 
@@ -257,21 +284,93 @@ final class ExpenseAmountEntryStepTest extends TestCase
 
         $step->handle($this->message('not a number'), $context, $draft);
 
-        self::assertSame('amount', $draft->currentStep);
-        self::assertNull($draft->amount);
+        self::assertSame(ExpenseDraftStep::AMOUNT, $draft->interaction->currentStep);
+        self::assertNull($draft->draft->amount);
         self::assertStringContainsString('expense.amount.invalid_format', $text);
+    }
+
+    public function testChangedAmountUpdatesSingleAllocation(): void
+    {
+        $context = $this->createContext();
+        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->method('dispatchQuery')->willReturnCallback(
+            static fn (object $query): array => $query instanceof ListCategoriesQuery ? [$category] : []
+        );
+        $draft = $this->createDraft($context);
+        $draft->draft->setAmount('100', 'PLN');
+        $draft->draft->setCategoryAllocations([
+            new ExpenseAllocationData($category->getId(), '100'),
+        ]);
+        $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount', 'review');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('editMessageText')->willReturn(['ok' => true]);
+
+        $this->createStep($telegram, dispatcher: $dispatcher)
+            ->handle($this->message('125.50'), $context, $draft);
+
+        self::assertSame('125.5', $draft->draft->amount);
+        self::assertSame('125.5', $draft->draft->categoryAllocations[0]->amount);
+        self::assertSame(ExpenseDraftStep::REVIEW, $draft->interaction->currentStep);
+    }
+
+    public function testChangedAmountPreservesMultipleAllocationsAndOpensSplitEditor(): void
+    {
+        $context = $this->createContext('uk');
+        $categories = [
+            Category::create($context->activeFamily->getId(), 'Food', $context->user->getId()),
+            Category::create($context->activeFamily->getId(), 'Home', $context->user->getId()),
+        ];
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->method('dispatchQuery')->willReturnCallback(
+            static fn (object $query): array => $query instanceof ListCategoriesQuery ? $categories : []
+        );
+        $draft = $this->createDraft($context);
+        $draft->draft->setAmount('100', 'PLN');
+        $allocations = [
+            new ExpenseAllocationData($categories[0]->getId(), '40'),
+            new ExpenseAllocationData($categories[1]->getId(), '60'),
+        ];
+        $draft->draft->setCategoryAllocations($allocations);
+        $text = '';
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('editMessageText')
+            ->willReturnCallback(static function (
+                int|string $chatId,
+                int $messageId,
+                string $cardText
+            ) use (&$text): array {
+                $text = $cardText;
+
+                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+            });
+
+        $this->createStep($telegram, translator: $this->createTranslator('uk'), dispatcher: $dispatcher)
+            ->handle($this->message('125.50'), $context, $draft);
+
+        self::assertSame(ExpenseDraftStep::SPLIT, $draft->interaction->currentStep);
+        self::assertSame('125.5', $draft->draft->amount);
+        self::assertSame($allocations, $draft->draft->categoryAllocations);
+        self::assertStringContainsString('Загальну суму змінено на 125,50 PLN', $text);
+        self::assertStringContainsString('40,00', $text);
+        self::assertStringContainsString('60,00', $text);
     }
 
     private function createStep(
         TelegramApiClientInterface $telegram,
         ?ExpenseDraftCallbackData $callbackData = null,
-        ?TranslatorInterface $translator = null
+        ?TranslatorInterface $translator = null,
+        ?MessageBusDispatcherInterface $dispatcher = null
     ): ExpenseAmountEntryStep {
         if ($translator === null) {
             $translator = $this->createMock(TranslatorInterface::class);
             $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
         }
-        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        if ($dispatcher === null) {
+            $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+            $dispatcher->method('dispatchQuery')->willReturn([]);
+        }
         $callbackData ??= new ExpenseDraftCallbackData();
         $amountParser = new AmountParser(new ExpenseAmountValidator());
         $formatter = new MoneyAmountFormatter();
@@ -295,6 +394,23 @@ final class ExpenseAmountEntryStepTest extends TestCase
             $translator
         );
         $currencySelectionFlow = new ExpenseCurrencySelectionFlow($screen, $formatter, $telegram, $translator);
+        $categoryPickerPresentation = new ExpenseCategoryPickerPresentation(
+            new ExpenseCategoryPickerKeyboard($callbackData, $translator),
+            $draftScreen,
+            $formatter,
+            $translator
+        );
+        $categoryPickerScreen = new ExpenseCategoryPickerScreen($dispatcher, $categoryPickerPresentation, $draftScreen);
+        $splitCalculator = new ExpenseSplitCalculator(new ExpenseAllocationTotalsCalculator());
+        $splitScreen = new ExpenseSplitEditorScreen(
+            $categoryPickerScreen,
+            $draftScreen,
+            $callbackData,
+            $splitCalculator,
+            $formatter,
+            new ExpenseAllocationCountValidator(),
+            $translator,
+        );
 
         return new ExpenseAmountEntryStep(
             $amountParser,
@@ -305,7 +421,10 @@ final class ExpenseAmountEntryStepTest extends TestCase
             $draftScreen,
             $callbackData,
             $telegram,
-            $translator
+            $translator,
+            $categoryPickerScreen,
+            $splitScreen,
+            $formatter
         );
     }
 
@@ -346,17 +465,11 @@ final class ExpenseAmountEntryStepTest extends TestCase
         return new TelegramFamilyMemberContext($userContext, $family);
     }
 
-    private function createDraft(TelegramFamilyMemberContext $context): ExpenseDraft
+    private function createDraft(TelegramFamilyMemberContext $context): ExpenseDraftSession
     {
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new DateTimeImmutable()
-        );
-        $draft->setStep('amount', 'amount');
-        $draft->setCardMessage(51);
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::AMOUNT, new DateTimeImmutable());
+        $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');
+        $draft->interaction->setCardMessage(51);
 
         return $draft;
     }

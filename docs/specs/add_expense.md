@@ -705,10 +705,7 @@ The bot revalidates: user and Telegram identity, active family membership, draft
 
 | Field | Notes |
 |-------|-------|
-| Draft ID, status | Active, Paused, Saving, SaveUnknown, Saved, Discarded. |
-| Telegram user ID, chat ID, family ID | Authorization and scoping: strictly identified and keyed by `(user_id, family_id)`. Re-checked on every update. |
-| Current step, `awaiting_input` type, `return_step` | For cancel/back and re-anchoring. |
-| Card message ID, card revision | Revision increments on every state change. |
+| Owner and family IDs, status | Statuses: Active, Paused, Saving, SaveUnknown, Saved, Discarded. |
 | Selected store ID | |
 | Original amount and currency | Decimal. |
 | Category allocations (draft rows) | Rows may be incomplete only inside the draft. |
@@ -720,9 +717,13 @@ The bot revalidates: user and Telegram identity, active family membership, draft
 
 No note field exists in MVP.
 
-### 8.2 Draft guarantees
+### 8.2 Telegram interaction state
 
-- Dialog state and draft content may use different storage. Active/Paused draft storage and durable `SaveUnknown` recovery follow [System Design — Temporary state](../system_design.md#temporary-state).
+The Telegram adapter keeps a separate typed interaction state for Telegram user/chat identity, card message ID and revision, current step, `awaiting_input`, `return_step`, and search/navigation fields such as query and page. These are presentation state, not expense draft content. The Redis adapter stores the application draft and interaction state together so they share the draft lifecycle; if interaction state is missing, unknown, or out of sync with draft content, resume only at a safe step derivable from saved expense content.
+
+### 8.3 Draft guarantees
+
+- The application draft and Telegram interaction state are separate typed components. Active/Paused draft storage and durable `SaveUnknown` recovery follow [System Design — Temporary state](../system_design.md#temporary-state).
 - Draft scope, family switching, one-draft limit, and expiry follow Business Requirements §6.2.1; `SaveUnknown` retention follows NFR §3.
 - A redelivered Telegram update must not create a duplicate expense.
 - Process updates for one draft sequentially (lock or optimistic revision check).
@@ -731,7 +732,7 @@ No note field exists in MVP.
 - Save expenses and allocations atomically under NFR §3. Apply the conversion transaction rule in AE-13.
 - Do not log message content or amounts unnecessarily.
 
-### 8.3 Telegram constraints
+### 8.4 Telegram constraints
 
 - `callback_data` is limited to 64 bytes: use a short draft token, revision, and action code.
 - Always answer callback queries.
@@ -763,7 +764,7 @@ No note field exists in MVP.
 - **Store and category detours:** Exercise search, separate-section creation, return, and selection flows in AE-03–AE-09 and Appendix A.
 - **Input validation:** Run the amount, date, and allocation boundary cases in §§6.1, 6.3–6.4, and AE-06–AE-12.
 - **Conversion and saving:** Exercise matching currencies, automatic/manual/unavailable rates, save retries, and uncertain outcomes under AE-10–AE-15.
-- **Recovery and localization:** Exercise cancellation, expiry, stale callbacks, restart recovery, and localized strings under AE-16–AE-18 and §9.
+- **Recovery and localization:** Exercise cancellation, expiry, stale callbacks, restart recovery, and localized strings under AE-16–AE-18, §§8.2–8.3, and §9.
 
 ---
 

@@ -7,7 +7,8 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Application\Query\GetUserFamiliesQuery;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Application\Command\SwitchActiveFamilyCommand;
@@ -21,6 +22,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Flow\FamilySelectorFlowHandler;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
@@ -166,16 +168,18 @@ final class FamilySelectorFlowHandlerTest extends TestCase
             new MoneyAmountFormatter()
         );
         $stepRouter = new AddExpenseStepRouter([]);
-        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService);
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository);
 
-        return new ExpenseDraftEntry($draftService, $screen, $draftCard);
+        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard);
     }
 
     private function createDraftService(ExpenseDraftRepositoryInterface $draftRepository): ExpenseDraftService
     {
         return new ExpenseDraftService(
             $draftRepository,
-            $this->createMock(ExpenseAuthorizationService::class)
+            $this->createMock(ExpenseAuthorizationService::class),
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
         );
     }
 

@@ -83,6 +83,8 @@ Active-family selection is a navigation preference, not authorization. Resolve i
 
 Keep Active/Paused expense drafts in the durable temporary-state store keyed by `(user_id, family_id)`, with the 24-hour inactivity expiry defined in Business Requirements §6.2.1. Enforce at most one nonterminal draft per tuple and serialize changes with a lock or revision check. A family switch changes which draft is accessible; it does not move or rewrite a draft.
 
+Keep the Application `ExpenseDraft` transport-neutral: it contains expense inputs, owner/family identity, and workflow lifecycle, but no Telegram chat/message references or UI navigation state. `ExpenseDraftService` owns authorization and depends on the Application-owned draft persistence port. The Telegram adapter owns `ExpenseDraftInteractionState` for chat/card references, callback revision, current step, and search/navigation state. The Redis adapter serializes both typed components together and reads the legacy flat payload until its existing expiry. If interaction state is missing, unknown, or out of sync with application draft content, recover only a safe step from stored expense content; do not infer lost search/navigation details.
+
 Before saving, move the draft to `Saving` and persist its idempotency key and immutable snapshot in PostgreSQL. On commit, mark the save attempt complete and the draft saved. On an ambiguous outcome, retain `SaveUnknown` and reconcile by the same key; neither the attempt nor its snapshot may expire. See [Add Expense UI §8](specs/add_expense.md#8-draft-storage-and-lifecycle) for the user-visible lifecycle. Add conversion state to the draft only in Phase 3.
 
 ### Catalog and search
@@ -95,7 +97,7 @@ Serialize family-scoped Catalog mutations by locking the owning family row insid
 
 Use Redis or a compatible managed key-value store as temporary storage, not as a cache. Its values are the source of truth for the workflows they hold until those workflows expire or complete. Keep this store separate from PostgreSQL business records, and configure it so application restarts do not erase unexpired state or evict it under memory pressure.
 
-Use it for short-lived Telegram conversation state and Active/Paused expense drafts. Expense draft keys are scoped to `(user_id, family_id)` and their TTL follows Business Requirements §6.2.1. The storage choice satisfies the draft restart requirement in [Add Expense UI §8.2](specs/add_expense.md#82-draft-guarantees). `Saving` and `SaveUnknown` recovery is durable in PostgreSQL as described above.
+Use it for short-lived Telegram conversation state and Active/Paused expense drafts. Expense draft keys are scoped to `(user_id, family_id)` and their TTL follows Business Requirements §6.2.1. The storage choice satisfies the draft restart requirement in [Add Expense UI §8.3](specs/add_expense.md#83-draft-guarantees). `Saving` and `SaveUnknown` recovery is durable in PostgreSQL as described above.
 
 Treat `Family` as the aggregate for its settings. Treat each membership and invitation as separate aggregate roots; do not load all members or invitations into a Family aggregate. The aggregate defines the domain consistency boundary; a database transaction may also write technical outbox records without making them part of the aggregate. Use cross-aggregate transactions only where MVP behavior requires atomicity: family creation with its creator membership, and invitation use with membership creation.
 

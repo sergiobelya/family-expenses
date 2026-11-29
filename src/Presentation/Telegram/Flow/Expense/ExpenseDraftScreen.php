@@ -2,10 +2,12 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
+use App\Catalog\Application\Query\ListCategoriesQuery;
+use App\Catalog\Domain\Entity\Category;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Domain\Entity\ExpenseStore;
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -26,7 +28,7 @@ final readonly class ExpenseDraftScreen
 
     public function renderDraft(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $session,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
@@ -34,33 +36,24 @@ final readonly class ExpenseDraftScreen
         $error = $errorKey === null ? null : $this->trans($errorKey, $context);
         $text = $this->cardRenderer->buildCardText(
             $context->activeFamily,
-            $draft,
+            $session->draft,
             null,
             null,
             $prompt,
             $error,
             $context->language
         );
-        $renderedMessageId = $this->cardRenderer->render($context->chatId, $messageId, $text, []);
-
-        return $renderedMessageId;
+        return $this->cardRenderer->render($context->chatId, $messageId, $text, []);
     }
 
     public function renderAmountPrompt(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $session,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        $store = null;
-        if ($draft->storeId !== null) {
-            /** @var ExpenseStore|null $store */
-            $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
-                $context->activeFamily->getId(),
-                $context->user->getId(),
-                $draft->storeId
-            ));
-        }
+        $draft = $session->draft;
+        $store = $this->expenseStore($context, $draft);
         $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
         $prompt = $this->translator->trans(
             'expense.amount.prompt',
@@ -84,20 +77,11 @@ final readonly class ExpenseDraftScreen
 
     public function renderCategoryPrompt(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $session,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        $store = null;
-        if ($draft->storeId !== null) {
-            /** @var ExpenseStore|null $store */
-            $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
-                $context->activeFamily->getId(),
-                $context->user->getId(),
-                $draft->storeId
-            ));
-        }
-
+        $draft = $session->draft;
         $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
         $amount = $draft->amount === null
             ? ''
@@ -106,18 +90,63 @@ final readonly class ExpenseDraftScreen
             '%{amount}' => $amount,
             '%{currency}' => $currency,
         ]);
-        $error = $errorKey === null ? null : $this->trans($errorKey, $context);
+
+        return $this->renderFlowStep($context, $session, $messageId, $prompt, [], $errorKey);
+    }
+
+    /** @param list<array{text: string, callback: string, row?: int}> $buttons */
+    public function renderFlowStep(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        ?int $messageId,
+        string $prompt,
+        array $buttons,
+        ?string $errorKey = null,
+        ?string $errorText = null
+    ): int {
         $text = $this->cardRenderer->buildCardText(
             $context->activeFamily,
-            $draft,
-            $store,
-            null,
+            $session->draft,
+            $this->expenseStore($context, $session->draft),
+            $this->allocationRows($context, $session->draft),
             $prompt,
-            $error,
+            $errorText ?? ($errorKey === null ? null : $this->trans($errorKey, $context)),
             $context->language
         );
 
-        return $this->cardRenderer->render($context->chatId, $messageId, $text, []);
+        $renderedMessageId = $this->cardRenderer->render($context->chatId, $messageId, $text, $buttons);
+        $session->interaction->setCardMessage($renderedMessageId);
+
+        return $renderedMessageId;
+    }
+
+    /** @return array<string, string> */
+    public function categoryNames(TelegramFamilyMemberContext $context): array
+    {
+        /** @var list<Category> $categories */
+        $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId()
+        ));
+        $names = [];
+        foreach ($categories as $category) {
+            $names[$category->getId()->toRfc4122()] = (string) $category->getName();
+        }
+
+        return $names;
+    }
+
+    public function expenseStoreName(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ?string
+    {
+        return $this->expenseStore($context, $draftSession->draft)?->getName();
+    }
+
+    public function renderReviewSummary(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $draftSession,
+        ?int $messageId
+    ): int {
+        return $this->renderFlowStep($context, $draftSession, $messageId, $this->trans('expense.add.review.pending', $context), []);
     }
 
     public function showExpired(
@@ -170,7 +199,7 @@ final readonly class ExpenseDraftScreen
         $this->cardRenderer->closeMovedCard($chatId, $messageId);
     }
 
-    public function showUnexpectedInput(TelegramFamilyMemberContext $context, ExpenseDraft $draft): void
+    public function showUnexpectedInput(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
@@ -179,7 +208,7 @@ final readonly class ExpenseDraftScreen
                 'inline_keyboard' => [[
                     [
                         'text' => $this->trans('expense.add.input.show_card', $context),
-                        'callback_data' => $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_SHOW_CARD_ACTION),
+                        'callback_data' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_SHOW_CARD_ACTION),
                     ],
                 ]],
             ]
@@ -194,25 +223,61 @@ final readonly class ExpenseDraftScreen
         );
     }
 
-    public function showSaveUnknown(TelegramFamilyMemberContext $context, ExpenseDraft $draft): int
+    public function showSaveUnknown(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): int
     {
-        $messageId = $this->cardRenderer->render(
+        return $this->cardRenderer->render(
             $context->chatId,
-            $draft->cardMessageId,
+            $session->interaction->cardMessageId,
             $this->trans('expense.add.save.error', $context),
             [
                 [
                     'text' => $this->trans('expense.add.save.retry', $context),
-                    'callback' => $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_RETRY_ACTION),
+                    'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_RETRY_ACTION),
                 ],
                 [
                     'text' => $this->trans('expense.add.save.review_draft', $context),
-                    'callback' => $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION),
+                    'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION),
                 ],
             ]
         );
+    }
 
-        return $messageId;
+    private function expenseStore(TelegramFamilyMemberContext $context, ExpenseDraft $draft): ?ExpenseStore
+    {
+        if ($draft->storeId === null) {
+            return null;
+        }
+
+        /** @var ExpenseStore|null $store */
+        $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $draft->storeId
+        ));
+
+        return $store;
+    }
+
+    /** @return list<ExpenseCategoryAllocationView> */
+    private function allocationRows(TelegramFamilyMemberContext $context, ExpenseDraft $draft): array
+    {
+        if ($draft->categoryAllocations === []) {
+            return [];
+        }
+
+        $names = $this->categoryNames($context);
+        $rows = [];
+        foreach ($draft->categoryAllocations as $allocation) {
+            $rows[] = new ExpenseCategoryAllocationView(
+                categoryName: $names[$allocation->categoryId->toRfc4122()] ?? $this->trans(
+                    'expense.add.category.unavailable_generic',
+                    $context
+                ),
+                amount: $allocation->amount,
+            );
+        }
+
+        return $rows;
     }
 
     /** @param array<string, mixed> $parameters */

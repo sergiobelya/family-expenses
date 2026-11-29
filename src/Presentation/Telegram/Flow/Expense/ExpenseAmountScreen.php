@@ -6,7 +6,6 @@ use App\Core\Application\CurrencyCatalog;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Domain\Entity\ExpenseStore;
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -30,12 +29,13 @@ final readonly class ExpenseAmountScreen
 
     public function renderAmount(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $session,
         ?int $messageId,
         ?string $errorKey = null,
         ?string $errorText = null,
         ?string $notice = null,
     ): int {
+        $draft = $session->draft;
         $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
         $errorText ??= $errorKey === null ? null : $this->trans($errorKey, $context);
         if (
@@ -72,8 +72,8 @@ final readonly class ExpenseAmountScreen
         foreach ($currencies as $index => $code) {
             $buttons[] = [
                 'text' => ($code === $currency ? '✓ ' : '') . $code,
-                'callback' => $this->callbackData->forDraft(
-                    $draft,
+                'callback' => $this->callbackData->forDraftSession(
+                    $session,
                     CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX . $code
                 ),
                 'row' => intdiv($index, self::CURRENCIES_PER_ROW),
@@ -82,7 +82,7 @@ final readonly class ExpenseAmountScreen
 
         $moreRow = (int) ceil(count($currencies) / self::CURRENCIES_PER_ROW);
         $buttons[] = $this->button(
-            $draft,
+            $session,
             $this->trans('expense.add.currency.more', $context),
             CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION,
             $moreRow
@@ -92,37 +92,37 @@ final readonly class ExpenseAmountScreen
             && $this->amountParser->exceedsCurrencyPrecision($draft->amount, $currency);
         if ($draft->amount !== null && !$precisionConflict) {
             $buttons[] = $this->button(
-                $draft,
+                $session,
                 $this->trans('expense.add.amount.continue', $context),
                 CallbackActions::EXPENSE_AMOUNT_CONTINUE_ACTION,
                 $moreRow + 1
             );
         }
 
-        $backText = $draft->returnStep === 'review'
+        $backText = $session->interaction->returnStep === 'review'
             ? $this->trans('expense.add.btn.back_to_review', $context)
             : $this->trans('common.back', $context);
         $buttons[] = $this->button(
-            $draft,
+            $session,
             $backText,
-            $draft->returnStep === 'review'
+            $session->interaction->returnStep === 'review'
                 ? CallbackActions::EXPENSE_AMOUNT_BACK_REVIEW_ACTION
                 : CallbackActions::EXPENSE_AMOUNT_BACK_ACTION,
             $moreRow + 2
         );
 
-        return $this->renderCard($context, $draft, $messageId, $prompt, $errorText, $buttons, $precisionConflict);
+        return $this->renderCard($context, $session, $messageId, $prompt, $errorText, $buttons, $precisionConflict);
     }
 
     public function renderCurrencyList(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null,
     ): int {
         $currencies = $this->currencyCatalog->all($context->language);
         $totalPages = max(1, (int) ceil(count($currencies) / self::CURRENCIES_PER_PAGE));
-        $page = min(max($draft->currencyPage, 0), $totalPages - 1);
+        $page = min(max($draftSession->interaction->currencyPage, 0), $totalPages - 1);
         $pageCurrencies = array_slice($currencies, $page * self::CURRENCIES_PER_PAGE, self::CURRENCIES_PER_PAGE);
         $buttons = [];
 
@@ -130,7 +130,7 @@ final readonly class ExpenseAmountScreen
             $code = $currency->code;
             $buttons[] = [
                 'text' => $code,
-                'callback' => $this->currencyCallback($draft, $code),
+                'callback' => $this->currencyCallback($draftSession, $code),
                 'row' => intdiv($index, self::CURRENCIES_PER_ROW),
             ];
         }
@@ -138,7 +138,7 @@ final readonly class ExpenseAmountScreen
         $navigationRow = (int) ceil(count($pageCurrencies) / self::CURRENCIES_PER_ROW);
         if ($page > 0) {
             $buttons[] = $this->button(
-                $draft,
+                $draftSession,
                 $this->trans('expense.add.pagination.previous', $context),
                 CallbackActions::EXPENSE_CURRENCY_PAGE_ACTION_PREFIX . ($page - 1),
                 $navigationRow
@@ -146,7 +146,7 @@ final readonly class ExpenseAmountScreen
         }
         if ($page + 1 < $totalPages) {
             $buttons[] = $this->button(
-                $draft,
+                $draftSession,
                 $this->trans('expense.add.pagination.next', $context),
                 CallbackActions::EXPENSE_CURRENCY_PAGE_ACTION_PREFIX . ($page + 1),
                 $navigationRow
@@ -155,13 +155,13 @@ final readonly class ExpenseAmountScreen
 
         $actionsRow = $navigationRow + 1;
         $buttons[] = $this->button(
-            $draft,
+            $draftSession,
             $this->trans('expense.add.currency.search.button', $context),
             CallbackActions::EXPENSE_CURRENCY_SEARCH_ACTION,
             $actionsRow
         );
         $buttons[] = $this->button(
-            $draft,
+            $draftSession,
             $this->trans('common.back', $context),
             CallbackActions::EXPENSE_CURRENCY_BACK_ACTION,
             $actionsRow
@@ -177,7 +177,7 @@ final readonly class ExpenseAmountScreen
 
         return $this->renderCard(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
             $prompt,
             $errorKey === null ? null : $this->trans($errorKey, $context),
@@ -187,11 +187,11 @@ final readonly class ExpenseAmountScreen
 
     public function renderCurrencySearch(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null,
     ): int {
-        $query = $draft->currencySearchQuery;
+        $query = $draftSession->interaction->currencySearchQuery;
         $buttons = [];
         if ($query === null) {
             $prompt = $this->trans('expense.add.currency.search.prompt', $context);
@@ -208,7 +208,7 @@ final readonly class ExpenseAmountScreen
                 foreach ($currencies as $index => $currency) {
                     $buttons[] = [
                         'text' => $currency->code . ' — ' . $currency->localizedName,
-                        'callback' => $this->currencyCallback($draft, $currency->code),
+                        'callback' => $this->currencyCallback($draftSession, $currency->code),
                         'row' => $index,
                     ];
                 }
@@ -217,13 +217,13 @@ final readonly class ExpenseAmountScreen
 
         $actionsRow = count($buttons);
         $buttons[] = $this->button(
-            $draft,
+            $draftSession,
             $this->trans('expense.add.currency.search.list', $context),
             CallbackActions::EXPENSE_CURRENCY_SEARCH_BACK_ACTION,
             $actionsRow
         );
         $buttons[] = $this->button(
-            $draft,
+            $draftSession,
             $this->trans('common.back', $context),
             CallbackActions::EXPENSE_CURRENCY_BACK_ACTION,
             $actionsRow + 1
@@ -231,7 +231,7 @@ final readonly class ExpenseAmountScreen
 
         return $this->renderCard(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
             $prompt,
             $errorKey === null ? null : $this->trans($errorKey, $context),
@@ -239,29 +239,32 @@ final readonly class ExpenseAmountScreen
         );
     }
 
-    /** @param list<array{text: string, callback: string, row: int}> $buttons */
+    /**
+     * @param list<array{text: string, callback: string, row: int}> $buttons
+     */
     private function renderCard(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         string $prompt,
         ?string $error,
         array $buttons,
         bool $preserveAmountPrecision = false,
     ): int {
+        $expenseDraft = $draftSession->draft;
         $store = null;
-        if ($draft->storeId !== null) {
+        if ($expenseDraft->storeId !== null) {
             /** @var ExpenseStore|null $store */
             $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
                 $context->activeFamily->getId(),
                 $context->user->getId(),
-                $draft->storeId
+                $expenseDraft->storeId
             ));
         }
 
         $text = $this->cardRenderer->buildCardText(
             $context->activeFamily,
-            $draft,
+            $expenseDraft,
             $store,
             null,
             $prompt,
@@ -276,18 +279,18 @@ final readonly class ExpenseAmountScreen
     /**
      * @return array{text: string, callback: string, row: int}
      */
-    private function button(ExpenseDraft $draft, string $text, string $action, int $row): array
+    private function button(ExpenseDraftSession $draftSession, string $text, string $action, int $row): array
     {
         return [
             'text' => $text,
-            'callback' => $this->callbackData->forDraft($draft, $action),
+            'callback' => $this->callbackData->forDraftSession($draftSession, $action),
             'row' => $row,
         ];
     }
 
-    private function currencyCallback(ExpenseDraft $draft, string $code): string
+    private function currencyCallback(ExpenseDraftSession $draftSession, string $code): string
     {
-        return $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_CURRENCY_SELECT_ACTION_PREFIX . $code);
+        return $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_CURRENCY_SELECT_ACTION_PREFIX . $code);
     }
 
     /**

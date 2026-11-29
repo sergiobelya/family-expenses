@@ -2,19 +2,72 @@
 
 namespace App\Expense\Infrastructure\Persistence\Redis;
 
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftConcurrencyException;
+use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
 use Predis\ClientInterface;
+use LogicException;
 
-readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface
+readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface, ExpenseDraftInteractionStateRepositoryInterface
 {
     private const string PREFIX = 'expense:draft:';
-    private const int TTL_SECONDS = 86400; // 24 hours
+    private const string COMPARE_AND_SET_SCRIPT = <<<'LUA'
+local raw = redis.call('GET', KEYS[1])
+local draftRevision = -1
+local interactionRevision = -1
+if raw then
+    local ok, payload = pcall(cjson.decode, raw)
+    if not ok then
+        return 0
+    end
+    draftRevision = tonumber(payload['draft_revision']) or 0
+    if payload['draft'] == nil then
+        draftRevision = 0
+    end
+    if payload['interaction'] ~= nil and payload['interaction'] ~= cjson.null then
+        interactionRevision = tonumber(payload['interaction_revision']) or 0
+    elseif payload['draft'] == nil and payload['telegram_user_id'] ~= nil and payload['chat_id'] ~= nil then
+        interactionRevision = 0
+    end
+end
+if draftRevision ~= tonumber(ARGV[1]) or interactionRevision ~= tonumber(ARGV[2]) then
+    return 0
+end
+if tonumber(ARGV[3]) > 0 then
+    redis.call('SETEX', KEYS[1], ARGV[3], ARGV[4])
+else
+    redis.call('SET', KEYS[1], ARGV[4])
+end
+return 1
+LUA;
+    private const string DELETE_IF_REVISION_SCRIPT = <<<'LUA'
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+    return 1
+end
+local ok, payload = pcall(cjson.decode, raw)
+if not ok then
+    return 0
+end
+local revision = tonumber(payload['draft_revision']) or 0
+if payload['draft'] == nil then
+    revision = 0
+end
+if revision ~= tonumber(ARGV[1]) then
+    return 0
+end
+redis.call('DEL', KEYS[1])
+return 1
+LUA;
 
-    public function __construct(private ClientInterface $redis)
-    {
+    public function __construct(
+        private ClientInterface $redis,
+        private ExpenseDraftSerializer $serializer
+    ) {
     }
 
     public function find(UserId $userId, FamilyId $familyId): ?ExpenseDraft
@@ -30,31 +83,137 @@ readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface
             return null;
         }
 
-        return ExpenseDraft::fromArray($decoded);
+        return $this->serializer->deserializeDraft($decoded);
+    }
+
+    public function findInteractionState(UserId $userId, FamilyId $familyId): ?ExpenseDraftInteractionState
+    {
+        $payload = $this->readPayload($userId, $familyId);
+        if ($payload === null) {
+            return null;
+        }
+
+        return $this->serializer->deserializeInteractionState($payload);
+    }
+
+    public function save(ExpenseDraft $draft): void
+    {
+        $interaction = $this->findInteractionState($draft->userId, $draft->familyId);
+        $this->write($draft, $interaction, true, false);
+    }
+
+    public function saveInteractionState(ExpenseDraft $draft, ExpenseDraftInteractionState $state): void
+    {
+        $userId = $draft->userId;
+        $familyId = $draft->familyId;
+        $storedDraft = $this->find($userId, $familyId);
+        if ($storedDraft === null) {
+            throw new LogicException('Cannot persist Telegram interaction state without an expense draft.');
+        }
+        $currentState = $this->findInteractionState($userId, $familyId);
+        if ($draft->persistenceRevision !== $storedDraft->persistenceRevision) {
+            throw new ExpenseDraftConcurrencyException();
+        }
+        if ($state->draftUpdatedAt !== null && !$state->isSynchronizedWithDraft($storedDraft->updatedAt)) {
+            throw new ExpenseDraftConcurrencyException();
+        }
+
+        $interactionActivity = $currentState === null || $state->cardRevision !== $currentState->cardRevision;
+        if ($interactionActivity) {
+            $draft->refreshExpiry();
+        }
+        $state->synchronizeWithDraft($draft->updatedAt);
+        $this->write($draft, $state, $interactionActivity, true);
+    }
+
+    private function write(
+        ExpenseDraft $draft,
+        ?ExpenseDraftInteractionState $interaction,
+        bool $draftChanged,
+        bool $interactionChanged,
+    ): void {
+        $key = $this->key($draft->userId, $draft->familyId);
+        $draftRevision = $draft->persistenceRevision ?? -1;
+        $interactionRevision = $interaction === null ? -1 : ($interaction->persistenceRevision ?? -1);
+        $encoded = $this->encodePayload($draft, $interaction, $draftChanged, $interactionChanged);
+        if (!$this->compareAndSet($key, $draftRevision, $interactionRevision, $this->calculateTtl($draft), $encoded)) {
+            throw new ExpenseDraftConcurrencyException();
+        }
+
+        if ($draftChanged) {
+            $draft->persistenceRevision = max(0, $draftRevision) + 1;
+        }
+        if ($interactionChanged && $interaction !== null) {
+            $interaction->persistenceRevision = max(0, $interactionRevision) + 1;
+        }
+    }
+
+    private function encodePayload(
+        ExpenseDraft $draft,
+        ?ExpenseDraftInteractionState $interaction,
+        bool $draftChanged,
+        bool $interactionChanged,
+    ): string {
+        $draftRevision = ($draft->persistenceRevision ?? 0) + (int) $draftChanged;
+        $interactionRevision = $interaction === null
+            ? null
+            : ($interaction->persistenceRevision ?? 0) + (int) $interactionChanged;
+
+        return json_encode($this->serializer->serialize(
+            $draft,
+            $interaction,
+            $draftRevision,
+            $interactionRevision
+        ), JSON_THROW_ON_ERROR);
+    }
+
+    private function compareAndSet(string $key, int $draftRevision, int $interactionRevision, int $ttl, string $payload): bool
+    {
+        $result = $this->redis->eval(
+            self::COMPARE_AND_SET_SCRIPT,
+            1,
+            $key,
+            (string) $draftRevision,
+            (string) $interactionRevision,
+            (string) $ttl,
+            $payload
+        );
+
+        return (int) $result === 1;
+    }
+
+    public function remove(UserId $userId, FamilyId $familyId, ?int $expectedRevision = null): void
+    {
+        $key = $this->key($userId, $familyId);
+        if ($expectedRevision === null) {
+            $this->redis->del($key);
+            return;
+        }
+
+        $result = $this->redis->eval(self::DELETE_IF_REVISION_SCRIPT, 1, $key, (string) $expectedRevision);
+        if ((int) $result !== 1) {
+            throw new ExpenseDraftConcurrencyException();
+        }
     }
 
     /**
-     * Saves the draft to Redis. No race condition guard is needed at this stage
-     * because Telegram delivers updates sequentially per user, and the draft is
-     * scoped to a single (user_id, family_id) tuple — concurrent modifications
-     * are practically impossible with a single poller worker.
-     *
-     * If multi-worker polling or an HTTP API is added later, consider adding
-     * optimistic locking (e.g., Lua CAS on card_revision) here.
+     * @return array<string, mixed>|null
      */
-    public function save(ExpenseDraft $draft): void
+    private function readPayload(UserId $userId, FamilyId $familyId): ?array
     {
-        $key = self::PREFIX . $draft->userId->toRfc4122() . ':' . $draft->familyId->toRfc4122();
-        $encoded = json_encode($draft->toArray(), JSON_THROW_ON_ERROR);
+        $raw = $this->redis->get($this->key($userId, $familyId));
+        if (!$raw) {
+            return null;
+        }
 
-        $ttl = $this->calculateTtl($draft);
-        $this->redis->setex($key, $ttl, $encoded);
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? $decoded : null;
     }
 
-    public function remove(UserId $userId, FamilyId $familyId): void
+    private function key(UserId $userId, FamilyId $familyId): string
     {
-        $key = self::PREFIX . $userId->toRfc4122() . ':' . $familyId->toRfc4122();
-        $this->redis->del($key);
+        return self::PREFIX . $userId->toRfc4122() . ':' . $familyId->toRfc4122();
     }
 
     private function calculateTtl(ExpenseDraft $draft): int
@@ -65,13 +224,12 @@ readonly class ExpenseDraftRepository implements ExpenseDraftRepositoryInterface
         }
 
         if ($draft->status->isDurable()) {
-            // Saving/SaveUnknown — stored in PostgreSQL, not Redis
-            // This shouldn't normally be called, but keep briefly as fallback
-            return 3600;
+            // Saving/SaveUnknown data must remain available until reconciliation.
+            return 0;
         }
 
-        // Active/Paused — use remaining time or default TTL
+        // Active/Paused — preserve the remaining lifetime, never extend it on persistence alone.
         $remaining = (int) ($draft->expiresAt->getTimestamp() - time());
-        return max($remaining, self::TTL_SECONDS);
+        return max(1, $remaining);
     }
 }

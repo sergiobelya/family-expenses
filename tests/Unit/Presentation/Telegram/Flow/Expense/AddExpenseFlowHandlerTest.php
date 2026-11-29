@@ -2,14 +2,18 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
+use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStatus;
-use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -24,7 +28,11 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseCardRenderer;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use PHPUnit\Framework\TestCase;
@@ -49,17 +57,22 @@ final class AddExpenseFlowHandlerTest extends TestCase
     {
         $context = $this->createContext('Europe/Warsaw');
         $savedDraft = null;
-        $initialDraftState = null;
+        $savedInteraction = null;
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $repository->method('find')->willReturn(null);
         $repository->expects(self::atLeastOnce())
             ->method('save')
-            ->willReturnCallback(static function (ExpenseDraft $draft) use (&$savedDraft, &$initialDraftState): void {
-                $initialDraftState ??= [
-                    'step' => $draft->currentStep,
-                    'purchase_date' => $draft->purchaseDate,
-                ];
+            ->willReturnCallback(static function (ExpenseDraft $draft) use (&$savedDraft): void {
                 $savedDraft = $draft;
+            });
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $interactionRepository->expects(self::atLeastOnce())
+            ->method('saveInteractionState')
+            ->willReturnCallback(static function (
+                ExpenseDraft $draft,
+                ExpenseDraftInteractionState $state
+            ) use (&$savedInteraction): void {
+                $savedInteraction = $state;
             });
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
@@ -67,19 +80,22 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->with(111, self::stringContains('expense.add.store.prompt'), null)
             ->willReturn(['result' => ['message_id' => 51]]);
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            interactionRepository: $interactionRepository
+        );
         $handler->handle($this->message('/add'), $context);
 
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
-        self::assertIsArray($initialDraftState);
-        self::assertSame('store', $initialDraftState['step']);
-        self::assertNotNull($initialDraftState['purchase_date']);
+        self::assertNotNull($savedInteraction);
         self::assertNotNull($savedDraft->purchaseDate);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
-        self::assertSame('store', $savedDraft->currentStep);
+        self::assertSame(ExpenseDraftStep::STORE, $savedInteraction->currentStep);
         self::assertSame('00:00:00', $savedDraft->purchaseDate->format('H:i:s'));
         self::assertSame('Europe/Warsaw', $savedDraft->purchaseDate->getTimezone()->getName());
-        self::assertSame(51, $savedDraft->cardMessageId);
+        self::assertSame(51, $savedInteraction->cardMessageId);
     }
 
     public function testStaleContinueLabelOffersAnExplicitRestart(): void
@@ -109,16 +125,10 @@ final class AddExpenseFlowHandlerTest extends TestCase
     public function testContinueWithExpiredDraftRemovesItAndShowsExpiredScreen(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable('-2 days')
-        );
+        $draft = ExpenseDraftSession::createNew($context, now: new \DateTimeImmutable('-2 days'));
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
+        $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::once())
             ->method('remove')
             ->with($context->user->getId(), $context->activeFamily->getId());
@@ -137,28 +147,77 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
         $handler->handle($this->message('main_menu.continue_expense'), $context);
 
-        self::assertTrue($draft->isExpired());
+        self::assertTrue($draft->draft->isExpired());
         self::assertIsArray($markup);
         $buttons = array_merge(...$markup['inline_keyboard']);
         self::assertSame('expense.add.expired.restart', $buttons[0]['text']);
         self::assertSame('expense.add.expired.close', $buttons[1]['text']);
     }
 
+    public function testContinueRecoversMissingInteractionStateToSplitEditor(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraft::createNew(
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+            new \DateTimeImmutable()
+        );
+        $categoryId = CategoryId::generate();
+        $draft->setStore(StoreId::generate());
+        $draft->setAmount('12.50', 'PLN');
+        $draft->setCategoryAllocations([new ExpenseAllocationData($categoryId, '7.50')]);
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft);
+        $repository->expects(self::once())->method('save')->with($draft);
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $interactionRepository->method('findInteractionState')->willReturn(null);
+        $recoveredState = null;
+        $interactionRepository->expects(self::atLeastOnce())
+            ->method('saveInteractionState')
+            ->willReturnCallback(static function (ExpenseDraft $draft, ExpenseDraftInteractionState $state) use (&$recoveredState): void {
+                $recoveredState = $state;
+            });
+        $step = $this->createMock(AddExpenseStepInterface::class);
+        $step->expects(self::once())
+            ->method('supports')
+            ->with(self::callback(static fn (ExpenseDraftSession $session): bool => $session->interaction->currentStep === ExpenseDraftStep::SPLIT))
+            ->willReturn(true);
+        $step->expects(self::once())
+            ->method('render')
+            ->willReturnCallback(static function (
+                $context,
+                ExpenseDraftSession $session,
+                $messageId,
+                $errorKey = null
+            ): int {
+                self::assertSame(ExpenseDraftStep::SPLIT, $session->interaction->currentStep);
+
+                return 51;
+            });
+        $handler = $this->createHandler(
+            $repository,
+            $this->createMock(TelegramApiClientInterface::class),
+            $this->createTranslator(),
+            [$step],
+            interactionRepository: $interactionRepository
+        );
+
+        $handler->handle($this->message('main_menu.continue_expense'), $context);
+
+        self::assertNotNull($recoveredState);
+        self::assertSame(ExpenseDraftStep::SPLIT, $recoveredState->currentStep);
+    }
+
     public function testContinueWithTerminalDraftOffersRestartInsteadOfCreatingANewDraft(): void
     {
         foreach ([ExpenseDraftStatus::SAVED, ExpenseDraftStatus::DISCARDED] as $status) {
             $context = $this->createContext();
-            $draft = ExpenseDraft::createNew(
-                $context->user->getId(),
-                $context->activeFamily->getId(),
-                $context->telegramUserId,
-                $context->chatId,
-                new \DateTimeImmutable()
-            );
-            $draft->setStatus($status);
+            $draft = ExpenseDraftSession::createNew($context);
+            $draft->draft->setStatus($status);
 
             $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-            $repository->method('find')->willReturn($draft);
+            $repository->method('find')->willReturn($draft->draft);
             $repository->expects(self::never())->method('save');
 
             $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -167,28 +226,27 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 ->with(111, 'expense.add.callback.stale', self::isType('array'))
                 ->willReturn(['result' => ['message_id' => 51]]);
 
-            $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+            $handler = $this->createHandler(
+                $repository,
+                $telegram,
+                $this->createTranslator(),
+                session: $draft
+            );
             $handler->handle($this->message('main_menu.continue_expense'), $context);
 
-            self::assertSame($status, $draft->status);
+            self::assertSame($status, $draft->draft->status);
         }
     }
 
     public function testTerminalDraftRestartButtonExplicitlyStartsANewDraft(): void
     {
         $context = $this->createContext();
-        $terminalDraft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $terminalDraft->setStatus(ExpenseDraftStatus::SAVED);
+        $terminalDraft = ExpenseDraftSession::createNew($context);
+        $terminalDraft->draft->setStatus(ExpenseDraftStatus::SAVED);
 
         $savedDraft = null;
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($terminalDraft);
+        $repository->method('find')->willReturn($terminalDraft->draft);
         $repository->expects(self::atLeastOnce())
             ->method('save')
             ->willReturnCallback(static function (ExpenseDraft $draft) use (&$savedDraft): void {
@@ -214,32 +272,32 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->with(111, 51, self::stringContains('expense.add.store.prompt'), ['inline_keyboard' => []])
             ->willReturn(['result' => ['message_id' => 51]]);
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            session: $terminalDraft
+        );
         $handler->handle($this->message('main_menu.continue_expense'), $context);
         self::assertNotNull($restartCallback);
         $handler->handle($this->callbackUpdate($restartCallback, 51), $context);
 
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
-        self::assertNotSame($terminalDraft->idempotencyKey, $savedDraft->idempotencyKey);
+        self::assertNotSame($terminalDraft->draft->idempotencyKey, $savedDraft->idempotencyKey);
     }
 
     public function testContinueResumesPausedDraftAndMovesTheCard(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep('store');
-        $draft->setCardMessage(40);
-        $draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
+        $draft->interaction->setCardMessage(40);
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
+        $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::atLeastOnce())->method('save');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
@@ -250,44 +308,43 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('editMessageText')
             ->with(111, 40, 'expense.add.card.moved', ['inline_keyboard' => []]);
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            session: $draft
+        );
         $handler->handle($this->message('main_menu.continue_expense'), $context);
 
-        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
-        self::assertSame(42, $draft->cardMessageId);
+        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->draft->status);
+        self::assertSame(42, $draft->interaction->cardMessageId);
     }
 
     public function testContinueReanchorsDraftUsingTheRendererForItsSavedStep(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep('amount');
-        $draft->setCardMessage(40);
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::AMOUNT);
+        $draft->interaction->setCardMessage(40);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
-        $repository->expects(self::once())->method('save')->with($draft);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::once())->method('save')->with($draft->draft);
 
         $step = new class implements AddExpenseStepInterface {
             public bool $rendered = false;
 
-            public function supports(ExpenseDraft $draft): bool
+            public function supports(ExpenseDraftSession $draftSession): bool
             {
-                return $draft->currentStep === 'amount';
+                return $draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT;
             }
 
-            public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraft $draft): ExpenseDraft
+            public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draft): ExpenseDraftSession
             {
                 return $draft;
             }
 
-            public function render(TelegramFamilyMemberContext $context, ExpenseDraft $draft, ?int $messageId, ?string $errorKey = null): int
+            public function render(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession, ?int $messageId, ?string $errorKey = null): int
             {
                 $this->rendered = true;
 
@@ -301,29 +358,23 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('editMessageText')
             ->with(111, 40, 'expense.add.card.moved', ['inline_keyboard' => []]);
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator(), [$step]);
+        $handler = $this->createHandler($repository, $telegram, $this->createTranslator(), [$step], $draft);
         $handler->handle($this->message('main_menu.continue_expense'), $context);
 
         self::assertTrue($step->rendered);
-        self::assertSame(42, $draft->cardMessageId);
+        self::assertSame(42, $draft->interaction->cardMessageId);
     }
 
     public function testStaleCallbackOnPausedDraftDoesNotShowItAsExpired(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep('store');
-        $draft->setCardMessage(41);
-        $draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
+        $draft->interaction->setCardMessage(41);
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
+        $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::never())->method('save');
 
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -333,27 +384,26 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $telegram->expects(self::never())->method('sendMessage');
         $telegram->expects(self::never())->method('editMessageText');
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            session: $draft
+        );
         $handler->handle($this->callbackUpdate('exp:t:wrong-token:0:store'), $context);
 
-        self::assertSame(ExpenseDraftStatus::PAUSED, $draft->status);
+        self::assertSame(ExpenseDraftStatus::PAUSED, $draft->draft->status);
     }
 
     public function testStaleCallbackIsAnsweredAndReanchorsTheCurrentDraft(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep('store');
-        $draft->setCardMessage(41);
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
+        $draft->interaction->setCardMessage(41);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
+        $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::atLeastOnce())->method('save');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
@@ -367,26 +417,77 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('editMessageText')
             ->with(111, 41, 'expense.add.card.moved', ['inline_keyboard' => []]);
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            session: $draft
+        );
         $handler->handle($this->callbackUpdate('exp:t:wrong-token:0:store'), $context);
 
-        self::assertSame(42, $draft->cardMessageId);
+        self::assertSame(42, $draft->interaction->cardMessageId);
+    }
+
+    public function testCallbackFromMissingInteractionStateIsInvalidatedDuringRecovery(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
+        $oldRevision = $draft->interaction->cardRevision;
+        $savedInteraction = null;
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::atLeastOnce())->method('save')->with($draft->draft);
+
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $interactionRepository->method('findInteractionState')->willReturn(null);
+        $interactionRepository->expects(self::atLeastOnce())
+            ->method('saveInteractionState')
+            ->willReturnCallback(static function (
+                ExpenseDraft $draft,
+                ExpenseDraftInteractionState $state
+            ) use (&$savedInteraction): void {
+                $savedInteraction = $state;
+            });
+
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('answerCallbackQuery')
+            ->with('callback-id', 'expense.add.callback.stale');
+        $telegram->expects(self::once())
+            ->method('sendMessage')
+            ->with(111, self::stringContains('expense.add.store.prompt'), null)
+            ->willReturn(['result' => ['message_id' => 42]]);
+
+        $callbackData = new ExpenseDraftCallbackData();
+        $callback = $callbackData->forValues(
+            $draft->draft->idempotencyKey,
+            $oldRevision,
+            CallbackActions::EXPENSE_SHOW_CARD_ACTION
+        );
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            interactionRepository: $interactionRepository
+        );
+
+        $handler->handle($this->callbackUpdate($callback, 41), $context);
+
+        self::assertNotNull($savedInteraction);
+        self::assertGreaterThan($oldRevision, $savedInteraction->cardRevision);
+        self::assertSame(42, $savedInteraction->cardMessageId);
+        self::assertTrue($savedInteraction->isSynchronizedWithDraft($draft->draft->updatedAt));
     }
 
     public function testUnexpectedTextGetsShowCardButtonWithoutChangingTheDraft(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep('store');
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
+        $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::never())->method('save');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $markup = null;
@@ -397,30 +498,29 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 return is_array($keyboard);
             }));
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            session: $draft
+        );
         $handler->handle($this->message('hello'), $context);
 
         self::assertIsArray($markup);
         $button = $markup['inline_keyboard'][0][0];
         self::assertSame('expense.add.input.show_card', $button['text']);
-        self::assertStringContainsString(':' . $draft->cardRevision . ':', $button['callback_data']);
+        self::assertStringContainsString(':' . $draft->interaction->cardRevision . ':', $button['callback_data']);
     }
 
     public function testActiveDraftUpdateIsDelegatedToMatchingStep(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep('store');
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
 
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
-        $repository->expects(self::once())->method('save')->with($draft);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::once())->method('save')->with($draft->draft);
 
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::never())->method('sendMessage');
@@ -433,7 +533,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->with($update, $context, $draft)
             ->willReturn($draft);
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator(), [$step]);
+        $handler = $this->createHandler($repository, $telegram, $this->createTranslator(), [$step], $draft);
         $handler->handle($update, $context);
     }
 
@@ -444,10 +544,24 @@ final class AddExpenseFlowHandlerTest extends TestCase
         ExpenseDraftRepositoryInterface $repository,
         TelegramApiClientInterface $telegram,
         TranslatorInterface $translator,
-        array $steps = []
+        array $steps = [],
+        ?ExpenseDraftSession $session = null,
+        ?ExpenseDraftInteractionStateRepositoryInterface $interactionRepository = null,
     ): AddExpenseFlowHandler {
+        if ($interactionRepository === null) {
+            $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+            $interactionRepository->method('findInteractionState')->willReturn(
+                $session === null
+                    ? ExpenseDraftInteractionState::createNew(123456, 111, ExpenseDraftStep::STORE)
+                    : $session->interaction
+            );
+        }
         $callbackData = new ExpenseDraftCallbackData();
-        $draftService = new ExpenseDraftService($repository, $this->createMock(ExpenseAuthorizationService::class));
+        $draftService = new ExpenseDraftService(
+            $repository,
+            $this->createMock(ExpenseAuthorizationService::class),
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+        );
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter()),
             $callbackData,
@@ -457,16 +571,17 @@ final class AddExpenseFlowHandlerTest extends TestCase
             new MoneyAmountFormatter()
         );
         $stepRouter = new AddExpenseStepRouter($steps);
-        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService);
+        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository);
 
         return new AddExpenseFlowHandler(
-            new ExpenseDraftEntry($draftService, $screen, $draftCard),
+            new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard),
             $draftCard,
             $screen,
             $callbackData,
             $stepRouter,
             $telegram,
             $draftService,
+            $interactionRepository,
             new MainMenuKeyboard($translator)
         );
     }

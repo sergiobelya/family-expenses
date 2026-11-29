@@ -7,8 +7,6 @@ use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Application\Query\SearchStoresQuery;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -24,7 +22,6 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseDraftCallbackData $callbackData,
         private ExpenseDraftCard $draftCard,
-        private ExpenseDraftService $draftService,
         private ExpenseDraftScreen $draftScreen,
         private ExpenseStorePickerScreen $pickerScreen,
         private ExpenseStoreCreationHandoff $creationHandoff,
@@ -33,21 +30,21 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
     ) {
     }
 
-    public function supports(ExpenseDraft $draft): bool
+    public function supports(ExpenseDraftSession $draftSession): bool
     {
-        return in_array($draft->currentStep, ['store', 'store_search'], true);
+        return in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::STORE, ExpenseDraftStep::STORE_SEARCH], true);
     }
 
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
             return $this->handleCallback($update, $context, $draft);
         }
 
-        if ($draft->currentStep !== 'store_search' || $update->text === null) {
+        if ($draft->interaction->currentStep !== ExpenseDraftStep::STORE_SEARCH || $update->text === null) {
             $this->draftScreen->showUnexpectedInput($context, $draft);
             return $draft;
         }
@@ -57,22 +54,22 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
     public function render(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        if ($draft->currentStep === 'store_search') {
-            if ($draft->storeSearchQuery === null) {
-                return $this->pickerScreen->renderSearchPrompt($context, $draft, $messageId, $errorKey);
+        if ($draftSession->interaction->currentStep === ExpenseDraftStep::STORE_SEARCH) {
+            if ($draftSession->interaction->storeSearchQuery === null) {
+                return $this->pickerScreen->renderSearchPrompt($context, $draftSession, $messageId, $errorKey);
             }
 
-            [$results, $noticeKey] = $this->findMatches($context, $draft->storeSearchQuery);
+            [$results, $noticeKey] = $this->findMatches($context, $draftSession->interaction->storeSearchQuery);
 
             return $this->pickerScreen->renderSearchResults(
                 $context,
-                $draft,
+                $draftSession,
                 $messageId,
-                $draft->storeSearchQuery,
+                $draftSession->interaction->storeSearchQuery,
                 $results,
                 $errorKey ?? $noticeKey
             );
@@ -80,7 +77,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
         return $this->pickerScreen->renderList(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
             errorMessage: $errorKey === null ? null : $this->draftScreen->trans($errorKey, $context)
         );
@@ -89,8 +86,8 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
     private function handleCallback(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
         $callback = $this->callbackData->parse((string) $update->callbackData);
         if ($callback === null) {
             return $draft;
@@ -121,9 +118,9 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
             }
 
             $this->answerCallback($update);
-            $draft->setStore($store->getId(), $store->getDefaultCategoryId());
-            $draft->setStep('amount', 'amount');
-            $this->draftCard->render($context, $draft, $draft->cardMessageId);
+            $draft->draft->setStore($store->getId(), $store->getDefaultCategoryId());
+            $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');
+            $this->draftCard->render($context, $draft, $draft->interaction->cardMessageId);
             return $draft;
         }
 
@@ -137,22 +134,24 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
         if ($action === CallbackActions::EXPENSE_STORE_SEARCH_ACTION) {
             $this->answerCallback($update);
-            $draft->setStoreSearchQuery(null);
-            $draft->setStep('store_search', 'store_search');
+            $draft->interaction->setStoreSearchQuery(null);
+            $draft->interaction->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
             $this->renderPrompt($context, $draft);
             return $draft;
         }
 
         if ($action === CallbackActions::EXPENSE_STORE_SEARCH_BACK_ACTION) {
             $this->answerCallback($update);
-            $draft->setStoreSearchQuery(null);
-            $draft->setStep('store');
+            $draft->interaction->setStoreSearchQuery(null);
+            $draft->interaction->setStep(ExpenseDraftStep::STORE);
             return $this->renderList($context, $draft);
         }
 
         if ($action === CallbackActions::EXPENSE_STORE_CREATE_ACTION) {
             $this->answerCallback($update);
-            $prefillName = $draft->currentStep === 'store_search' ? $draft->storeSearchQuery : null;
+            $prefillName = $draft->interaction->currentStep === ExpenseDraftStep::STORE_SEARCH
+                ? $draft->interaction->storeSearchQuery
+                : null;
             $this->creationHandoff->start($context, $draft, $prefillName);
             return $draft;
         }
@@ -170,52 +169,51 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
 
     private function search(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $rawQuery
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         $query = trim($rawQuery);
         if (mb_strlen($query) > self::MAX_SEARCH_QUERY_LENGTH) {
             $this->renderPrompt(
                 $context,
-                $draft,
+                $draftSession,
                 'expense.add.store.search.too_long',
                 [
                     '%count%' => self::MAX_SEARCH_QUERY_LENGTH,
                     '%maxLength%' => self::MAX_SEARCH_QUERY_LENGTH,
                 ]
             );
-            return $draft;
+            return $draftSession;
         }
         if ($query === '' || preg_match('/[\p{L}\p{N}]/u', $query) !== 1) {
-            $this->renderPrompt($context, $draft, 'expense.add.store.search.empty');
-            return $draft;
+            $this->renderPrompt($context, $draftSession, 'expense.add.store.search.empty');
+            return $draftSession;
         }
 
-        $draft->setStoreSearchQuery($query);
+        $draftSession->interaction->setStoreSearchQuery($query);
         [$results, $noticeKey] = $this->findMatches($context, $query);
         if ($noticeKey === 'expense.add.store.search.unavailable') {
-            $draft->setStoreSearchQuery(null);
-            $draft->setStep('store');
+            $draftSession->interaction->setStoreSearchQuery(null);
+            $draftSession->interaction->setStep(ExpenseDraftStep::STORE);
 
             return $this->renderList(
                 $context,
-                $draft,
+                $draftSession,
                 errorMessage: $this->draftScreen->trans($noticeKey, $context)
             );
         }
 
         $messageId = $this->pickerScreen->renderSearchResults(
             $context,
-            $draft,
-            $draft->cardMessageId,
+            $draftSession,
+            $draftSession->interaction->cardMessageId,
             $query,
             $results,
             $noticeKey
         );
-        $draft->setCardMessage($messageId);
-        $this->draftService->saveDraft($draft, $context->user->getId(), $context->activeFamily->getId());
+        $draftSession->interaction->setCardMessage($messageId);
 
-        return $draft;
+        return $draftSession;
     }
 
     /** @return array{list<Store>, ?string} */
@@ -252,34 +250,34 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         }
     }
 
-    /** @param array<string, mixed> $errorParameters */
+    /**
+     * @param array<string, mixed> $errorParameters
+     */
     private function renderPrompt(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?string $errorKey = null,
         array $errorParameters = []
     ): void {
         $messageId = $this->pickerScreen->renderSearchPrompt(
             $context,
-            $draft,
-            $draft->cardMessageId,
+            $draftSession,
+            $draftSession->interaction->cardMessageId,
             $errorKey,
             $errorParameters
         );
-        $draft->setCardMessage($messageId);
-        $this->draftService->saveDraft($draft, $context->user->getId(), $context->activeFamily->getId());
+        $draftSession->interaction->setCardMessage($messageId);
     }
 
     private function renderList(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         int $page = 0,
         ?string $errorMessage = null
-    ): ExpenseDraft {
-        $messageId = $this->pickerScreen->renderList($context, $draft, $draft->cardMessageId, $page, $errorMessage);
-        $draft->setCardMessage($messageId);
-        $this->draftService->saveDraft($draft, $context->user->getId(), $context->activeFamily->getId());
+    ): ExpenseDraftSession {
+        $messageId = $this->pickerScreen->renderList($context, $draftSession, $draftSession->interaction->cardMessageId, $page, $errorMessage);
+        $draftSession->interaction->setCardMessage($messageId);
 
-        return $draft;
+        return $draftSession;
     }
 }

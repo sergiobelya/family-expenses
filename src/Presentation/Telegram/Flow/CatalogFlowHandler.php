@@ -34,7 +34,10 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
 
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
-        if ($update->callbackData === CallbackActions::CATALOG_RETURN_PREFIX . 'expense') {
+        if (
+            in_array($update->callbackData, [CallbackActions::CATALOG_RETURN_PREFIX . 'expense'], true)
+            || str_starts_with($update->callbackData ?? '', CallbackActions::CATALOG_RETURN_CATEGORY_PREFIX)
+        ) {
             return false;
         }
 
@@ -431,10 +434,12 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
      */
     private function state(TelegramFamilyMemberContext $context, string $step, array $data): UserInteractionState
     {
-        return $this->utils->state($context, $step, $data);
+        return $this->utils->newState($context, $step, $data);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     */
     private function formKeyboard(string $callback): array
     {
         return $this->utils->formKeyboard($callback);

@@ -19,7 +19,8 @@ use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Identity\Domain\Entity\User;
@@ -326,7 +327,8 @@ final class CatalogFlowHandlerTest extends TestCase
             $translator,
             new ExpenseDraftService(
                 $this->createMock(ExpenseDraftRepositoryInterface::class),
-                $this->createMock(ExpenseAuthorizationService::class)
+                $this->createMock(ExpenseAuthorizationService::class),
+                $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
             )
         );
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);

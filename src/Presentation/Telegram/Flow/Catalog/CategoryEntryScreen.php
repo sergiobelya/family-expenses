@@ -10,6 +10,7 @@ use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Presentation\Telegram\CallbackActions;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
@@ -37,7 +38,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     public function renderList(TelegramFamilyMemberContext $context, int $page, ?string $notice = null): void
     {
         $familyId = $context->activeFamily->getId();
-        $state = $this->utils->getStateRepository()->get($context->telegramUserId);
+        $state = $this->utils->getState($context);
         $entries = $this->catalog->findCategories($familyId);
         $start = $page * CatalogFlowUtils::PAGE_SIZE;
         $entries = array_slice($entries, $start, CatalogFlowUtils::PAGE_SIZE);
@@ -45,7 +46,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $text = $this->buildListText($context, $entries, $notice);
         $keyboard = $this->buildListKeyboard($entries, $page, $start, $familyId);
 
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'list', ['type' => 'category', 'page' => $page]));
+        $this->utils->setState($this->utils->newState($context, 'list', ['type' => 'category', 'page' => $page]));
         $this->utils->render($context, $text, $keyboard, $state);
     }
 
@@ -114,7 +115,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
             ->button($this->utils->trans('catalog.rename'), CallbackActions::CATALOG_RENAME_PREFIX . 'category:' . $id)->row()
             ->button($this->utils->trans('catalog.delete'), CallbackActions::CATALOG_PREFIX . 'confirm:category:' . $id)->row()
             ->button($this->utils->trans('common.back'), CallbackActions::CATALOG_PREFIX . 'list:category');
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'category_details', ['category_id' => (string) $id]));
+        $this->utils->setState($this->utils->newState($context, 'category_details', ['category_id' => (string) $id]));
         if ($notice !== null) {
             $text .= "\n\n" . $this->utils->trans($notice);
         }
@@ -128,7 +129,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
         }
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'delete_confirmation', [
+        $this->utils->setState($this->utils->newState($context, 'delete_confirmation', [
             'type' => 'category',
             'id' => (string) $id,
         ]));
@@ -154,7 +155,6 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->renderList($context, 0, 'catalog.category_deleted');
     }
 
-    /** @param array<string, mixed>|null $expenseReturnContext */
     public function startNameInput(
         TelegramFamilyMemberContext $context,
         string $operation,
@@ -162,6 +162,32 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         ?string $returnStoreId = null,
         ?string $prefill = null,
         ?array $expenseReturnContext = null
+    ): void {
+        $returnContext = $expenseReturnContext === null
+            ? null
+            : ExpenseCategoryCreationReturnContext::fromArray($expenseReturnContext);
+        if ($expenseReturnContext !== null && $returnContext === null) {
+            $this->renderList($context, 0, 'catalog.unavailable');
+            return;
+        }
+        $this->showNameInput($context, $operation, $id, $returnStoreId, $prefill, $returnContext);
+    }
+
+    public function startExpenseReturnNameInput(
+        TelegramFamilyMemberContext $context,
+        ?string $prefill,
+        ExpenseCategoryCreationReturnContext $returnContext
+    ): void {
+        $this->showNameInput($context, 'create', null, null, $prefill, $returnContext);
+    }
+
+    private function showNameInput(
+        TelegramFamilyMemberContext $context,
+        string $operation,
+        ?Uuid $id,
+        ?string $returnStoreId,
+        ?string $prefill,
+        ?ExpenseCategoryCreationReturnContext $expenseReturnContext
     ): void {
         $value = $prefill ?? '';
         if ($id !== null) {
@@ -183,8 +209,15 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         if ($returnStoreId !== null) {
             $data['return_store_id'] = $returnStoreId;
         }
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'category_name', $data));
-        $this->utils->render($context, $this->utils->namePrompt($value), $this->utils->formKeyboard($this->getListCallback()));
+        if ($expenseReturnContext !== null) {
+            $data['expense_return_context'] = $expenseReturnContext->toArray();
+        }
+        $this->utils->setState($this->utils->newState($context, 'category_name', $data));
+        $prompt = $this->utils->namePrompt($value);
+        if ($expenseReturnContext !== null) {
+            $prompt = $expenseReturnContext->pauseMessage . "\n\n" . $prompt;
+        }
+        $this->utils->render($context, $prompt, $this->utils->formKeyboard($this->getListCallback()));
     }
 
     public function processNameInput(
@@ -207,7 +240,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
 
     public function startSearch(TelegramFamilyMemberContext $context): void
     {
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'search', [
+        $this->utils->setState($this->utils->newState($context, 'search', [
             'type' => 'category',
         ]));
         $this->utils->render(

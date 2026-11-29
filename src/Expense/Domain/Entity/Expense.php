@@ -10,10 +10,11 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\UserId;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Expense\Domain\Event\ExpenseCreated;
 use App\Expense\Domain\Event\ExpenseDeleted;
 use App\Expense\Domain\Event\ExpenseEdited;
-use App\Expense\Domain\Exception\AllocationReconciliationException;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -238,28 +239,14 @@ final class Expense extends AggregateRoot
 
     private function validateAllocations(): void
     {
-        if (empty($this->allocations)) {
-            throw new AllocationReconciliationException(
-                expectedAmount: $this->amount,
-                actualAmount: '0'
-            );
-        }
-
-        $totalAllocated = '0';
-        foreach ($this->allocations as $allocation) {
-            /** @var numeric-string $allocationAmount */
-            $allocationAmount = $allocation->getAmount()->getMinorUnits();
-            $totalAllocated = bcadd($totalAllocated, $allocationAmount, 10);
-        }
-
-        /** @var numeric-string $expectedAmount */
-        $expectedAmount = $this->amount;
-        if (bccomp($totalAllocated, $expectedAmount, 10) !== 0) {
-            throw new AllocationReconciliationException(
-                expectedAmount: $this->amount,
-                actualAmount: $totalAllocated
-            );
-        }
+        $allocationData = array_values(array_map(
+            static fn (ExpenseAllocation $allocation): ExpenseAllocationData => new ExpenseAllocationData(
+                $allocation->getCategory()->getId(),
+                $allocation->getAmount()->toDecimalString()
+            ),
+            $this->allocations
+        ));
+        new ExpenseAllocationValidator()->validate($this->getAmount(), $allocationData);
     }
 
     /**

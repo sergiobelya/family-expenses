@@ -9,7 +9,6 @@ use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
 use App\Expense\Domain\Entity\ExpenseStore;
-use App\Expense\Domain\ExpenseDraft;
 use App\Family\Application\Query\GetActiveFamilyCountQuery;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -30,7 +29,7 @@ final readonly class ExpenseStorePickerScreen
 
     public function renderList(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         int $page = 0,
         ?string $errorMessage = null
@@ -45,7 +44,7 @@ final readonly class ExpenseStorePickerScreen
             $prompt = $this->trans('expense.add.store.no_stores', $context);
             $buttons[] = $this->button(
                 $this->trans('expense.add.store.add_first', $context),
-                $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_CREATE_ACTION)
+                $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_CREATE_ACTION)
             );
         } else {
             $prompt = $this->trans('expense.add.store.prompt', $context);
@@ -59,7 +58,7 @@ final readonly class ExpenseStorePickerScreen
             foreach ($pageStores as $index => $store) {
                 $buttons[] = [
                     'text' => $this->truncateButton((string) $store->getName()),
-                    'callback' => $this->callbackData->forStore($draft, $store->getId()),
+                    'callback' => $this->callbackData->forStore($draftSession, $store->getId()),
                     'row' => intdiv($index, 2),
                 ];
             }
@@ -68,14 +67,14 @@ final readonly class ExpenseStorePickerScreen
             if ($page > 0) {
                 $buttons[] = $this->button(
                     $this->trans('expense.add.pagination.previous', $context),
-                    $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_PAGE_ACTION_PREFIX . ($page - 1)),
+                    $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_PAGE_ACTION_PREFIX . ($page - 1)),
                     $navigationRow
                 );
             }
             if ($page + 1 < $totalPages) {
                 $buttons[] = $this->button(
                     $this->trans('expense.add.pagination.next', $context),
-                    $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_PAGE_ACTION_PREFIX . ($page + 1)),
+                    $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_PAGE_ACTION_PREFIX . ($page + 1)),
                     $navigationRow
                 );
             }
@@ -83,17 +82,17 @@ final readonly class ExpenseStorePickerScreen
             $actionsRow = $navigationRow + 1;
             $buttons[] = $this->button(
                 $this->trans('catalog.search', $context),
-                $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_SEARCH_ACTION),
+                $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_SEARCH_ACTION),
                 $actionsRow
             );
             $buttons[] = $this->button(
                 $this->trans('catalog.add', $context),
-                $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_CREATE_ACTION),
+                $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_CREATE_ACTION),
                 $actionsRow
             );
         }
 
-        if ($draft->storeId === null && $this->hasMultipleFamilies($context)) {
+        if ($draftSession->draft->storeId === null && $this->hasMultipleFamilies($context)) {
             $buttons[] = $this->button(
                 $this->trans('expense.add.family.change.btn', $context),
                 CallbackActions::FAMILY_SELECTOR,
@@ -101,25 +100,25 @@ final readonly class ExpenseStorePickerScreen
             );
         }
 
-        return $this->renderCard($context, $draft, $messageId, $prompt, $errorMessage, $buttons);
+        return $this->renderCard($context, $draftSession, $messageId, $prompt, $errorMessage, $buttons);
     }
 
     /** @param array<string, mixed> $errorParameters */
     public function renderSearchPrompt(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null,
         array $errorParameters = []
     ): int {
         $buttons = [$this->button(
             $this->trans('common.back', $context),
-            $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_SEARCH_BACK_ACTION)
+            $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_SEARCH_BACK_ACTION)
         )];
 
         return $this->renderCard(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
             $this->trans('expense.add.store.search.prompt', $context),
             $errorKey === null ? null : $this->trans($errorKey, $context, $errorParameters),
@@ -132,7 +131,7 @@ final readonly class ExpenseStorePickerScreen
      */
     public function renderSearchResults(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         string $query,
         array $stores,
@@ -142,19 +141,19 @@ final readonly class ExpenseStorePickerScreen
         foreach (array_slice($stores, 0, self::SEARCH_RESULT_LIMIT) as $index => $store) {
             $buttons[] = [
                 'text' => $this->truncateButton((string) $store->getName()),
-                'callback' => $this->callbackData->forStore($draft, $store->getId()),
+                'callback' => $this->callbackData->forStore($draftSession, $store->getId()),
                 'row' => $index,
             ];
         }
 
         $buttons[] = $this->button(
             $this->trans('expense.add.store.search.create', $context, ['%{query}' => $this->escape($query)]),
-            $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_CREATE_ACTION),
+            $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_CREATE_ACTION),
             count($buttons)
         );
         $buttons[] = $this->button(
             $this->trans('common.back', $context),
-            $this->callbackData->forDraft($draft, CallbackActions::EXPENSE_STORE_SEARCH_BACK_ACTION),
+            $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_STORE_SEARCH_BACK_ACTION),
             count($buttons)
         );
 
@@ -173,7 +172,7 @@ final readonly class ExpenseStorePickerScreen
 
         return $this->renderCard(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
             $this->trans('expense.add.store.search.results', $context, ['%{query}' => $this->escape($query)]),
             $error,
@@ -238,24 +237,24 @@ final readonly class ExpenseStorePickerScreen
      */
     private function renderCard(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         string $prompt,
         ?string $error,
         array $buttons
     ): int {
         $store = null;
-        if ($draft->storeId !== null) {
+        if ($draftSession->draft->storeId !== null) {
             /** @var ExpenseStore|null $store */
             $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
                 $context->activeFamily->getId(),
                 $context->user->getId(),
-                $draft->storeId
+                $draftSession->draft->storeId
             ));
         }
         $text = $this->cardRenderer->buildCardText(
             $context->activeFamily,
-            $draft,
+            $draftSession->draft,
             $store,
             null,
             $prompt,
@@ -265,7 +264,9 @@ final readonly class ExpenseStorePickerScreen
         return $this->cardRenderer->render($context->chatId, $messageId, $text, $buttons);
     }
 
-    /** @return array{text: string, callback: string, row?: int} */
+    /**
+     * @return array{text: string, callback: string, row?: int}
+     */
     private function button(string $text, string $callback, ?int $row = null): array
     {
         return $row === null

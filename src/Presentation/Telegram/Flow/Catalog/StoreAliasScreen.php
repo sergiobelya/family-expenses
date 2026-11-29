@@ -50,7 +50,7 @@ final class StoreAliasScreen
             $builder->button($this->utils->escapeButton((string) $alias->getName()), CallbackActions::CATALOG_ALIAS_PREFIX . 'select:' . $alias->getId())->row();
         }
         $builder->button($this->utils->trans('common.back'), CallbackActions::CATALOG_PREFIX . 'select:store:' . $storeId);
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'aliases', ['store_id' => (string) $storeId]));
+        $this->utils->setState($this->utils->newState($context, 'aliases', ['store_id' => (string) $storeId]));
         $this->utils->render($context, $text, $builder->toArray());
     }
 
@@ -77,7 +77,7 @@ final class StoreAliasScreen
         Uuid $aliasId,
         string $name
     ): void {
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'alias_details', [
+        $this->utils->setState($this->utils->newState($context, 'alias_details', [
             'store_id' => (string) $storeId,
             'alias_id' => (string) $aliasId,
         ]));
@@ -99,7 +99,7 @@ final class StoreAliasScreen
             new StoreAliasId($aliasId)
         );
         if ($alias !== null) {
-            $this->utils->getStateRepository()->set($this->utils->state($context, 'alias_name', [
+            $this->utils->setState($this->utils->newState($context, 'alias_name', [
                 'store_id' => (string) $storeId,
                 'alias_id' => (string) $aliasId,
                 'operation' => 'rename',
@@ -123,7 +123,7 @@ final class StoreAliasScreen
             $this->storeScreen->renderList($context, 0, 'catalog.unavailable');
             return;
         }
-        $this->utils->getStateRepository()->set($this->utils->state($context, 'alias_name', [
+        $this->utils->setState($this->utils->newState($context, 'alias_name', [
             'store_id' => (string) $storeId,
             'operation' => 'create',
             'value' => '',
@@ -164,7 +164,7 @@ final class StoreAliasScreen
             $existingName = $canonical !== null ? (string) $canonical->getName() : (string) $existingAlias->getName();
             $conflictingStoreId = $canonical?->getId() ?? $existingAlias?->getStoreId() ?? $storeId;
             $data['value'] = $name->getValue();
-            $this->utils->getStateRepository()->set($this->utils->state($context, 'alias_conflict', $data));
+            $this->utils->setState($this->utils->newState($context, 'alias_conflict', $data));
             $builder = new InlineKeyboardBuilder()
                 ->button($this->utils->trans('catalog.open_conflict'), CallbackActions::CATALOG_PREFIX . 'warning:open:' . $conflictingStoreId)->row()
                 ->button($this->utils->trans('catalog.edit_name'), CallbackActions::CATALOG_ALIAS_CONFLICT_EDIT)->row()

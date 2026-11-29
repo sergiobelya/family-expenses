@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\{
 };
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Domain\Entity\{
     Expense,
     ExpenseAllocation,
@@ -36,6 +37,7 @@ final readonly class EditExpenseHandler
         private ExpenseRepositoryInterface $expenseRepository,
         private StoreRepositoryInterface $storeRepository,
         private CategoryRepositoryInterface $categoryRepository,
+        private ExpenseAllocationCountValidator $allocationCountValidator,
         private ExpenseAuthorizationService $authorization,
     ) {
     }
@@ -46,6 +48,7 @@ final readonly class EditExpenseHandler
 
         $expense = $this->assertExpenseExists($command->expenseId);
         $this->authorization->assertAuthor($expense, $command->userId);
+        $this->allocationCountValidator->validate(count($command->allocations));
 
         $currency = $this->assertCurrencyCode($command->currency);
         /** @var numeric-string $totalAmountStr */
