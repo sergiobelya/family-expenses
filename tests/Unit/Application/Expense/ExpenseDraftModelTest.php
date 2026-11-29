@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Tests\Unit\Application\Expense;
+
+use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\StoreId;
+use App\Core\Domain\ValueObject\UserId;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftSerializer;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(ExpenseDraft::class)]
+#[CoversClass(ExpenseDraftInteractionState::class)]
+#[CoversClass(ExpenseDraftSerializer::class)]
+final class ExpenseDraftModelTest extends TestCase
+{
+    public function testApplicationDraftStoresExpenseContentAndExpires(): void
+    {
+        $now = new DateTimeImmutable();
+        $draft = ExpenseDraft::createNew(UserId::generate(), FamilyId::generate(), $now);
+        $draft->setAmount('125.50', 'PLN');
+        $draft->setCategoryAllocations([
+            new ExpenseAllocationData(CategoryId::generate(), '125.50'),
+        ]);
+
+        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
+        self::assertSame('125.50', $draft->amount);
+        self::assertCount(1, $draft->categoryAllocations);
+        self::assertSame($now, $draft->createdAt);
+        self::assertFalse($draft->isExpired());
+
+        $expired = ExpenseDraft::createNew(
+            UserId::generate(),
+            FamilyId::generate(),
+            $now->modify('-2 days')
+        );
+        self::assertTrue($expired->isExpired());
+    }
+
+    public function testMeaningfulDraftChangesRefreshExpiryButNoOpDoesNot(): void
+    {
+        $createdAt = new DateTimeImmutable('2025-01-01T00:00:00+00:00');
+        $draft = ExpenseDraft::createNew(UserId::generate(), FamilyId::generate(), $createdAt);
+        $draft->setAmount('12.50', 'PLN');
+        $updatedAt = $draft->updatedAt;
+        $expiresAt = $draft->expiresAt;
+
+        $draft->setAmount('12.50', 'PLN');
+
+        self::assertGreaterThan($createdAt, $updatedAt);
+        self::assertSame($updatedAt, $draft->updatedAt);
+        self::assertSame($expiresAt, $draft->expiresAt);
+    }
+
+    public function testInteractionChangesInvalidateCallbacksButCardReanchorDoesNot(): void
+    {
+        $state = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
+        $state->setStep(ExpenseDraftStep::AMOUNT, 'amount');
+        $revision = $state->cardRevision;
+        $state->setCardMessage(789);
+
+        self::assertSame(1, $state->cardRevision);
+        self::assertSame($revision, $state->cardRevision);
+        self::assertSame(789, $state->cardMessageId);
+    }
+
+    public function testInteractionStateDetectsApplicationDraftChanges(): void
+    {
+        $draftUpdatedAt = new DateTimeImmutable('2026-01-01T12:00:00.123456+00:00');
+        $state = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
+        $state->synchronizeWithDraft($draftUpdatedAt->modify('-1 second'));
+
+        self::assertFalse($state->isSynchronizedWithDraft($draftUpdatedAt));
+
+        $state->synchronizeWithDraft($draftUpdatedAt);
+        self::assertTrue($state->isSynchronizedWithDraft($draftUpdatedAt));
+    }
+
+    public function testSerializerRoundTripsSeparateDraftAndInteractionState(): void
+    {
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
+        $draft = ExpenseDraft::createNew(UserId::generate(), FamilyId::generate(), new DateTimeImmutable());
+        $draft->setStore($storeId, $categoryId);
+        $draft->setAmount('125.50', 'PLN');
+        $draft->setCategoryAllocations([new ExpenseAllocationData($categoryId, '125.50')]);
+
+        $interaction = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::CATEGORY);
+        $interaction->setCategoryFlowState('food', 2, $categoryId, 1, true);
+        $interaction->setCardMessage(789);
+
+        $serializer = new ExpenseDraftSerializer();
+        $payload = $serializer->serialize($draft, $interaction, 4, 2);
+        $restoredDraft = $serializer->deserializeDraft($payload);
+        $restoredInteraction = $serializer->deserializeInteractionState($payload);
+
+        self::assertNotNull($restoredDraft);
+        self::assertNotNull($restoredInteraction);
+        self::assertTrue($draft->userId->equals($restoredDraft->userId));
+        self::assertNotNull($restoredDraft->storeId);
+        self::assertTrue($storeId->equals($restoredDraft->storeId));
+        self::assertSame('125.50', $restoredDraft->amount);
+        self::assertSame('125.50', $restoredDraft->categoryAllocations[0]->amount);
+        self::assertSame(123, $restoredInteraction->telegramUserId);
+        self::assertSame(456, $restoredInteraction->chatId);
+        self::assertSame(ExpenseDraftStep::CATEGORY, $restoredInteraction->currentStep);
+        self::assertSame('food', $restoredInteraction->categoryFlow->searchQuery);
+        self::assertSame(789, $restoredInteraction->cardMessageId);
+        self::assertSame(4, $restoredDraft->persistenceRevision);
+        self::assertSame(2, $restoredInteraction->persistenceRevision);
+    }
+
+    public function testSerializerReadsLegacyFlatPayloadAndAllowsMissingInteraction(): void
+    {
+        $now = new DateTimeImmutable('2026-01-01T12:00:00+00:00');
+        $legacy = [
+            'status' => 'active',
+            'user_id' => UserId::generate()->toRfc4122(),
+            'family_id' => FamilyId::generate()->toRfc4122(),
+            'telegram_user_id' => 123,
+            'chat_id' => 456,
+            'current_step' => 'store',
+            'card_message_id' => 789,
+            'card_revision' => 3,
+            'category_allocations' => [],
+            'idempotency_key' => 'legacy-key',
+            'created_at' => $now->format(DateTimeImmutable::RFC3339),
+            'updated_at' => $now->format(DateTimeImmutable::RFC3339),
+            'expires_at' => $now->modify('+1 day')->format(DateTimeImmutable::RFC3339),
+        ];
+        $serializer = new ExpenseDraftSerializer();
+
+        $draft = $serializer->deserializeDraft($legacy);
+        $interaction = $serializer->deserializeInteractionState($legacy);
+
+        self::assertNotNull($draft);
+        self::assertSame('legacy-key', $draft->idempotencyKey);
+        self::assertNotNull($interaction);
+        self::assertSame(ExpenseDraftStep::STORE, $interaction->currentStep);
+        self::assertSame(3, $interaction->cardRevision);
+        self::assertTrue($interaction->isSynchronizedWithDraft($draft->updatedAt));
+        self::assertNull($serializer->deserializeInteractionState([
+            'draft' => $serializer->serialize($draft, null, 0, null)['draft'],
+            'interaction' => null,
+        ]));
+    }
+}

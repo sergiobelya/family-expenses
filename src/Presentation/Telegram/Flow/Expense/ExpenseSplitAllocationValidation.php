@@ -6,13 +6,10 @@ use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
-use App\Expense\Domain\ExpenseAllocationData;
-use App\Expense\Domain\ExpenseAllocationValidator;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftAllocation;
+use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
+use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class ExpenseSplitAllocationValidation
 {
@@ -20,31 +17,30 @@ final readonly class ExpenseSplitAllocationValidation
         private ExpenseDraftScreen $draftScreen,
         private ExpenseSplitCalculator $calculator,
         private ExpenseAllocationValidator $allocationValidator,
+        private ExpenseAllocationCountValidator $allocationCountValidator,
         private CoreExceptionMapper $exceptionMapper,
-        #[Autowire('%app.expense.allocations.max_rows%')]
-        private int $maxRows = 20,
     ) {
     }
 
-    public function canAddRow(ExpenseDraft $draft): bool
+    public function canAddRow(ExpenseDraftSession $draftSession): bool
     {
-        return count($draft->categoryAllocations) < $this->maxRows;
+        return $this->allocationCountValidator->canAdd(count($draftSession->draft->categoryAllocations));
     }
 
-    public function errorKey(TelegramFamilyMemberContext $context, ExpenseDraft $draft): ?string
+    public function errorKey(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ?string
     {
-        if (count($draft->categoryAllocations) > $this->maxRows) {
+        if (!$this->allocationCountValidator->isWithinLimit(count($draftSession->draft->categoryAllocations))) {
             return 'expense.add.split.error.limit';
         }
         $categoryNames = $this->draftScreen->categoryNames($context);
-        foreach ($draft->categoryAllocations as $allocation) {
+        foreach ($draftSession->draft->categoryAllocations as $allocation) {
             if (!isset($categoryNames[$allocation->categoryId->toRfc4122()])) {
                 return 'expense.add.split.error.category';
             }
         }
 
         try {
-            $this->validateDomainAllocations($context, $draft);
+            $this->validateDomainAllocations($context, $draftSession);
         } catch (InvalidValueException $exception) {
             return $this->exceptionMapper->map($exception)->getMessage();
         }
@@ -52,22 +48,15 @@ final readonly class ExpenseSplitAllocationValidation
         return null;
     }
 
-    private function validateDomainAllocations(TelegramFamilyMemberContext $context, ExpenseDraft $draft): void
+    private function validateDomainAllocations(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
-        if ($draft->amount === null) {
+        if ($draftSession->draft->amount === null) {
             throw new InvalidValueException(ErrorType::EXPENSE_ALLOCATION_INVALID_AMOUNT);
         }
         $total = MoneyAmount::fromDecimalWithValidation(
-            $draft->amount,
-            CurrencyCode::fromString($this->calculator->currency($context, $draft))
+            $draftSession->draft->amount,
+            CurrencyCode::fromString($this->calculator->currency($context, $draftSession))
         );
-        $allocationData = array_map(
-            static fn (ExpenseDraftAllocation $allocation): ExpenseAllocationData => new ExpenseAllocationData(
-                $allocation->categoryId,
-                $allocation->amount
-            ),
-            $draft->categoryAllocations
-        );
-        $this->allocationValidator->validate($total, $allocationData);
+        $this->allocationValidator->validate($total, $draftSession->draft->categoryAllocations);
     }
 }

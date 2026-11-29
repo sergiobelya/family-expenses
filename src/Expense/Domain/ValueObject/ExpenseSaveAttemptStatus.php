@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Expense\Domain\ValueObject;
 
 /**
  * Status of an expense save attempt for idempotency and recovery.

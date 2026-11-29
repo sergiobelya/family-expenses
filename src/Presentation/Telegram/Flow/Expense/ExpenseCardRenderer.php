@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Family\Domain\Entity\Family;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -89,7 +89,7 @@ final readonly class ExpenseCardRenderer
         $lines = [];
         $familyName = (string) $family->getName();
         $lines[] = $this->translator->trans('expense.add.card_header', [
-            'family_name' => $this->escape($familyName),
+            '%{family_name}' => $this->escape($familyName),
         ]);
         $lines[] = '';
 

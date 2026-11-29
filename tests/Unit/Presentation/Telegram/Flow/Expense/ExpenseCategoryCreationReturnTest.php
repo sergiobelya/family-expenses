@@ -10,10 +10,10 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStatus;
-use App\Expense\Domain\ExpenseDraftStep;
-use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -26,6 +26,9 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -39,54 +42,63 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $context = $this->createContext();
         $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
         $draft = $this->pausedDraft($context, ExpenseDraftStep::CATEGORY, 'category_creation');
-        $draft->setAmount('12.50', 'PLN');
-        $draft->setStep(ExpenseDraftStep::CATEGORY, null, 'category_creation');
-        $draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->draft->setAmount('12.50', 'PLN');
+        $draft->interaction->setStep(ExpenseDraftStep::CATEGORY, null, 'category_creation');
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
-        $repository->expects(self::exactly(2))->method('save')->with($draft);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::exactly(2))->method('save')->with($draft->draft);
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->method('assertMember');
-        $service = new ExpenseDraftService($repository, $authorization);
+        $service = new ExpenseDraftService(
+            $repository,
+            $authorization,
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+        );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('editMessageText')->willReturn(['ok' => true]);
-        $categoryReturn = $this->categoryReturn($telegram, $service, $this->dispatcher([$category]));
+        $categoryReturn = $this->categoryReturn($telegram, $service, $this->dispatcher([$category]), $draft);
 
         $categoryReturn->handle($context, $this->returnContext($context, $draft, ExpenseDraftStep::CATEGORY), (string) $category->getId());
 
-        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
-        self::assertSame(ExpenseDraftStep::REVIEW, $draft->currentStep);
-        self::assertSame($category->getId()->toRfc4122(), $draft->categoryAllocations[0]->categoryId->toRfc4122());
+        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->draft->status);
+        self::assertSame(ExpenseDraftStep::REVIEW, $draft->interaction->currentStep);
+        self::assertSame($category->getId()->toRfc4122(), $draft->draft->categoryAllocations[0]->categoryId->toRfc4122());
     }
 
     public function testExpiredPausedDraftIsRemovedAndShownAsExpired(): void
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
+        $draft = ExpenseDraftSession::createNew(
+            $context,
+            ExpenseDraftStep::CATEGORY,
             new DateTimeImmutable('-2 days')
         );
-        $draft->setStep(ExpenseDraftStep::CATEGORY, null, 'category_creation');
-        $draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->interaction->setStep(ExpenseDraftStep::CATEGORY, null, 'category_creation');
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->draft->refreshExpiry(now: new DateTimeImmutable('-2 days'));
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->method('find')->willReturn($draft);
+        $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::once())->method('remove')->with($context->user->getId(), $context->activeFamily->getId());
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->method('assertMember');
-        $service = new ExpenseDraftService($repository, $authorization);
+        $service = new ExpenseDraftService(
+            $repository,
+            $authorization,
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+        );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn([
             'ok' => true,
             'result' => ['message_id' => 80],
         ]);
-        $categoryReturn = $this->categoryReturn($telegram, $service, $this->dispatcher([]));
+        $categoryReturn = $this->categoryReturn($telegram, $service, $this->dispatcher([]), $draft);
 
         $categoryReturn->handle($context, $this->returnContext($context, $draft, ExpenseDraftStep::CATEGORY), null);
 
-        self::assertSame(ExpenseDraftStatus::PAUSED, $draft->status);
+        self::assertSame(ExpenseDraftStatus::PAUSED, $draft->draft->status);
     }
 
     public function testMismatchedReturnContextIsRejectedWithoutReadingDraft(): void
@@ -94,7 +106,11 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $context = $this->createContext();
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $repository->expects(self::never())->method('find');
-        $service = new ExpenseDraftService($repository, $this->createMock(ExpenseAuthorizationService::class));
+        $service = new ExpenseDraftService(
+            $repository,
+            $this->createMock(ExpenseAuthorizationService::class),
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+        );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn(['ok' => true]);
         $categoryReturn = $this->categoryReturn($telegram, $service, $this->dispatcher([]));
@@ -127,7 +143,8 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
     private function categoryReturn(
         TelegramApiClientInterface $telegram,
         ExpenseDraftService $service,
-        MessageBusDispatcherInterface $dispatcher
+        MessageBusDispatcherInterface $dispatcher,
+        ?ExpenseDraftSession $session = null,
     ): ExpenseCategoryCreationReturn {
         $translator = $this->translator();
         $formatter = new MoneyAmountFormatter();
@@ -140,10 +157,13 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             $formatter
         );
 
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $interactionRepository->method('findInteractionState')->willReturn($session?->interaction);
         return new ExpenseCategoryCreationReturn(
             $service,
+            $interactionRepository,
             $dispatcher,
-            new ExpenseDraftCard($draftScreen, new AddExpenseStepRouter([]), $service),
+            new ExpenseDraftCard($draftScreen, new AddExpenseStepRouter([]), $service, $interactionRepository),
             $draftScreen,
             $telegram,
             $translator
@@ -154,24 +174,19 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         TelegramFamilyMemberContext $context,
         ExpenseDraftStep $step,
         string $returnMarker
-    ): ExpenseDraft {
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new DateTimeImmutable()
-        );
-        $draft->setStep($step, null, $returnMarker);
-        $draft->setStatus(ExpenseDraftStatus::PAUSED);
-        $draft->setCardMessage(51);
+    ): ExpenseDraftSession {
+        $draft = ExpenseDraftSession::createNew($context, $step, new DateTimeImmutable());
+        $draft->interaction->setStep($step, null, $returnMarker);
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
+        $draft->interaction->setCardMessage(51);
 
         return $draft;
     }
 
     private function returnContext(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draft,
         ExpenseDraftStep $step
     ): ExpenseCategoryCreationReturnContext {
         return new ExpenseCategoryCreationReturnContext(
@@ -179,7 +194,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             $context->activeFamily->getId(),
             $context->telegramUserId,
             $context->chatId,
-            $draft->idempotencyKey,
+            $draft->draft->idempotencyKey,
             $step,
             'paused'
         );

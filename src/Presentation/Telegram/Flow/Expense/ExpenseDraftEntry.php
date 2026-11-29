@@ -3,9 +3,8 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStep;
-use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use DateTimeImmutable;
 
@@ -13,6 +12,7 @@ final readonly class ExpenseDraftEntry
 {
     public function __construct(
         private ExpenseDraftService $draftService,
+        private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private ExpenseDraftScreen $screen,
         private ExpenseDraftCard $draftCard,
     ) {
@@ -23,14 +23,40 @@ final readonly class ExpenseDraftEntry
         $this->handleEntry($context, $intent, $this->findDraft($context));
     }
 
-    public function findDraft(TelegramFamilyMemberContext $context): ?ExpenseDraft
+    public function findDraft(TelegramFamilyMemberContext $context): ?ExpenseDraftSession
     {
-        return $this->draftService->findDraft(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId
-        );
+        $userId = $context->user->getId();
+        $activeFamilyId = $context->activeFamily->getId();
+        $draft = $this->draftService->findDraft($userId, $activeFamilyId);
+        if ($draft === null) {
+            return null;
+        }
+
+        $interaction = $this->interactionStateRepository->findInteractionState($userId, $activeFamilyId);
+        if (
+            $interaction !== null
+            && (
+                $interaction->telegramUserId !== $context->telegramUserId
+                || $interaction->chatId !== $context->chatId
+            )
+        ) {
+            $this->draftService->removeDraft($userId, $activeFamilyId, $draft->persistenceRevision);
+            return null;
+        }
+
+        if (
+            $interaction === null
+            || $interaction->currentStep === ExpenseDraftStep::INITIAL
+            || $interaction->currentStep === ExpenseDraftStep::UNKNOWN
+            || !$interaction->isSynchronizedWithDraft($draft->updatedAt)
+        ) {
+            $interactionRevision = $interaction?->persistenceRevision;
+            $interaction = $this->recoverInteractionState($context, $draft);
+            $interaction->persistenceRevision = $interactionRevision;
+            $this->interactionStateRepository->saveInteractionState($draft, $interaction);
+        }
+
+        return new ExpenseDraftSession($draft, $interaction);
     }
 
     public function startDraft(TelegramFamilyMemberContext $context, ?int $messageId = null): void
@@ -38,21 +64,38 @@ final readonly class ExpenseDraftEntry
         $draft = $this->draftService->createDraft(
             $context->user->getId(),
             $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            ExpenseDraftStep::STORE,
             new DateTimeImmutable('today', $context->activeFamily->getTimezone()->toDateTimeZone())
         );
-        $this->draftCard->render($context, $draft, $messageId);
+        $session = new ExpenseDraftSession(
+            $draft,
+            ExpenseDraftInteractionState::createNew(
+                $context->telegramUserId,
+                $context->chatId,
+                ExpenseDraftStep::STORE
+            )
+        );
+        $session->interaction->persistenceRevision = $this->interactionStateRepository
+            ->findInteractionState($context->user->getId(), $context->activeFamily->getId())
+            ?->persistenceRevision;
+        $this->interactionStateRepository->saveInteractionState(
+            $session->draft,
+            $session->interaction
+        );
+        $this->draftCard->render($context, $session, $messageId);
     }
 
     private function handleEntry(
         TelegramFamilyMemberContext $context,
         ExpenseEntryIntent $intent,
-        ?ExpenseDraft $draft
+        ?ExpenseDraftSession $session
     ): void {
+        $draft = $session?->draft;
         if ($draft !== null && $draft->isExpired()) {
-            $this->draftService->removeDraft($context->user->getId(), $context->activeFamily->getId());
+            $this->draftService->removeDraft(
+                $context->user->getId(),
+                $context->activeFamily->getId(),
+                $draft->persistenceRevision
+            );
             $draft = null;
 
             if ($intent === ExpenseEntryIntent::CONTINUE) {
@@ -72,15 +115,25 @@ final readonly class ExpenseDraftEntry
         }
 
         if ($draft?->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
-            $this->draftCard->showSaveUnknown($context, $draft);
+            $this->draftCard->showSaveUnknown($context, $session);
             return;
         }
 
         if ($draft !== null && in_array($draft->status, [ExpenseDraftStatus::ACTIVE, ExpenseDraftStatus::PAUSED], true)) {
             if ($draft->status === ExpenseDraftStatus::PAUSED) {
-                $this->draftService->resumeDraft($draft, $context->user->getId());
+                $this->draftService->resumeDraft(
+                    $draft,
+                    $context->user->getId(),
+                    $context->activeFamily->getId()
+                );
+                $session->interaction->synchronizeWithDraft($draft->updatedAt);
+                $session->interaction->invalidateCallbacks();
+                $this->interactionStateRepository->saveInteractionState(
+                    $draft,
+                    $session->interaction
+                );
             }
-            $this->draftCard->reanchor($context, $draft);
+            $this->draftCard->reanchor($context, $session);
             return;
         }
 
@@ -90,5 +143,27 @@ final readonly class ExpenseDraftEntry
         }
 
         $this->startDraft($context);
+    }
+
+    private function recoverInteractionState(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraft $draft,
+    ): ExpenseDraftInteractionState {
+        $step = match (true) {
+            $draft->storeId === null => ExpenseDraftStep::STORE,
+            $draft->amount === null || $draft->currency === null => ExpenseDraftStep::AMOUNT,
+            $draft->categoryAllocations === [] => ExpenseDraftStep::CATEGORY,
+            default => ExpenseDraftStep::SPLIT,
+        };
+
+        $interaction = ExpenseDraftInteractionState::createNew(
+            $context->telegramUserId,
+            $context->chatId,
+            $step
+        );
+        $interaction->synchronizeWithDraft($draft->updatedAt);
+        $interaction->invalidateCallbacks();
+
+        return $interaction;
     }
 }

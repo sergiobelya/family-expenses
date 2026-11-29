@@ -4,7 +4,6 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 final readonly class ExpenseCategoryCreationReturnContext

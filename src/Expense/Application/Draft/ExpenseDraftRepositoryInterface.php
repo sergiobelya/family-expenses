@@ -1,8 +1,7 @@
 <?php
 
-namespace App\Expense\Domain\Repository;
+namespace App\Expense\Application\Draft;
 
-use App\Expense\Domain\ExpenseDraft;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 
@@ -12,5 +11,5 @@ interface ExpenseDraftRepositoryInterface
 
     public function save(ExpenseDraft $draft): void;
 
-    public function remove(UserId $userId, FamilyId $familyId): void;
+    public function remove(UserId $userId, FamilyId $familyId, ?int $expectedRevision = null): void;
 }

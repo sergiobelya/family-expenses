@@ -6,8 +6,6 @@ use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Application\Query\SearchCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 final readonly class ExpenseCategoryPickerScreen
@@ -23,36 +21,38 @@ final readonly class ExpenseCategoryPickerScreen
 
     public function render(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        if ($this->isSearchStep($draft) && $draft->categoryFlow->searchQuery === null) {
-            return $this->renderSearchPrompt($context, $draft, $messageId, $errorKey);
+        if ($this->isSearchStep($draftSession) && $draftSession->interaction->categoryFlow->searchQuery === null) {
+            return $this->renderSearchPrompt($context, $draftSession, $messageId, $errorKey);
         }
 
-        $categories = $this->categories($context, $draft);
-        if ($draft->categoryFlow->searchQuery === null) {
-            $categories = $this->sortCategories($categories, $draft);
+        $categories = $this->categories($context, $draftSession);
+        if ($draftSession->interaction->categoryFlow->searchQuery === null) {
+            $categories = $this->sortCategories($categories, $draftSession);
         }
 
-        $renderedMessageId = $this->isSearchStep($draft)
-            ? $this->renderSearchResults($context, $draft, $messageId, $categories, $errorKey)
-            : $this->renderList($context, $draft, $messageId, $categories, $errorKey);
-        $draft->setCardMessage($renderedMessageId);
+        $renderedMessageId = $this->isSearchStep($draftSession)
+            ? $this->renderSearchResults($context, $draftSession, $messageId, $categories, $errorKey)
+            : $this->renderList($context, $draftSession, $messageId, $categories, $errorKey);
+        $draftSession->interaction->setCardMessage($renderedMessageId);
 
         return $renderedMessageId;
     }
 
-    /** @return list<Category> */
-    private function categories(TelegramFamilyMemberContext $context, ExpenseDraft $draft): array
+    /**
+     * @return list<Category>
+     */
+    private function categories(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): array
     {
-        if ($draft->categoryFlow->searchQuery !== null) {
+        if ($draftSession->interaction->categoryFlow->searchQuery !== null) {
             /** @var list<Category> $categories */
             $categories = $this->messageBusDispatcher->dispatchQuery(new SearchCategoriesQuery(
                 $context->activeFamily->getId(),
                 $context->user->getId(),
-                $draft->categoryFlow->searchQuery
+                $draftSession->interaction->categoryFlow->searchQuery
             ));
 
             return $categories;
@@ -71,11 +71,11 @@ final readonly class ExpenseCategoryPickerScreen
      * @param list<Category> $categories
      * @return list<Category>
      */
-    private function sortCategories(array $categories, ExpenseDraft $draft): array
+    private function sortCategories(array $categories, ExpenseDraftSession $draftSession): array
     {
-        usort($categories, static function (Category $left, Category $right) use ($draft): int {
-            $leftIsDefault = $draft->defaultCategoryId?->equals($left->getId()) ?? false;
-            $rightIsDefault = $draft->defaultCategoryId?->equals($right->getId()) ?? false;
+        usort($categories, static function (Category $left, Category $right) use ($draftSession): int {
+            $leftIsDefault = $draftSession->draft->defaultCategoryId?->equals($left->getId()) ?? false;
+            $rightIsDefault = $draftSession->draft->defaultCategoryId?->equals($right->getId()) ?? false;
             if ($leftIsDefault !== $rightIsDefault) {
                 return $leftIsDefault ? -1 : 1;
             }
@@ -87,68 +87,71 @@ final readonly class ExpenseCategoryPickerScreen
         return $categories;
     }
 
-    /** @param list<Category> $categories */
+    /**
+     * @param list<Category> $categories
+     */
     private function renderList(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         array $categories,
         ?string $errorKey
     ): int {
-        $page = $this->validPage($draft, count($categories));
+        $page = $this->validPage($draftSession, count($categories));
         return $this->draftScreen->renderFlowStep(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
-            $this->presentation->listPrompt($context, $draft, $categories),
-            $this->presentation->listButtons($context, $draft, $categories, $page),
+            $this->presentation->listPrompt($context, $draftSession, $categories),
+            $this->presentation->listButtons($context, $draftSession, $categories, $page),
             $errorKey
         );
     }
 
-    /** @param list<Category> $categories */
+    /**
+     * @param list<Category> $categories
+     */
     private function renderSearchResults(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         array $categories,
         ?string $errorKey
     ): int {
-        $page = $this->validPage($draft, count($categories));
+        $page = $this->validPage($draftSession, count($categories));
         return $this->draftScreen->renderFlowStep(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
-            $this->presentation->searchResultPrompt($context, $draft, $categories),
-            $this->presentation->searchButtons($context, $draft, $categories, $page),
+            $this->presentation->searchResultPrompt($context, $draftSession, $categories),
+            $this->presentation->searchButtons($context, $draftSession, $categories, $page),
             $errorKey
         );
     }
 
     private function renderSearchPrompt(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey
     ): int {
         return $this->draftScreen->renderFlowStep(
             $context,
-            $draft,
+            $draftSession,
             $messageId,
             $this->presentation->searchPrompt($context),
-            $this->presentation->searchPromptButtons($context, $draft),
+            $this->presentation->searchPromptButtons($context, $draftSession),
             $errorKey
         );
     }
 
-
-    private function validPage(ExpenseDraft $draft, int $count): int
+    private function validPage(ExpenseDraftSession $session, int $count): int
     {
-        return min($draft->categoryFlow->page, max(0, (int) ceil($count / self::PAGE_SIZE) - 1));
+        return min($session->interaction->categoryFlow->page, max(0, (int) ceil($count / self::PAGE_SIZE) - 1));
     }
 
-    private function isSearchStep(ExpenseDraft $draft): bool
+    private function isSearchStep(ExpenseDraftSession $session): bool
     {
-        return in_array($draft->currentStep, [ExpenseDraftStep::CATEGORY_SEARCH, ExpenseDraftStep::SPLIT_SEARCH], true);
+        return in_array($session->interaction->currentStep, [ExpenseDraftStep::CATEGORY_SEARCH, ExpenseDraftStep::SPLIT_SEARCH], true);
     }
 }

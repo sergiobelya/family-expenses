@@ -7,8 +7,8 @@ use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
-use App\Expense\Domain\ExpenseAllocationData;
-use App\Expense\Domain\ExpenseAllocationValidator;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use PHPUnit\Framework\TestCase;
 
 final class ExpenseAllocationValidatorTest extends TestCase

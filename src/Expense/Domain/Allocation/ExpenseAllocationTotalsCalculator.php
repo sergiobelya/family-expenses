@@ -1,16 +1,18 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Expense\Domain\Allocation;
 
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationTotals;
 
 final readonly class ExpenseAllocationTotalsCalculator
 {
     /**
-     * @param list<ExpenseDraftAllocation> $allocations
+     * @param list<ExpenseAllocationData> $allocations
      */
     public function calculate(
         ?string $totalAmount,
@@ -43,7 +45,7 @@ final readonly class ExpenseAllocationTotalsCalculator
     }
 
     /**
-     * @param list<ExpenseDraftAllocation> $allocations
+     * @param list<ExpenseAllocationData> $allocations
      */
     private function calculateWithMoneyAmounts(
         string $totalAmount,
@@ -64,7 +66,7 @@ final readonly class ExpenseAllocationTotalsCalculator
     }
 
     /**
-     * @param list<ExpenseDraftAllocation> $allocations
+     * @param list<ExpenseAllocationData> $allocations
      */
     private function sumMoneyAmounts(
         array $allocations,
@@ -115,7 +117,7 @@ final readonly class ExpenseAllocationTotalsCalculator
     }
 
     /**
-     * @param list<ExpenseDraftAllocation> $allocations
+     * @param list<ExpenseAllocationData> $allocations
      */
     private function calculateWithDecimalMath(
         ?string $totalAmount,
@@ -134,7 +136,7 @@ final readonly class ExpenseAllocationTotalsCalculator
     }
 
     /**
-     * @param list<ExpenseDraftAllocation> $allocations
+     * @param list<ExpenseAllocationData> $allocations
      * @return numeric-string
      */
     private function sumDecimalAllocations(array $allocations, int $precision, ?int $excludedRow): string

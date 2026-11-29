@@ -1,20 +1,9 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Expense\Application\Draft;
 
 /**
- * Expense draft lifecycle states.
- *
- * ACTIVE → PAUSED (detour to Stores/Categories)
- * ACTIVE → SAVING (user confirmed)
- * SAVING → SAVED (commit succeeded)
- * SAVING → ACTIVE (definite rejection)
- * SAVING → SAVE_UNKNOWN (timeout or unknown outcome)
- * SAVE_UNKNOWN → SAVING (retry with same idempotency key)
- * SAVE_UNKNOWN → SAVED (reconciliation finds the commit)
- * SAVE_UNKNOWN → ACTIVE (review draft)
- * ACTIVE → DISCARDED (cancel confirmed)
- * ACTIVE/PAUSED → Removed (TTL expired)
+ * Lifecycle states for an expense draft workflow.
  */
 enum ExpenseDraftStatus: string
 {
@@ -26,7 +15,7 @@ enum ExpenseDraftStatus: string
     case DISCARDED = 'discarded';
 
     /**
-     * Terminal states — the draft cannot be resumed.
+     * Whether this state cannot be resumed.
      */
     public function isTerminal(): bool
     {
@@ -37,7 +26,7 @@ enum ExpenseDraftStatus: string
     }
 
     /**
-     * States that are stored in Redis with TTL (short-lived).
+     * Whether this state is stored as a short-lived Redis draft.
      */
     public function isTemporary(): bool
     {
@@ -48,7 +37,7 @@ enum ExpenseDraftStatus: string
     }
 
     /**
-     * States that require durable PostgreSQL storage for recovery.
+     * Whether this state requires durable storage for recovery.
      */
     public function isDurable(): bool
     {

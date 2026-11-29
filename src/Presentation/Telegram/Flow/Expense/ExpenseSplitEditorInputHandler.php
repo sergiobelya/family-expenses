@@ -3,8 +3,6 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\Exception\InvalidValueException;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -23,38 +21,38 @@ final readonly class ExpenseSplitEditorInputHandler
 
     public function handle(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $text
-    ): ExpenseDraft {
-        if ($draft->currentStep === ExpenseDraftStep::SPLIT_SEARCH) {
+    ): ExpenseDraftSession {
+        if ($draftSession->interaction->currentStep === ExpenseDraftStep::SPLIT_SEARCH) {
             $query = trim($text);
-            $draft->setCategoryFlowState(
+            $draftSession->interaction->setCategoryFlowState(
                 $query === '' ? null : $query,
                 0,
-                useRemaining: $draft->categoryFlow->useRemaining
+                useRemaining: $draftSession->interaction->categoryFlow->useRemaining
             );
             $this->screen->render(
                 $context,
-                $draft,
-                $draft->cardMessageId,
+                $draftSession,
+                $draftSession->interaction->cardMessageId,
                 $query === '' ? 'expense.add.category.search.empty' : null
             );
 
-            return $draft;
+            return $draftSession;
         }
-        if ($draft->currentStep !== ExpenseDraftStep::SPLIT_AMOUNT) {
-            return $draft;
+        if ($draftSession->interaction->currentStep !== ExpenseDraftStep::SPLIT_AMOUNT) {
+            return $draftSession;
         }
 
-        return $this->handleAmount($context, $draft, $text);
+        return $this->handleAmount($context, $draftSession, $text);
     }
 
     private function handleAmount(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $rawAmount
-    ): ExpenseDraft {
-        $currency = $this->calculator->currency($context, $draft);
+    ): ExpenseDraftSession {
+        $currency = $this->calculator->currency($context, $draftSession);
         try {
             $amount = $this->amountParser->parse($rawAmount, $currency)->toDecimalString();
         } catch (InvalidValueException $exception) {
@@ -62,10 +60,10 @@ final readonly class ExpenseSplitEditorInputHandler
             $parameters = $message->getParameters();
             $parameters['%{currency}'] = $currency;
             $error = $this->translator->trans($message->getMessage(), $parameters, null, $context->language);
-            $this->screen->render($context, $draft, $draft->cardMessageId, errorText: $error);
-            return $draft;
+            $this->screen->render($context, $draftSession, $draftSession->interaction->cardMessageId, errorText: $error);
+            return $draftSession;
         }
 
-        return $this->callbackHandler->saveTargetAmount($context, $draft, $amount);
+        return $this->callbackHandler->saveTargetAmount($context, $draftSession, $amount);
     }
 }

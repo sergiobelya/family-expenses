@@ -7,14 +7,14 @@ use App\Catalog\Application\Query\SearchCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
-use App\Expense\Domain\ExpenseAllocationTotalsCalculator;
-use App\Expense\Domain\ExpenseAllocationValidator;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftAllocation;
-use App\Expense\Domain\ExpenseDraftStep;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
+use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -27,11 +27,14 @@ use App\Presentation\Telegram\Flow\Expense\AmountParser;
 use App\Presentation\Telegram\Flow\Expense\ExpenseAmountScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCardRenderer;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationInterface;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerKeyboard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerPresentation;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategorySelectionStep;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\ExpenseSplitAllocationValidation;
 use App\Presentation\Telegram\Flow\Expense\ExpenseSplitCalculator;
 use App\Presentation\Telegram\Flow\Expense\ExpenseSplitEditorCallbackHandler;
@@ -48,6 +51,7 @@ use Symfony\Component\Translation\Translator;
 
 #[CoversClass(ExpenseCategorySelectionStep::class)]
 #[CoversClass(ExpenseSplitEditorStep::class)]
+#[CoversClass(ExpenseCategoryPickerKeyboard::class)]
 final class ExpenseCategoryNavigationTest extends TestCase
 {
     public function testBackFromSplitCategoryPickerReturnsToReviewWhenEditing(): void
@@ -59,26 +63,26 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $telegram->expects(self::exactly(3))->method('editMessageText')->willReturn(['ok' => true]);
         [$categoryStep, $splitStep, $callbackData] = $this->steps($telegram, [$category]);
         $draft = $this->createDraft($context);
-        $draft->setAmount('25.50', 'PLN');
-        $draft->setStep(ExpenseDraftStep::CATEGORY, null, ExpenseDraftStep::REVIEW->value);
+        $draft->draft->setAmount('25.50', 'PLN');
+        $draft->interaction->setStep(ExpenseDraftStep::CATEGORY, null, ExpenseDraftStep::REVIEW->value);
 
         $categoryStep->handle(
-            $this->callbackUpdate($callbackData->forDraft($draft, CallbackActions::EXPENSE_CATEGORY_SPLIT_ACTION)),
+            $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_CATEGORY_SPLIT_ACTION)),
             $context,
             $draft
         );
         $splitStep->handle(
-            $this->callbackUpdate($callbackData->forDraft($draft, CallbackActions::EXPENSE_SPLIT_BACK_ACTION)),
+            $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_SPLIT_BACK_ACTION)),
             $context,
             $draft
         );
         $categoryStep->handle(
-            $this->callbackUpdate($callbackData->forDraft($draft, CallbackActions::EXPENSE_CATEGORY_BACK_ACTION)),
+            $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_CATEGORY_BACK_ACTION)),
             $context,
             $draft
         );
 
-        self::assertSame(ExpenseDraftStep::REVIEW, $draft->currentStep);
+        self::assertSame(ExpenseDraftStep::REVIEW, $draft->interaction->currentStep);
     }
 
     public function testSplitRowButtonUsesUnescapedCategoryName(): void
@@ -101,11 +105,11 @@ final class ExpenseCategoryNavigationTest extends TestCase
             });
         [, $splitStep] = $this->steps($telegram, [$category]);
         $draft = $this->createDraft($context);
-        $draft->setAmount('25.50', 'PLN');
-        $draft->setCategoryAllocations([new ExpenseDraftAllocation($category->getId(), '25.50')]);
-        $draft->setStep(ExpenseDraftStep::SPLIT);
+        $draft->draft->setAmount('25.50', 'PLN');
+        $draft->draft->setCategoryAllocations([new ExpenseAllocationData($category->getId(), '25.50')]);
+        $draft->interaction->setStep(ExpenseDraftStep::SPLIT);
 
-        $splitStep->render($context, $draft, $draft->cardMessageId);
+        $splitStep->render($context, $draft, $draft->interaction->cardMessageId);
 
         self::assertNotNull($keyboard);
         self::assertStringContainsString('R&D', json_encode($keyboard, JSON_THROW_ON_ERROR));
@@ -140,7 +144,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             });
         [$categoryStep, , $callbackData] = $this->steps($telegram, $categories);
         $draft = $this->createDraft($context);
-        $draft->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search');
+        $draft->interaction->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search');
 
         $categoryStep->handle(
             new TelegramUpdate(2, 111, 100, null, null, null, 'en', 52, 'category', null, null, null),
@@ -148,7 +152,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             $draft
         );
         $categoryStep->handle(
-            $this->callbackUpdate($callbackData->forDraft(
+            $this->callbackUpdate($callbackData->forDraftSession(
                 $draft,
                 CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX . '1'
             )),
@@ -156,9 +160,52 @@ final class ExpenseCategoryNavigationTest extends TestCase
             $draft
         );
 
-        self::assertSame(1, $draft->categoryFlow->page);
+        self::assertSame(1, $draft->interaction->categoryFlow->page);
         self::assertNotNull($keyboard);
         self::assertStringContainsString('Category 9', json_encode($keyboard, JSON_THROW_ON_ERROR));
+    }
+
+    public function testCategoryListPlacesLongActionsOnSeparateRows(): void
+    {
+        $context = $this->createContext();
+        $categories = [];
+        for ($index = 1; $index <= 8; $index++) {
+            $categories[] = Category::create(
+                $context->activeFamily->getId(),
+                'Category ' . $index,
+                $context->user->getId()
+            );
+        }
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $keyboard = null;
+        $telegram->expects(self::once())
+            ->method('editMessageText')
+            ->willReturnCallback(static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                ?array $replyMarkup
+            ) use (&$keyboard): array {
+                $keyboard = $replyMarkup;
+
+                return ['ok' => true];
+            });
+        [$categoryStep] = $this->steps($telegram, $categories);
+        $draft = $this->createDraft($context);
+        $draft->draft->setStore(StoreId::generate(), $categories[0]->getId());
+        $draft->draft->setAmount('25.50', 'PLN');
+
+        $categoryStep->render($context, $draft, $draft->interaction->cardMessageId);
+
+        self::assertNotNull($keyboard);
+        $rows = $keyboard['inline_keyboard'];
+        self::assertCount(8, $rows);
+        foreach (array_slice($rows, 0, 4) as $row) {
+            self::assertCount(2, $row);
+        }
+        foreach (array_slice($rows, 4) as $row) {
+            self::assertCount(1, $row);
+        }
     }
 
     /**
@@ -185,7 +232,12 @@ final class ExpenseCategoryNavigationTest extends TestCase
         );
         $pickerScreen = new ExpenseCategoryPickerScreen(
             $dispatcher,
-            new ExpenseCategoryPickerPresentation($callbackData, $draftScreen, $formatter, $translator),
+            new ExpenseCategoryPickerPresentation(
+                new ExpenseCategoryPickerKeyboard($callbackData, $translator),
+                $draftScreen,
+                $formatter,
+                $translator
+            ),
             $draftScreen
         );
         $calculator = new ExpenseSplitCalculator(new ExpenseAllocationTotalsCalculator());
@@ -195,7 +247,8 @@ final class ExpenseCategoryNavigationTest extends TestCase
             $callbackData,
             $calculator,
             $formatter,
-            $translator
+            new ExpenseAllocationCountValidator(),
+            $translator,
         );
         $categoryStep = new ExpenseCategorySelectionStep(
             $pickerScreen,
@@ -215,6 +268,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
                 $draftScreen,
                 $calculator,
                 new ExpenseAllocationValidator(),
+                new ExpenseAllocationCountValidator(),
                 new CoreExceptionMapper()
             ),
             $telegram,
@@ -237,9 +291,9 @@ final class ExpenseCategoryNavigationTest extends TestCase
     {
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): array => $query instanceof ListCategoriesQuery || $query instanceof SearchCategoriesQuery
+            static fn (object $query): mixed => $query instanceof ListCategoriesQuery || $query instanceof SearchCategoriesQuery
                 ? $categories
-                : []
+                : null
         );
 
         return $dispatcher;
@@ -259,16 +313,10 @@ final class ExpenseCategoryNavigationTest extends TestCase
         return new TelegramFamilyMemberContext($userContext, $family);
     }
 
-    private function createDraft(TelegramFamilyMemberContext $context): ExpenseDraft
+    private function createDraft(TelegramFamilyMemberContext $context): ExpenseDraftSession
     {
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new DateTimeImmutable()
-        );
-        $draft->setCardMessage(51);
+        $draft = ExpenseDraftSession::createNew($context, now: new DateTimeImmutable());
+        $draft->interaction->setCardMessage(51);
 
         return $draft;
     }

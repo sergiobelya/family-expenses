@@ -2,8 +2,6 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStep;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 
@@ -17,9 +15,9 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
     ) {
     }
 
-    public function supports(ExpenseDraft $draft): bool
+    public function supports(ExpenseDraftSession $draftSession): bool
     {
-        return in_array($draft->currentStep, [
+        return in_array($draftSession->interaction->currentStep, [
             ExpenseDraftStep::SPLIT,
             ExpenseDraftStep::SPLIT_PICK_CATEGORY,
             ExpenseDraftStep::SPLIT_SEARCH,
@@ -30,12 +28,12 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
             return $this->callbackRouter->handle($update, $context, $draft);
         }
-        if ($update->text !== null && in_array($draft->currentStep, [ExpenseDraftStep::SPLIT_SEARCH, ExpenseDraftStep::SPLIT_AMOUNT], true)) {
+        if ($update->text !== null && in_array($draft->interaction->currentStep, [ExpenseDraftStep::SPLIT_SEARCH, ExpenseDraftStep::SPLIT_AMOUNT], true)) {
             return $this->inputHandler->handle($context, $draft, $update->text);
         }
 
@@ -46,10 +44,10 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
 
     public function render(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        return $this->screen->render($context, $draft, $messageId, $errorKey);
+        return $this->screen->render($context, $draftSession, $messageId, $errorKey);
     }
 }

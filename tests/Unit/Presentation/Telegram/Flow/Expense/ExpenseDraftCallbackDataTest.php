@@ -3,12 +3,16 @@
 namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
-use App\Core\Domain\ValueObject\FamilyId;
-use App\Core\Domain\ValueObject\UserId;
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
-use DateTimeImmutable;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Presentation\Telegram\Context\TelegramUserContext;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
+use App\Family\Domain\Entity\Family;
+use App\Identity\Domain\Entity\User;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -18,14 +22,18 @@ final class ExpenseDraftCallbackDataTest extends TestCase
 {
     public function testCategoryCallbackFitsTelegramLimitAndIsBoundToDraftRevisionAndCard(): void
     {
-        $draft = ExpenseDraft::createNew(
-            userId: UserId::generate(),
-            familyId: FamilyId::generate(),
-            telegramUserId: 123,
-            chatId: 456,
-            now: new DateTimeImmutable()
+        $user = User::create(123, 'en');
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123, 456),
+            Family::create(
+                'Test',
+                Timezone::fromString('UTC'),
+                CurrencyCode::fromString('PLN'),
+                CurrencyCode::fromString('PLN')
+            )
         );
-        $draft->setCardMessage(789);
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::CATEGORY);
+        $draft->interaction->setCardMessage(789);
         $categoryId = CategoryId::fromString(Uuid::v4()->toRfc4122());
         $callbackData = new ExpenseDraftCallbackData();
         $callback = $callbackData->forCategory($draft, $categoryId);
@@ -34,12 +42,34 @@ final class ExpenseDraftCallbackDataTest extends TestCase
         self::assertLessThanOrEqual(64, strlen($callback));
         self::assertNotNull($parsed);
         self::assertSame($categoryId->toRfc4122(), $callbackData->categoryIdFromAction($parsed['action'])?->toRfc4122());
-        self::assertTrue($callbackData->matchesDraft($parsed, $draft, $this->callbackUpdate($callback, 789)));
-        self::assertFalse($callbackData->matchesDraft($parsed, $draft, $this->callbackUpdate($callback, 790)));
+        self::assertTrue($callbackData->matchesDraftSession($parsed, $draft, $this->callbackUpdate($callback, 789)));
+        self::assertFalse($callbackData->matchesDraftSession($parsed, $draft, $this->callbackUpdate($callback, 790)));
 
-        $draft->setAmount('12.50', 'PLN');
+        $draft->draft->setAmount('12.50', 'PLN');
+        $draft->interaction->invalidateCallbacks();
 
-        self::assertFalse($callbackData->matchesDraft($parsed, $draft, $this->callbackUpdate($callback, 789)));
+        self::assertFalse($callbackData->matchesDraftSession($parsed, $draft, $this->callbackUpdate($callback, 789)));
+    }
+
+    public function testCallbackDoesNotMatchWhenNoCardIsAnchored(): void
+    {
+        $user = User::create(123, 'en');
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123, 456),
+            Family::create(
+                'Test',
+                Timezone::fromString('UTC'),
+                CurrencyCode::fromString('PLN'),
+                CurrencyCode::fromString('PLN')
+            )
+        );
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::CATEGORY);
+        $callbackData = new ExpenseDraftCallbackData();
+        $callback = $callbackData->forCategory($draft, CategoryId::fromString(Uuid::v4()->toRfc4122()));
+        $parsed = $callbackData->parse($callback);
+
+        self::assertNotNull($parsed);
+        self::assertFalse($callbackData->matchesDraftSession($parsed, $draft, $this->callbackUpdate($callback, 789)));
     }
 
     private function callbackUpdate(string $callback, int $messageId): TelegramUpdate

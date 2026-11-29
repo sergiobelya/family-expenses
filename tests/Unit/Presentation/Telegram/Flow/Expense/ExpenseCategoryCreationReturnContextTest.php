@@ -4,7 +4,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Expense\Domain\ExpenseDraftStep;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;

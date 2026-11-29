@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Expense\Domain\Allocation;
 
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\MoneyAmount;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 
 final readonly class ExpenseAllocationValidator
 {

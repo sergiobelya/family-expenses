@@ -2,7 +2,6 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -23,8 +22,8 @@ final readonly class ExpenseSplitEditorCallbackRouter
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
         $callback = $this->callbackData->parse($update->callbackData ?? '');
         if ($callback === null) {
             $this->answer($update, $context, 'expense.add.callback.stale');
@@ -41,73 +40,77 @@ final readonly class ExpenseSplitEditorCallbackRouter
     private function routeAction(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         $categoryId = $this->callbackData->categoryIdFromAction($action);
         if ($categoryId !== null) {
-            return $this->callbackHandler->selectCategory($context, $draft, $categoryId);
+            return $this->callbackHandler->selectCategory($context, $draftSession, $categoryId);
         }
         if (in_array($action, [CallbackActions::EXPENSE_SPLIT_ADD_ACTION, CallbackActions::EXPENSE_SPLIT_ADD_REMAINING_ACTION], true)) {
             return $this->callbackHandler->openPicker(
                 $context,
-                $draft,
+                $draftSession,
                 $action === CallbackActions::EXPENSE_SPLIT_ADD_REMAINING_ACTION
             );
         }
         if ($action === CallbackActions::EXPENSE_SPLIT_BACK_ACTION) {
-            return $this->callbackHandler->backToCategory($context, $draft);
+            return $this->callbackHandler->backToCategory($context, $draftSession);
         }
         if (in_array($action, [CallbackActions::EXPENSE_SPLIT_AMOUNT_BACK_ACTION, CallbackActions::EXPENSE_SPLIT_PICK_BACK_ACTION], true)) {
-            return $this->callbackHandler->backToEditor($context, $draft);
+            return $this->callbackHandler->backToEditor($context, $draftSession);
         }
 
-        return $this->routePickerAction($update, $context, $draft, $action);
+        return $this->routePickerAction($update, $context, $draftSession, $action);
     }
 
     private function routePickerAction(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_SPLIT_SEARCH_ACTION) {
-            return $this->callbackHandler->openSearch($context, $draft);
+            return $this->callbackHandler->openSearch($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_SPLIT_SEARCH_BACK_ACTION) {
-            return $this->callbackHandler->backToPicker($context, $draft);
+            return $this->callbackHandler->backToPicker($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_SPLIT_USE_REMAINING_ACTION) {
-            return $this->callbackHandler->useRemaining($context, $draft);
+            return $this->callbackHandler->useRemaining($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_CREATE_ACTION) {
-            return $this->callbackHandler->createCategory($context, $draft);
+            return $this->callbackHandler->createCategory($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_CREATE_QUERY_ACTION) {
-            return $this->callbackHandler->createCategory($context, $draft, $draft->categoryFlow->searchQuery);
+            return $this->callbackHandler->createCategory(
+                $context,
+                $draftSession,
+                $draftSession->interaction->categoryFlow->searchQuery
+            );
         }
 
-        return $this->routeRowAction($update, $context, $draft, $action);
+        return $this->routeRowAction($update, $context, $draftSession, $action);
     }
 
     private function routeRowAction(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         if (str_starts_with($action, CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX)) {
-            return $this->callbackHandler->showPage($context, $draft, $action);
+            return $this->callbackHandler->showPage($context, $draftSession, $action);
         }
         $removeIndex = $this->calculator->actionIndex($action, CallbackActions::EXPENSE_SPLIT_REMOVE_ACTION_PREFIX);
         if ($removeIndex !== null) {
-            return $this->callbackHandler->removeRow($context, $draft, $action);
+            return $this->callbackHandler->removeRow($context, $draftSession, $action);
         }
         $editIndex = $this->calculator->actionIndex($action, CallbackActions::EXPENSE_SPLIT_EDIT_ACTION_PREFIX);
         if ($editIndex !== null) {
-            return $this->callbackHandler->editRow($context, $draft, $action);
+            return $this->callbackHandler->editRow($context, $draftSession, $action);
         }
-        return $draft;
+        return $draftSession;
     }
 
     private function answer(

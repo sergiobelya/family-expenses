@@ -6,160 +6,190 @@ use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftAllocation;
-use App\Expense\Domain\ExpenseDraftCategoryState;
-use App\Expense\Domain\ExpenseDraftStep;
-use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCategoryState;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use DateTimeImmutable;
 use DateTimeInterface;
 
 final readonly class ExpenseDraftSerializer
 {
-    /** @return array<string, mixed> */
-    public function serialize(ExpenseDraft $draft): array
-    {
+    /**
+     * @return array{draft: array<string, mixed>, interaction: array<string, mixed>|null, draft_revision: int, interaction_revision: int|null}
+     */
+    public function serialize(
+        ExpenseDraft $draft,
+        ?ExpenseDraftInteractionState $interaction,
+        int $draftRevision,
+        ?int $interactionRevision,
+    ): array {
         return [
-            'status' => $draft->status->value,
-            'user_id' => $draft->userId->toRfc4122(),
-            'family_id' => $draft->familyId->toRfc4122(),
-            'telegram_user_id' => $draft->telegramUserId,
-            'chat_id' => $draft->chatId,
-            'current_step' => $draft->currentStep->value,
-            'awaiting_input' => $draft->awaitingInput,
-            'return_step' => $draft->returnStep,
-            'card_message_id' => $draft->cardMessageId,
-            'card_revision' => $draft->cardRevision,
-            'store_id' => $draft->storeId?->toRfc4122(),
-            'default_category_id' => $draft->defaultCategoryId?->toRfc4122(),
-            'store_search_query' => $draft->storeSearchQuery,
-            'amount' => $draft->amount,
-            'currency' => $draft->currency,
-            'currency_search_query' => $draft->currencySearchQuery,
-            'currency_page' => $draft->currencyPage,
-            'category_flow' => $draft->categoryFlow->toArray(),
-            'category_allocations' => array_map(
-                static fn (ExpenseDraftAllocation $allocation): array => $allocation->toArray(),
-                $draft->categoryAllocations
-            ),
-            'category_customized' => $draft->categoryCustomized,
-            'purchase_date' => $draft->purchaseDate?->format(DateTimeImmutable::RFC3339),
-            'idempotency_key' => $draft->idempotencyKey,
-            'created_at' => $draft->createdAt->format(DateTimeImmutable::RFC3339),
-            'updated_at' => $draft->updatedAt->format(DateTimeImmutable::RFC3339),
-            'expires_at' => $draft->expiresAt->format(DateTimeImmutable::RFC3339),
+            'draft' => $this->serializeDraft($draft),
+            'interaction' => $interaction === null ? null : $this->serializeInteraction($interaction),
+            'draft_revision' => $draftRevision,
+            'interaction_revision' => $interactionRevision,
         ];
-    }
-
-    /** @param array<string, mixed> $payload */
-    public function deserialize(array $payload): ExpenseDraft
-    {
-        return new ExpenseDraft(...$this->draftAttributes($payload));
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{
-     *     status: ExpenseDraftStatus,
-     *     userId: UserId,
-     *     familyId: FamilyId,
-     *     telegramUserId: int,
-     *     chatId: int,
-     *     currentStep: ExpenseDraftStep,
-     *     awaitingInput: ?string,
-     *     returnStep: ?string,
-     *     cardMessageId: ?int,
-     *     cardRevision: int,
-     *     storeId: ?StoreId,
-     *     defaultCategoryId: ?CategoryId,
-     *     storeSearchQuery: ?string,
-     *     amount: ?string,
-     *     currency: ?string,
-     *     categoryAllocations: list<ExpenseDraftAllocation>,
-     *     categoryCustomized: bool,
-     *     purchaseDate: ?DateTimeImmutable,
-     *     idempotencyKey: string,
-     *     createdAt: DateTimeImmutable,
-     *     updatedAt: DateTimeImmutable,
-     *     expiresAt: DateTimeImmutable,
-     *     currencySearchQuery: ?string,
-     *     currencyPage: int,
-     *     categoryFlow: ExpenseDraftCategoryState
-     * }
      */
-    private function draftAttributes(array $payload): array
+    public function deserializeDraft(array $payload): ?ExpenseDraft
     {
-        return array_merge(
-            $this->identityAttributes($payload),
-            $this->expenseAttributes($payload),
-            $this->lifecycleAttributes($payload)
+        $draft = $this->draftPayload($payload);
+        if ($draft === null) {
+            return null;
+        }
+
+        return new ExpenseDraft(
+            status: ExpenseDraftStatus::from((string) ($draft['status'] ?? 'active')),
+            userId: UserId::fromString((string) ($draft['user_id'] ?? '')),
+            familyId: FamilyId::fromString((string) ($draft['family_id'] ?? '')),
+            storeId: isset($draft['store_id']) ? StoreId::fromString((string) $draft['store_id']) : null,
+            defaultCategoryId: isset($draft['default_category_id'])
+                ? CategoryId::fromString((string) $draft['default_category_id'])
+                : null,
+            amount: isset($draft['amount']) ? (string) $draft['amount'] : null,
+            currency: isset($draft['currency']) ? (string) $draft['currency'] : null,
+            categoryAllocations: $this->parseAllocations($draft),
+            categoryCustomized: (bool) ($draft['category_customized'] ?? false),
+            purchaseDate: $this->parseDate($draft['purchase_date'] ?? null),
+            idempotencyKey: (string) ($draft['idempotency_key'] ?? ''),
+            createdAt: $this->parseRequiredDate($draft['created_at'] ?? '2026-01-01T00:00:00+00:00'),
+            updatedAt: $this->parseRequiredDate($draft['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
+            expiresAt: $this->parseRequiredDate($draft['expires_at'] ?? '2026-01-01T00:00:00+00:00'),
+            persistenceRevision: $this->revision($payload, 'draft_revision'),
         );
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{status: ExpenseDraftStatus, userId: UserId, familyId: FamilyId, telegramUserId: int, chatId: int, currentStep: ExpenseDraftStep, awaitingInput: ?string, returnStep: ?string, cardMessageId: ?int, cardRevision: int}
      */
-    private function identityAttributes(array $payload): array
+    public function deserializeInteractionState(array $payload): ?ExpenseDraftInteractionState
     {
-        return [
-            'status' => ExpenseDraftStatus::from((string) ($payload['status'] ?? 'active')),
-            'userId' => UserId::fromString((string) ($payload['user_id'] ?? '')),
-            'familyId' => FamilyId::fromString((string) ($payload['family_id'] ?? '')),
-            'telegramUserId' => (int) ($payload['telegram_user_id'] ?? 0),
-            'chatId' => (int) ($payload['chat_id'] ?? 0),
-            'currentStep' => ExpenseDraftStep::tryFrom((string) ($payload['current_step'] ?? '')) ?? ExpenseDraftStep::UNKNOWN,
-            'awaitingInput' => $payload['awaiting_input'] ?? null,
-            'returnStep' => $payload['return_step'] ?? null,
-            'cardMessageId' => $payload['card_message_id'] ?? null,
-            'cardRevision' => (int) ($payload['card_revision'] ?? 0),
-        ];
-    }
+        $state = $this->interactionPayload($payload);
+        if ($state === null || !isset($state['telegram_user_id'], $state['chat_id'])) {
+            return null;
+        }
 
-    /**
-     * @param array<string, mixed> $payload
-     * @return array{storeId: ?StoreId, defaultCategoryId: ?CategoryId, storeSearchQuery: ?string, amount: ?string, currency: ?string, categoryAllocations: list<ExpenseDraftAllocation>, categoryCustomized: bool, currencySearchQuery: ?string, currencyPage: int, categoryFlow: ExpenseDraftCategoryState}
-     */
-    private function expenseAttributes(array $payload): array
-    {
-        return [
-            'storeId' => isset($payload['store_id']) ? StoreId::fromString((string) $payload['store_id']) : null,
-            'defaultCategoryId' => isset($payload['default_category_id'])
-                ? CategoryId::fromString((string) $payload['default_category_id'])
-                : null,
-            'storeSearchQuery' => isset($payload['store_search_query']) ? (string) $payload['store_search_query'] : null,
-            'amount' => $payload['amount'] ?? null,
-            'currency' => $payload['currency'] ?? null,
-            'categoryAllocations' => $this->parseAllocations($payload),
-            'categoryCustomized' => (bool) ($payload['category_customized'] ?? false),
-            'currencySearchQuery' => isset($payload['currency_search_query'])
-                ? (string) $payload['currency_search_query']
-                : null,
-            'currencyPage' => max(0, (int) ($payload['currency_page'] ?? 0)),
-            'categoryFlow' => ExpenseDraftCategoryState::fromArray(
-                is_array($payload['category_flow'] ?? null) ? $payload['category_flow'] : []
+        return new ExpenseDraftInteractionState(
+            telegramUserId: (int) $state['telegram_user_id'],
+            chatId: (int) $state['chat_id'],
+            currentStep: ExpenseDraftStep::tryFrom((string) ($state['current_step'] ?? '')) ?? ExpenseDraftStep::UNKNOWN,
+            awaitingInput: isset($state['awaiting_input']) ? (string) $state['awaiting_input'] : null,
+            returnStep: isset($state['return_step']) ? (string) $state['return_step'] : null,
+            cardMessageId: isset($state['card_message_id']) ? (int) $state['card_message_id'] : null,
+            cardRevision: (int) ($state['card_revision'] ?? 0),
+            storeSearchQuery: isset($state['store_search_query']) ? (string) $state['store_search_query'] : null,
+            currencySearchQuery: isset($state['currency_search_query']) ? (string) $state['currency_search_query'] : null,
+            currencyPage: max(0, (int) ($state['currency_page'] ?? 0)),
+            categoryFlow: ExpenseDraftCategoryState::fromArray(
+                is_array($state['category_flow'] ?? null) ? $state['category_flow'] : []
             ),
-        ];
+            updatedAt: $this->parseRequiredDate($state['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
+            draftUpdatedAt: $this->parseDate($state['draft_updated_at'] ?? $state['updated_at'] ?? null),
+            persistenceRevision: $this->revision($payload, 'interaction_revision'),
+        );
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{purchaseDate: ?DateTimeImmutable, idempotencyKey: string, createdAt: DateTimeImmutable, updatedAt: DateTimeImmutable, expiresAt: DateTimeImmutable}
+     * @return array<string, mixed>|null
      */
-    private function lifecycleAttributes(array $payload): array
+    private function draftPayload(array $payload): ?array
+    {
+        if (array_key_exists('draft', $payload)) {
+            return is_array($payload['draft']) ? $payload['draft'] : null;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>|null
+     */
+    private function interactionPayload(array $payload): ?array
+    {
+        if (array_key_exists('interaction', $payload)) {
+            return is_array($payload['interaction']) ? $payload['interaction'] : null;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function revision(array $payload, string $key): int
+    {
+        $revision = $payload[$key] ?? 0;
+
+        return is_numeric($revision) ? (int) $revision : 0;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeDraft(ExpenseDraft $draft): array
     {
         return [
-            'purchaseDate' => $this->parseDate($payload['purchase_date'] ?? null),
-            'idempotencyKey' => (string) ($payload['idempotency_key'] ?? ''),
-            'createdAt' => $this->parseRequiredDate($payload['created_at'] ?? '2026-01-01T00:00:00+00:00'),
-            'updatedAt' => $this->parseRequiredDate($payload['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
-            'expiresAt' => $this->parseRequiredDate($payload['expires_at'] ?? '2026-01-01T00:00:00+00:00'),
+            'status' => $draft->status->value,
+            'user_id' => $draft->userId->toRfc4122(),
+            'family_id' => $draft->familyId->toRfc4122(),
+            'store_id' => $draft->storeId?->toRfc4122(),
+            'default_category_id' => $draft->defaultCategoryId?->toRfc4122(),
+            'amount' => $draft->amount,
+            'currency' => $draft->currency,
+            'category_allocations' => array_map(
+                static fn (ExpenseAllocationData $allocation): array => [
+                    'category_id' => $allocation->categoryId->toRfc4122(),
+                    'amount' => $allocation->amount,
+                ],
+                $draft->categoryAllocations,
+            ),
+            'category_customized' => $draft->categoryCustomized,
+            'purchase_date' => $draft->purchaseDate === null ? null : $this->formatDate($draft->purchaseDate),
+            'idempotency_key' => $draft->idempotencyKey,
+            'created_at' => $this->formatDate($draft->createdAt),
+            'updated_at' => $this->formatDate($draft->updatedAt),
+            'expires_at' => $this->formatDate($draft->expiresAt),
         ];
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function serializeInteraction(ExpenseDraftInteractionState $state): array
+    {
+        return [
+            'telegram_user_id' => $state->telegramUserId,
+            'chat_id' => $state->chatId,
+            'current_step' => $state->currentStep->value,
+            'awaiting_input' => $state->awaitingInput,
+            'return_step' => $state->returnStep,
+            'card_message_id' => $state->cardMessageId,
+            'card_revision' => $state->cardRevision,
+            'store_search_query' => $state->storeSearchQuery,
+            'currency_search_query' => $state->currencySearchQuery,
+            'currency_page' => $state->currencyPage,
+            'category_flow' => $state->categoryFlow->toArray(),
+            'updated_at' => $this->formatDate($state->updatedAt),
+            'draft_updated_at' => $state->draftUpdatedAt === null ? null : $this->formatDate($state->draftUpdatedAt),
+        ];
+    }
+
+    private function formatDate(DateTimeInterface $date): string
+    {
+        return $date->format('Y-m-d\TH:i:s.uP');
+    }
+
+    /**
      * @param array<string, mixed> $payload
-     * @return list<ExpenseDraftAllocation>
+     * @return list<ExpenseAllocationData>
      */
     private function parseAllocations(array $payload): array
     {
@@ -170,31 +200,22 @@ final readonly class ExpenseDraftSerializer
 
         $allocations = [];
         foreach ($raw as $item) {
-            $allocation = $this->parseAllocation($item);
-            if ($allocation !== null) {
-                $allocations[] = $allocation;
+            if (!is_array($item) || !isset($item['category_id'], $item['amount'])) {
+                continue;
+            }
+            $amount = (string) $item['amount'];
+            if (!is_numeric($amount)) {
+                continue;
+            }
+            try {
+                /** @var numeric-string $amount */
+                $allocations[] = new ExpenseAllocationData(CategoryId::fromString((string) $item['category_id']), $amount);
+            } catch (\InvalidArgumentException) {
+                continue;
             }
         }
 
         return $allocations;
-    }
-
-    private function parseAllocation(mixed $item): ?ExpenseDraftAllocation
-    {
-        if (!is_array($item) || !isset($item['category_id'], $item['amount'])) {
-            return null;
-        }
-        $amount = (string) $item['amount'];
-        if (!is_numeric($amount)) {
-            return null;
-        }
-
-        try {
-            /** @var numeric-string $amount */
-            return new ExpenseDraftAllocation(CategoryId::fromString((string) $item['category_id']), $amount);
-        } catch (\InvalidArgumentException) {
-            return null;
-        }
     }
 
     private function parseDate(mixed $value): ?DateTimeImmutable

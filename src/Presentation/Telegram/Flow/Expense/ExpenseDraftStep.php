@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Presentation\Telegram\Flow\Expense;
 
 enum ExpenseDraftStep: string
 {

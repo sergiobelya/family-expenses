@@ -2,9 +2,9 @@
 
 namespace App\Expense\Infrastructure\Persistence\Doctrine\Repository;
 
-use App\Expense\Domain\ExpenseSaveAttemptStatus;
 use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;

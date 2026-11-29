@@ -11,10 +11,10 @@ use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStatus;
-use App\Expense\Domain\ExpenseDraftStep;
-use App\Expense\Domain\Repository\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -24,6 +24,9 @@ use App\Presentation\Telegram\Flow\Catalog\CatalogFlowUtils;
 use App\Presentation\Telegram\Flow\Catalog\CategoryEntryScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationHandoff;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext as CategoryReturnContext;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -38,31 +41,33 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
 
         $handoff->start($context, $draft, 'Fruit market');
 
-        self::assertSame(ExpenseDraftStatus::PAUSED, $draft->status);
-        self::assertSame(ExpenseDraftStep::SPLIT_PICK_CATEGORY, $draft->currentStep);
-        self::assertSame('split_category_creation', $draft->returnStep);
+        self::assertSame(ExpenseDraftStatus::PAUSED, $draft->draft->status);
+        self::assertSame(ExpenseDraftStep::SPLIT_PICK_CATEGORY, $draft->interaction->currentStep);
+        self::assertSame('split_category_creation', $draft->interaction->returnStep);
     }
 
     /**
-     * @return array{TelegramFamilyMemberContext, ExpenseDraft, ExpenseCategoryCreationHandoff}
+     * @return array{TelegramFamilyMemberContext, ExpenseDraftSession, ExpenseCategoryCreationHandoff}
      */
     private function handoffFixture(): array
     {
         $context = $this->createContext();
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new DateTimeImmutable()
-        );
-        $draft->setStep(ExpenseDraftStep::SPLIT_SEARCH, 'split_search');
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::SPLIT_SEARCH, new DateTimeImmutable());
+        $draft->interaction->setStep(ExpenseDraftStep::SPLIT_SEARCH, 'split_search');
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
-        $repository->expects(self::once())->method('save')->with($draft);
+        $repository->expects(self::once())->method('save')->with($draft->draft);
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->expects(self::once())->method('assertMember');
-        $service = new ExpenseDraftService($repository, $authorization);
+        $service = new ExpenseDraftService(
+            $repository,
+            $authorization,
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+        );
         $stateRepository = $this->createStateRepository($context, $draft);
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $interactionRepository->expects(self::once())
+            ->method('saveInteractionState')
+            ->with($draft->draft, $draft->interaction);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn([
             'ok' => true,
@@ -70,6 +75,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
         ]);
         $handoff = new ExpenseCategoryCreationHandoff(
             $service,
+            $interactionRepository,
             $stateRepository,
             $this->categoryEntryScreen($telegram, $stateRepository),
             $this->translator()
@@ -80,7 +86,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
 
     private function createStateRepository(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
+        ExpenseDraftSession $draft
     ): UserInteractionStateRepository {
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
         $stateRepository->expects(self::once())->method('clear')->with($context->telegramUserId);
@@ -91,7 +97,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
                 self::assertSame('category_name', $state->step);
                 self::assertNotNull($returnContext);
                 self::assertSame(ExpenseDraftStep::SPLIT_PICK_CATEGORY, $returnContext->returnStep);
-                self::assertSame($draft->idempotencyKey, $returnContext->draftToken);
+                self::assertSame($draft->draft->idempotencyKey, $returnContext->draftToken);
 
                 return true;
             }

@@ -6,11 +6,9 @@ use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftAllocation;
-use App\Expense\Domain\ExpenseDraftStep;
-use App\Expense\Domain\ExpenseDraftStatus;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use Symfony\Component\Uid\Uuid;
@@ -20,6 +18,7 @@ final readonly class ExpenseCategoryCreationReturn
 {
     public function __construct(
         private ExpenseDraftService $draftService,
+        private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseDraftCard $draftCard,
         private ExpenseDraftScreen $draftScreen,
@@ -48,11 +47,15 @@ final readonly class ExpenseCategoryCreationReturn
 
     private function returnToDraft(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?string $categoryIdValue
     ): void {
-        if ($draft->isExpired()) {
-            $this->draftService->removeDraft($context->user->getId(), $context->activeFamily->getId());
+        if ($draftSession->draft->isExpired()) {
+            $this->draftService->removeDraft(
+                $context->user->getId(),
+                $context->activeFamily->getId(),
+                $draftSession->draft->persistenceRevision
+            );
             $this->draftScreen->showExpired($context, null, null, null);
             return;
         }
@@ -63,49 +66,69 @@ final readonly class ExpenseCategoryCreationReturn
 
         $category = $this->findCategory($context, CategoryId::fromString($categoryIdValue));
         if ($category === null) {
-            $this->resumePicker($context, $draft);
+            $this->resumePicker($context, $draftSession);
             return;
         }
 
-        $this->draftService->resumeDraft($draft, $context->user->getId());
-        $this->continueWithCategory($context, $draft, $category);
+        $this->draftService->resumeDraft(
+            $draftSession->draft,
+            $context->user->getId(),
+            $context->activeFamily->getId()
+        );
+        $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
+        $this->interactionStateRepository->saveInteractionState(
+            $draftSession->draft,
+            $draftSession->interaction
+        );
+        $this->continueWithCategory($context, $draftSession, $category);
     }
 
     private function continueWithCategory(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         Category $category
     ): void {
-        if ($draft->currentStep === ExpenseDraftStep::CATEGORY) {
-            $this->selectSingleCategory($context, $draft, $category);
+        if ($draftSession->interaction->currentStep === ExpenseDraftStep::CATEGORY) {
+            $this->selectSingleCategory($context, $draftSession, $category);
             return;
         }
-        $draft->setCategoryFlowState(null, 0, $category->getId(), count($draft->categoryAllocations));
-        $draft->setStep(ExpenseDraftStep::SPLIT_AMOUNT, 'split_amount', 'split_new');
-        $this->draftCard->render($context, $draft, $draft->cardMessageId);
+        $draftSession->interaction->setCategoryFlowState(null, 0, $category->getId(), count($draftSession->draft->categoryAllocations));
+        $draftSession->interaction->setStep(ExpenseDraftStep::SPLIT_AMOUNT, 'split_amount', 'split_new');
+        $this->draftCard->render($context, $draftSession, $draftSession->interaction->cardMessageId);
     }
 
     private function findPausedDraft(
         TelegramFamilyMemberContext $context,
         ExpenseCategoryCreationReturnContext $returnContext
-    ): ?ExpenseDraft {
+    ): ?ExpenseDraftSession {
         $draft = $this->draftService->findDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId
+            $context->activeFamily->getId()
+        );
+        $interaction = $this->interactionStateRepository->findInteractionState(
+            $context->user->getId(),
+            $context->activeFamily->getId()
         );
         if (
             $draft === null
+            || $interaction === null
             || $draft->status !== ExpenseDraftStatus::PAUSED
-            || $draft->currentStep !== $returnContext->returnStep
-            || $draft->returnStep !== $returnContext->returnMarker()
+            || !$interaction->isSynchronizedWithDraft($draft->updatedAt)
+        ) {
+            return null;
+        }
+
+        if (
+            $interaction->telegramUserId !== $context->telegramUserId
+            || $interaction->chatId !== $context->chatId
+            || $interaction->currentStep !== $returnContext->returnStep
+            || $interaction->returnStep !== $returnContext->returnMarker()
             || !hash_equals($draft->idempotencyKey, $returnContext->draftToken)
         ) {
             return null;
         }
 
-        return $draft;
+        return new ExpenseDraftSession($draft, $interaction);
     }
 
     private function findCategory(
@@ -128,29 +151,38 @@ final readonly class ExpenseCategoryCreationReturn
 
     private function selectSingleCategory(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         Category $category
     ): void {
-        if ($draft->amount === null) {
-            $this->resumePicker($context, $draft);
+        if ($draftSession->draft->amount === null) {
+            $this->resumePicker($context, $draftSession);
             return;
         }
-        $draft->setCategoryAllocations([
-            new ExpenseDraftAllocation($category->getId(), $draft->amount),
+        $draftSession->draft->setCategoryAllocations([
+            new ExpenseAllocationData($category->getId(), $draftSession->draft->amount),
         ]);
-        $draft->setCategoryFlowState(null, 0);
-        $draft->setStep(ExpenseDraftStep::REVIEW);
-        $this->draftCard->render($context, $draft, $draft->cardMessageId);
+        $draftSession->interaction->setCategoryFlowState(null, 0);
+        $draftSession->interaction->setStep(ExpenseDraftStep::REVIEW);
+        $this->draftCard->render($context, $draftSession, $draftSession->interaction->cardMessageId);
     }
 
-    private function resumePicker(TelegramFamilyMemberContext $context, ExpenseDraft $draft): void
+    private function resumePicker(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
-        $this->draftService->resumeDraft($draft, $context->user->getId());
-        $draft->setCategoryFlowState(null, 0);
-        $draft->setStep($draft->returnStep === 'split_category_creation'
+        $this->draftService->resumeDraft(
+            $draftSession->draft,
+            $context->user->getId(),
+            $context->activeFamily->getId()
+        );
+        $draftSession->interaction->setCategoryFlowState(null, 0);
+        $draftSession->interaction->setStep($draftSession->interaction->returnStep === 'split_category_creation'
             ? ExpenseDraftStep::SPLIT_PICK_CATEGORY
             : ExpenseDraftStep::CATEGORY);
-        $this->draftCard->render($context, $draft, $draft->cardMessageId, 'expense.add.category.unavailable_generic');
+        $this->draftCard->render(
+            $context,
+            $draftSession,
+            $draftSession->interaction->cardMessageId,
+            'expense.add.category.unavailable_generic'
+        );
     }
 
     private function showStaleMessage(TelegramFamilyMemberContext $context): void

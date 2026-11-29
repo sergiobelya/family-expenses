@@ -5,8 +5,8 @@ namespace App\Expense\Domain\Entity;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Expense\Domain\ExpenseSaveAttemptStatus;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
 use DateTimeImmutable;
 
 /**

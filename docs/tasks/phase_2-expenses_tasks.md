@@ -74,7 +74,7 @@
 
 ### Pending
 
-- **Add Expense Telegram Flow — Subtask 6: Review & Save (AE-10, AE-11, AE-13, AE-14, AE-15)** — Implement review card with edit buttons for store/amount/category/date, date picker (AE-11) with calendar and typed input, save flow (AE-13) with idempotency via `ExpenseSaveAttempt`, success card (AE-14), and save error handling (AE-15) with retry/review/cancel. Conversion display is Phase 3; Phase 2 shows only when expense currency equals reporting currency (no conversion needed).
+- **Add Expense Telegram Flow — Subtask 6: Review & Save (AE-10, AE-11, AE-13, AE-14, AE-15)** — Implement review card with edit buttons for store/amount/category/date, date picker (AE-11) with calendar and typed input, save flow (AE-13) with idempotency via `ExpenseSaveAttempt`, success card (AE-14), and save error handling (AE-15) with retry/review/cancel. Reconcile pending or unknown save attempts by idempotency key before retrying or allowing a new draft; retain the durable draft and key until the attempt is resolved. Conversion display is Phase 3; Phase 2 shows only when expense currency equals reporting currency (no conversion needed).
 
 - **Add Expense Telegram Flow — Subtask 7: Cancel (AE-16) & Integration** — Implement cancel confirmation (AE-16) with skip-confirmation when no store chosen, draft discard, and "keep editing" restore. Wire up all states in `AddExpenseFlowHandler`. Add unit tests for the flow handler, step classes, and utilities.
 

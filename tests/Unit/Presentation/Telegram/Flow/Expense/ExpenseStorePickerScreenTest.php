@@ -10,8 +10,6 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftStep;
 use App\Family\Application\Query\GetActiveFamilyCountQuery;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -21,6 +19,8 @@ use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCardRenderer;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
 use App\Presentation\Telegram\Flow\Expense\ExpenseStorePickerScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -66,14 +66,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                 }
             ))
             ->willReturn(['result' => ['message_id' => 70]]);
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep(ExpenseDraftStep::STORE);
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
 
         $this->createScreen($telegram, $dispatcher)->renderList($context, $draft, null);
 
@@ -127,14 +120,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                 return sprintf('Page %s/%s', $parameters['%{current}'], $parameters['%{total}']);
             }
         );
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep(ExpenseDraftStep::STORE);
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
 
         $screen = $this->createScreen(
             $telegram,
@@ -180,14 +166,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                 return str_contains($text, 'expense.add.store.prompt');
             }), self::anything())
             ->willReturn(['result' => ['message_id' => 70]]);
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep(ExpenseDraftStep::STORE);
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
 
         $this->createScreen($telegram, $dispatcher)->renderList($context, $draft, null);
 
@@ -234,14 +213,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                 }
             ))
             ->willReturn(['result' => ['message_id' => 70]]);
-        $draft = ExpenseDraft::createNew(
-            $context->user->getId(),
-            $context->activeFamily->getId(),
-            $context->telegramUserId,
-            $context->chatId,
-            new \DateTimeImmutable()
-        );
-        $draft->setStep(ExpenseDraftStep::STORE);
+        $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
 
         $this->createScreen($telegram, $dispatcher)->renderList($context, $draft, null);
 

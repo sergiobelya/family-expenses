@@ -2,7 +2,6 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Expense\Domain\ExpenseDraft;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 
@@ -15,18 +14,18 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
  */
 interface AddExpenseStepInterface
 {
-    public function supports(ExpenseDraft $draft): bool;
+    public function supports(ExpenseDraftSession $draftSession): bool;
 
     /** A step handling a callback query is responsible for answering it. */
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft;
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession;
 
     public function render(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null
     ): int;

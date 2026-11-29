@@ -3,9 +3,8 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
-use App\Expense\Domain\ExpenseAllocationTotals;
-use App\Expense\Domain\ExpenseAllocationTotalsCalculator;
-use App\Expense\Domain\ExpenseDraft;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationTotals;
+use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 final readonly class ExpenseSplitCalculator
@@ -17,21 +16,20 @@ final readonly class ExpenseSplitCalculator
 
     public function totals(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $excludedRow = null
     ): ExpenseAllocationTotals {
         return $this->totalsCalculator->calculate(
-            $draft->amount,
-            $this->currency($context, $draft),
-            $draft->categoryAllocations,
+            $draftSession->draft->amount,
+            $this->currency($context, $draftSession),
+            $draftSession->draft->categoryAllocations,
             $excludedRow
         );
     }
 
-
-    public function rowIndexForCategory(ExpenseDraft $draft, CategoryId $categoryId): ?int
+    public function rowIndexForCategory(ExpenseDraftSession $draftSession, CategoryId $categoryId): ?int
     {
-        foreach ($draft->categoryAllocations as $index => $allocation) {
+        foreach ($draftSession->draft->categoryAllocations as $index => $allocation) {
             if ($allocation->categoryId->equals($categoryId)) {
                 return $index;
             }
@@ -50,8 +48,8 @@ final readonly class ExpenseSplitCalculator
         return ctype_digit($index) ? (int) $index : null;
     }
 
-    public function currency(TelegramFamilyMemberContext $context, ExpenseDraft $draft): string
+    public function currency(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): string
     {
-        return $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        return $draftSession->draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
     }
 }

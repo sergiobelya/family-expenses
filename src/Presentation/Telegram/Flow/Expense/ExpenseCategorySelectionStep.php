@@ -3,9 +3,7 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
-use App\Expense\Domain\ExpenseDraft;
-use App\Expense\Domain\ExpenseDraftAllocation;
-use App\Expense\Domain\ExpenseDraftStep;
+use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -24,20 +22,20 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     ) {
     }
 
-    public function supports(ExpenseDraft $draft): bool
+    public function supports(ExpenseDraftSession $draftSession): bool
     {
-        return in_array($draft->currentStep, [ExpenseDraftStep::CATEGORY, ExpenseDraftStep::CATEGORY_SEARCH], true);
+        return in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::CATEGORY, ExpenseDraftStep::CATEGORY_SEARCH], true);
     }
 
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
             return $this->handleCallback($update, $context, $draft);
         }
-        if ($draft->currentStep === ExpenseDraftStep::CATEGORY_SEARCH && $update->text !== null) {
+        if ($draft->interaction->currentStep === ExpenseDraftStep::CATEGORY_SEARCH && $update->text !== null) {
             return $this->handleSearchInput($context, $draft, $update->text);
         }
 
@@ -48,35 +46,35 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     public function render(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null
     ): int {
-        return $this->pickerScreen->render($context, $draft, $messageId, $errorKey);
+        return $this->pickerScreen->render($context, $draftSession, $messageId, $errorKey);
     }
 
     private function handleSearchInput(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $text
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         $query = trim($text);
-        $draft->setCategoryFlowState($query === '' ? null : $query, 0);
+        $draftSession->interaction->setCategoryFlowState($query === '' ? null : $query, 0);
         $this->pickerScreen->render(
             $context,
-            $draft,
-            $draft->cardMessageId,
+            $draftSession,
+            $draftSession->interaction->cardMessageId,
             $query === '' ? 'expense.add.category.search.empty' : null
         );
 
-        return $draft;
+        return $draftSession;
     }
 
     private function handleCallback(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
@@ -94,154 +92,156 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     private function handleAction(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_CONTINUE_ACTION) {
-            return $this->continueDefault($context, $draft);
+            return $this->continueDefault($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_SEARCH_ACTION) {
-            return $this->openSearch($context, $draft);
+            return $this->openSearch($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_SEARCH_BACK_ACTION) {
-            return $this->showCategoryList($context, $draft);
+            return $this->showCategoryList($context, $draftSession);
         }
-        return $this->handleCategoryAction($context, $draft, $action);
+        return $this->handleCategoryAction($context, $draftSession, $action);
     }
 
     private function handleCategoryAction(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_SPLIT_ACTION) {
-            return $this->startSplit($context, $draft);
+            return $this->startSplit($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_BACK_ACTION) {
-            return $this->back($context, $draft);
+            return $this->back($context, $draftSession);
         }
-        return $this->handleCreationAction($context, $draft, $action);
+        return $this->handleCreationAction($context, $draftSession, $action);
     }
 
     private function handleCreationAction(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_CREATE_ACTION) {
-            $this->creationHandoff->start($context, $draft);
+            $this->creationHandoff->start($context, $draftSession);
         } elseif ($action === CallbackActions::EXPENSE_CATEGORY_CREATE_QUERY_ACTION) {
-            $this->creationHandoff->start($context, $draft, $draft->categoryFlow->searchQuery);
+            $this->creationHandoff->start($context, $draftSession, $draftSession->interaction->categoryFlow->searchQuery);
         } elseif (str_starts_with($action, CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX)) {
-            return $this->showPage($context, $draft, $action);
+            return $this->showPage($context, $draftSession, $action);
         }
 
-        return $draft;
+        return $draftSession;
     }
 
     private function selectCategory(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         CategoryId $categoryId
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         if (!array_key_exists($categoryId->toRfc4122(), $this->draftScreen->categoryNames($context))) {
-            $this->pickerScreen->render($context, $draft, $draft->cardMessageId, 'expense.add.category.unavailable_generic');
-            return $draft;
+            $this->pickerScreen->render($context, $draftSession, $draftSession->interaction->cardMessageId, 'expense.add.category.unavailable_generic');
+            return $draftSession;
         }
-        if ($draft->amount === null) {
-            $this->pickerScreen->render($context, $draft, $draft->cardMessageId, 'expense.add.category.unavailable_generic');
-            return $draft;
+        if ($draftSession->draft->amount === null) {
+            $this->pickerScreen->render($context, $draftSession, $draftSession->interaction->cardMessageId, 'expense.add.category.unavailable_generic');
+            return $draftSession;
         }
 
-        $draft->setCategoryAllocations([new ExpenseDraftAllocation($categoryId, $draft->amount)]);
-        $draft->setCategoryFlowState(null, 0);
-        $draft->setStep(ExpenseDraftStep::REVIEW);
-        $this->draftScreen->renderReviewSummary($context, $draft, $draft->cardMessageId);
+        $draftSession->draft->setCategoryAllocations([
+            new ExpenseAllocationData($categoryId, $draftSession->draft->amount),
+        ]);
+        $draftSession->interaction->setCategoryFlowState(null, 0);
+        $draftSession->interaction->setStep(ExpenseDraftStep::REVIEW);
+        $this->draftScreen->renderReviewSummary($context, $draftSession, $draftSession->interaction->cardMessageId);
 
-        return $draft;
+        return $draftSession;
     }
 
     private function continueDefault(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
-        if ($draft->defaultCategoryId === null) {
-            $this->pickerScreen->render($context, $draft, $draft->cardMessageId, 'expense.add.category.unavailable_generic');
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
+        if ($draft->draft->defaultCategoryId === null) {
+            $this->pickerScreen->render($context, $draft, $draft->interaction->cardMessageId, 'expense.add.category.unavailable_generic');
             return $draft;
         }
 
-        return $this->selectCategory($context, $draft, $draft->defaultCategoryId);
+        return $this->selectCategory($context, $draft, $draft->draft->defaultCategoryId);
     }
 
     private function openSearch(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
-        $draft->setCategoryFlowState(null, 0);
-        $draft->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search');
-        $this->pickerScreen->render($context, $draft, $draft->cardMessageId);
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
+        $draft->interaction->setCategoryFlowState(null, 0);
+        $draft->interaction->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search');
+        $this->pickerScreen->render($context, $draft, $draft->interaction->cardMessageId);
 
         return $draft;
     }
 
     private function showCategoryList(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
-        $draft->setCategoryFlowState(null, 0);
-        $draft->setStep(ExpenseDraftStep::CATEGORY);
-        $this->pickerScreen->render($context, $draft, $draft->cardMessageId);
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
+        $draft->interaction->setCategoryFlowState(null, 0);
+        $draft->interaction->setStep(ExpenseDraftStep::CATEGORY);
+        $this->pickerScreen->render($context, $draft, $draft->interaction->cardMessageId);
 
         return $draft;
     }
 
     private function startSplit(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
-        if ($draft->categoryAllocations === []) {
-            $draft->setCategoryAllocations([], false);
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
+        if ($draft->draft->categoryAllocations === []) {
+            $draft->draft->setCategoryAllocations([], false);
         }
-        $draft->setCategoryFlowState(null, 0);
-        $draft->setStep(ExpenseDraftStep::SPLIT, returnStep: $draft->returnStep);
-        $this->splitScreen->renderEditor($context, $draft, $draft->cardMessageId);
+        $draft->interaction->setCategoryFlowState(null, 0);
+        $draft->interaction->setStep(ExpenseDraftStep::SPLIT, returnStep: $draft->interaction->returnStep);
+        $this->splitScreen->renderEditor($context, $draft, $draft->interaction->cardMessageId);
 
         return $draft;
     }
 
     private function back(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft
-    ): ExpenseDraft {
-        if ($draft->returnStep === 'review') {
-            $draft->setStep(ExpenseDraftStep::REVIEW);
-            $this->draftScreen->renderReviewSummary($context, $draft, $draft->cardMessageId);
+        ExpenseDraftSession $draft
+    ): ExpenseDraftSession {
+        if ($draft->interaction->returnStep === 'review') {
+            $draft->interaction->setStep(ExpenseDraftStep::REVIEW);
+            $this->draftScreen->renderReviewSummary($context, $draft, $draft->interaction->cardMessageId);
             return $draft;
         }
-        $draft->setStep(ExpenseDraftStep::AMOUNT, 'amount');
-        $this->amountScreen->renderAmount($context, $draft, $draft->cardMessageId);
+        $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');
+        $this->amountScreen->renderAmount($context, $draft, $draft->interaction->cardMessageId);
 
         return $draft;
     }
 
     private function showPage(
         TelegramFamilyMemberContext $context,
-        ExpenseDraft $draft,
+        ExpenseDraftSession $draftSession,
         string $action
-    ): ExpenseDraft {
+    ): ExpenseDraftSession {
         $page = substr($action, strlen(CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX));
         if (!ctype_digit($page)) {
-            return $draft;
+            return $draftSession;
         }
-        $draft->setCategoryFlowState(
-            $draft->categoryFlow->searchQuery,
+        $draftSession->interaction->setCategoryFlowState(
+            $draftSession->interaction->categoryFlow->searchQuery,
             (int) $page,
-            $draft->categoryFlow->targetCategoryId,
-            $draft->categoryFlow->targetRow,
-            $draft->categoryFlow->useRemaining
+            $draftSession->interaction->categoryFlow->targetCategoryId,
+            $draftSession->interaction->categoryFlow->targetRow,
+            $draftSession->interaction->categoryFlow->useRemaining
         );
-        $this->pickerScreen->render($context, $draft, $draft->cardMessageId);
+        $this->pickerScreen->render($context, $draftSession, $draftSession->interaction->cardMessageId);
 
-        return $draft;
+        return $draftSession;
     }
 }

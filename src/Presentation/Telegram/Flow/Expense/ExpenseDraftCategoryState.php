@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
 
@@ -24,7 +24,9 @@ final readonly class ExpenseDraftCategoryState
             && $this->useRemaining === $other->useRemaining;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(): array
     {
         return [
@@ -36,7 +38,9 @@ final readonly class ExpenseDraftCategoryState
         ];
     }
 
-    /** @param array<string, mixed> $payload */
+    /**
+     * @param array<string, mixed> $payload
+     */
     public static function fromArray(array $payload): self
     {
         return new self(

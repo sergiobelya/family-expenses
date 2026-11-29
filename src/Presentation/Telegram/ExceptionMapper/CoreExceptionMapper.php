@@ -46,6 +46,7 @@ final readonly class CoreExceptionMapper implements ExceptionMapperInterface
             ),
             ErrorType::MONEY_AMOUNT_TOO_PRECISE_ZERO => new TranslatableMessage('expense.amount.too_precise_zero'),
             ErrorType::EXPENSE_ALLOCATION_EMPTY => new TranslatableMessage('expense.add.split.error.empty'),
+            ErrorType::EXPENSE_ALLOCATION_LIMIT_EXCEEDED => new TranslatableMessage('expense.add.split.error.limit'),
             ErrorType::EXPENSE_ALLOCATION_INVALID_AMOUNT => new TranslatableMessage('expense.add.split.error.incomplete'),
             ErrorType::EXPENSE_ALLOCATION_DUPLICATE_CATEGORY => new TranslatableMessage('expense.add.split.error.duplicate'),
             ErrorType::EXPENSE_ALLOCATION_TOTAL_EXCEEDED => new TranslatableMessage('expense.add.split.error.over'),

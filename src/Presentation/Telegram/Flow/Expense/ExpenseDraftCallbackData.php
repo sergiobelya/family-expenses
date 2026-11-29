@@ -2,7 +2,6 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Expense\Domain\ExpenseDraft;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Presentation\Telegram\CallbackActions;
@@ -33,20 +32,20 @@ final readonly class ExpenseDraftCallbackData
     /**
      * @param array{token: string, revision: int, action: string} $callback
      */
-    public function matchesDraft(array $callback, ExpenseDraft $draft, TelegramUpdate $update): bool
+    public function matchesDraftSession(array $callback, ExpenseDraftSession $session, TelegramUpdate $update): bool
     {
-        $tokenMatches = hash_equals($draft->idempotencyKey, $callback['token'])
-            || $this->matchesStoreToken($callback, $draft)
-            || $this->matchesCategoryToken($callback, $draft);
+        $tokenMatches = hash_equals($session->draft->idempotencyKey, $callback['token'])
+            || $this->matchesStoreToken($callback, $session)
+            || $this->matchesCategoryToken($callback, $session);
 
         return $tokenMatches
-            && $draft->cardRevision === $callback['revision']
-            && ($draft->cardMessageId === null || $draft->cardMessageId === $update->callbackMessageId);
+            && $session->interaction->cardRevision === $callback['revision']
+            && $session->interaction->cardMessageId === $update->callbackMessageId;
     }
 
-    public function forDraft(ExpenseDraft $draft, string $action): string
+    public function forDraftSession(ExpenseDraftSession $session, string $action): string
     {
-        return $this->forValues($draft->idempotencyKey, $draft->cardRevision, $action);
+        return $this->forValues($session->draft->idempotencyKey, $session->interaction->cardRevision, $action);
     }
 
     public function forValues(string $token, int $revision, string $action): string
@@ -54,15 +53,15 @@ final readonly class ExpenseDraftCallbackData
         return CallbackActions::EXPENSE_TOKEN_PREFIX . $token . ':' . $revision . ':' . $action;
     }
 
-    public function forStore(ExpenseDraft $draft, StoreId $storeId): string
+    public function forStore(ExpenseDraftSession $draftSession, StoreId $storeId): string
     {
         $encodedStoreId = rtrim(strtr(base64_encode($storeId->toUuid()->toBinary()), '+/', '-_'), '=');
         $action = CallbackActions::EXPENSE_STORE_SELECT_ACTION_PREFIX . $encodedStoreId;
-        $token = $this->storeToken($draft, $draft->cardRevision, $action);
+        $token = $this->storeToken($draftSession, $draftSession->interaction->cardRevision, $action);
 
         return $this->forValues(
             $token,
-            $draft->cardRevision,
+            $draftSession->interaction->cardRevision,
             $action
         );
     }
@@ -86,12 +85,12 @@ final readonly class ExpenseDraftCallbackData
         }
     }
 
-    public function forCategory(ExpenseDraft $draft, CategoryId $categoryId): string
+    public function forCategory(ExpenseDraftSession $draftSession, CategoryId $categoryId): string
     {
         $action = CallbackActions::EXPENSE_CATEGORY_SELECT_ACTION_PREFIX . $this->encodeId($categoryId);
-        $token = $this->categoryToken($draft, $draft->cardRevision, $action);
+        $token = $this->categoryToken($draftSession, $draftSession->interaction->cardRevision, $action);
 
-        return $this->forValues($token, $draft->cardRevision, $action);
+        return $this->forValues($token, $draftSession->interaction->cardRevision, $action);
     }
 
     public function categoryIdFromAction(string $action): ?CategoryId
@@ -112,20 +111,22 @@ final readonly class ExpenseDraftCallbackData
         }
     }
 
-    /** @param array{token: string, revision: int, action: string} $callback */
-    private function matchesStoreToken(array $callback, ExpenseDraft $draft): bool
+    /**
+     * @param array{token: string, revision: int, action: string} $callback
+     */
+    private function matchesStoreToken(array $callback, ExpenseDraftSession $draftSession): bool
     {
         if (!str_starts_with($callback['action'], CallbackActions::EXPENSE_STORE_SELECT_ACTION_PREFIX)) {
             return false;
         }
 
         return hash_equals(
-            $this->storeToken($draft, $callback['revision'], $callback['action']),
+            $this->storeToken($draftSession, $callback['revision'], $callback['action']),
             $callback['token']
         );
     }
 
-    private function storeToken(ExpenseDraft $draft, int $revision, string $action): string
+    private function storeToken(ExpenseDraftSession $draftSession, int $revision, string $action): string
     {
         $maximumTokenLength = 64
             - strlen(CallbackActions::EXPENSE_TOKEN_PREFIX)
@@ -134,23 +135,25 @@ final readonly class ExpenseDraftCallbackData
             - 2;
         $tokenLength = min(22, $maximumTokenLength);
 
-        return substr(hash('sha256', $draft->idempotencyKey), 0, $tokenLength);
+        return substr(hash('sha256', $draftSession->draft->idempotencyKey), 0, $tokenLength);
     }
 
-    /** @param array{token: string, revision: int, action: string} $callback */
-    private function matchesCategoryToken(array $callback, ExpenseDraft $draft): bool
+    /**
+     * @param array{token: string, revision: int, action: string} $callback
+     */
+    private function matchesCategoryToken(array $callback, ExpenseDraftSession $draftSession): bool
     {
         if (!str_starts_with($callback['action'], CallbackActions::EXPENSE_CATEGORY_SELECT_ACTION_PREFIX)) {
             return false;
         }
 
         return hash_equals(
-            $this->categoryToken($draft, $callback['revision'], $callback['action']),
+            $this->categoryToken($draftSession, $callback['revision'], $callback['action']),
             $callback['token']
         );
     }
 
-    private function categoryToken(ExpenseDraft $draft, int $revision, string $action): string
+    private function categoryToken(ExpenseDraftSession $draftSession, int $revision, string $action): string
     {
         $maximumTokenLength = 64
             - strlen(CallbackActions::EXPENSE_TOKEN_PREFIX)
@@ -158,7 +161,7 @@ final readonly class ExpenseDraftCallbackData
             - strlen($action)
             - 2;
 
-        return substr(hash('sha256', $draft->idempotencyKey), 0, min(22, $maximumTokenLength));
+        return substr(hash('sha256', $draftSession->draft->idempotencyKey), 0, min(22, $maximumTokenLength));
     }
 
     private function encodeId(CategoryId $categoryId): string

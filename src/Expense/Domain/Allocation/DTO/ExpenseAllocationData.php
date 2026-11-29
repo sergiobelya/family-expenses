@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Domain;
+namespace App\Expense\Domain\Allocation\DTO;
 
 use App\Core\Domain\ValueObject\CategoryId;
 
