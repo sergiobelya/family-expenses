@@ -1,5 +1,6 @@
 services:
   php-app:
+    image: ${PHP_APP_IMAGE:-family-expenses-php-app:local}
     build:
       context: .
       target: dev
