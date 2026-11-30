@@ -91,11 +91,11 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->from(Store::class, 'store')
             ->where('store.familyId = :familyId')
             ->andWhere('store.dedupeKey = :dedupeKey')
-            ->setParameter('familyId', $familyId)
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setParameter('dedupeKey', $dedupeKey)
             ->setMaxResults(1);
         if ($excludeStoreId !== null) {
-            $queryBuilder->andWhere('store.id != :excludeId')->setParameter('excludeId', $excludeStoreId);
+            $queryBuilder->andWhere('store.id != :excludeId')->setParameter('excludeId', $excludeStoreId, 'store_id');
         }
 
         return $queryBuilder->getQuery()->getOneOrNullResult();
@@ -112,11 +112,11 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->from(Category::class, 'category')
             ->where('category.familyId = :familyId')
             ->andWhere('category.dedupeKey = :dedupeKey')
-            ->setParameter('familyId', $familyId)
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setParameter('dedupeKey', $dedupeKey)
             ->setMaxResults(1);
         if ($excludeCategoryId !== null) {
-            $queryBuilder->andWhere('category.id != :excludeId')->setParameter('excludeId', $excludeCategoryId);
+            $queryBuilder->andWhere('category.id != :excludeId')->setParameter('excludeId', $excludeCategoryId, 'category_id');
         }
 
         return $queryBuilder->getQuery()->getOneOrNullResult();
@@ -133,13 +133,13 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->from(StoreAlias::class, 'alias')
             ->where('alias.familyId = :familyId')
             ->andWhere('alias.aliasDedupeKey = :dedupeKey')
-            ->setParameter('familyId', $familyId)
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setParameter('dedupeKey', $dedupeKey)
             ->setMaxResults(1);
 
         if ($excludeAliasId !== null) {
             $queryBuilder->andWhere('alias.id != :excludeAliasId')
-                ->setParameter('excludeAliasId', $excludeAliasId);
+                ->setParameter('excludeAliasId', $excludeAliasId, 'store_alias_id');
         }
 
         return $queryBuilder->getQuery()->getOneOrNullResult();
@@ -165,8 +165,8 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->from(StoreAlias::class, 'alias')
             ->where('alias.familyId = :familyId')
             ->andWhere('alias.store = :store')
-            ->setParameter('familyId', $familyId)
-            ->setParameter('store', $storeId)
+            ->setParameter('familyId', $familyId, 'family_id')
+            ->setParameter('store', $storeId, 'store_id')
             ->orderBy('alias.alias', 'ASC')
             ->addOrderBy('alias.id', 'ASC')
             ->getQuery()
@@ -182,9 +182,9 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->where('alias.familyId = :familyId')
             ->andWhere('alias.store = :store')
             ->andWhere('alias.id = :aliasId')
-            ->setParameter('familyId', $familyId)
-            ->setParameter('store', $storeId)
-            ->setParameter('aliasId', $aliasId)
+            ->setParameter('familyId', $familyId, 'family_id')
+            ->setParameter('store', $storeId, 'store_id')
+            ->setParameter('aliasId', $aliasId, 'store_alias_id')
             ->getQuery()
             ->getOneOrNullResult();
     }
@@ -197,8 +197,8 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->from(Store::class, 'store')
             ->where('store.familyId = :familyId')
             ->andWhere('store.defaultCategoryId = :categoryId')
-            ->setParameter('familyId', $familyId)
-            ->setParameter('categoryId', $categoryId)
+            ->setParameter('familyId', $familyId, 'family_id')
+            ->setParameter('categoryId', $categoryId, 'category_id')
             ->getQuery()
             ->getSingleScalarResult() > 0;
     }

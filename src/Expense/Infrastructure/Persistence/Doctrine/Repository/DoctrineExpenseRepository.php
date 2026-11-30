@@ -29,8 +29,8 @@ final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInter
             ->where('e.id = :id')
             ->andWhere('e.familyId = :familyId')
             ->andWhere('e.deletedAt IS NULL')
-            ->setParameter('id', $id)
-            ->setParameter('familyId', $familyId)
+            ->setParameter('id', $id, 'expense_id')
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -47,7 +47,7 @@ final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInter
             ->from(Expense::class, 'e')
             ->where('e.familyId = :familyId')
             ->andWhere('e.deletedAt IS NULL')
-            ->setParameter('familyId', $familyId)
+            ->setParameter('familyId', $familyId, 'family_id')
             ->orderBy('e.purchaseDate', 'DESC')
             ->getQuery()
             ->getResult();

@@ -22,8 +22,8 @@ final readonly class DoctrineCategoryRepository implements CategoryRepositoryInt
             ->from(ExpenseCategory::class, 'c')
             ->where('c.id = :id')
             ->andWhere('c.familyId = :familyId')
-            ->setParameter('id', $id)
-            ->setParameter('familyId', $familyId)
+            ->setParameter('id', $id, 'category_id')
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

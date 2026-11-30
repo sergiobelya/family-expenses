@@ -5,6 +5,7 @@ namespace App\Core\Infrastructure\Persistence\Doctrine\Repository;
 use App\Core\Infrastructure\Outbox\OutboxMessageStatus;
 use App\Core\Infrastructure\Persistence\Doctrine\Entity\OutboxMessage;
 use DateTimeImmutable;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 
@@ -45,7 +46,7 @@ readonly class OutboxRepository
             ->where('message.status = :pending')
             ->andWhere('message.nextAttemptAt <= :now')
             ->setParameter('pending', OutboxMessageStatus::PENDING)
-            ->setParameter('now', $now)
+            ->setParameter('now', $now, Types::DATETIME_IMMUTABLE)
             ->orderBy('message.nextAttemptAt', 'ASC')
             ->addOrderBy('message.createdAt', 'ASC')
             ->setMaxResults($limit)

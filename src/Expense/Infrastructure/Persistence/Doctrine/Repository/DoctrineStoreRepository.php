@@ -22,8 +22,8 @@ final readonly class DoctrineStoreRepository implements StoreRepositoryInterface
             ->from(ExpenseStore::class, 's')
             ->where('s.id = :id')
             ->andWhere('s.familyId = :familyId')
-            ->setParameter('id', $id)
-            ->setParameter('familyId', $familyId)
+            ->setParameter('id', $id, 'store_id')
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
