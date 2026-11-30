@@ -169,7 +169,7 @@ final readonly class ExpenseDraftScreen
 
     private function selectedCalendarMonth(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): \DateTimeImmutable
     {
-        $timezone = new \DateTimeZone((string) $context->activeFamily->getTimezone());
+        $timezone = $context->activeFamily->getTimezone()->toDateTimeZone();
         $defaultMonth = ($session->draft->purchaseDate ?? new \DateTimeImmutable('today', $timezone))->setTimezone($timezone)->modify('first day of this month');
         $monthValue = str_starts_with($session->interaction->returnStep ?? '', 'date:')
             ? substr((string) $session->interaction->returnStep, 5)

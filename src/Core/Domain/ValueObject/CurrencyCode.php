@@ -14,12 +14,13 @@ final readonly class CurrencyCode
         'SEK', 'TRY', 'UAH', 'USD',
     ];
 
+    /** @var non-empty-string */
     public string $value;
 
     public function __construct(string $value)
     {
         $normalized = strtoupper(trim($value));
-        if (!in_array($normalized, self::SUPPORTED, true)) {
+        if ($normalized === '' || !in_array($normalized, self::SUPPORTED, true)) {
             throw new InvalidValueException(ErrorType::CURRENCY_CODE_UNSUPPORTED);
         }
 
@@ -36,6 +37,9 @@ final readonly class CurrencyCode
         return $this->value === $other->value;
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function __toString(): string
     {
         return $this->value;
