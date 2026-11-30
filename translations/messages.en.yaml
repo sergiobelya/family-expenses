@@ -240,6 +240,7 @@ expense:
             invalid: "Enter a valid date (DD.MM.YYYY, DD.MM, or YYYY-MM-DD)."
             future: "Purchase date cannot be in the future."
             too_old: "Purchase date cannot be before 2020."
+            entry_prompt: "📅 Choose a date or send one, for example 2026-11-29 or 29.11.2026."
         currency:
             more: "💱 More currencies"
             more_prompt: "💱 Choose a currency, or send a code or name (for example GBP or British pound)."
@@ -284,7 +285,7 @@ expense:
                 mismatch: "The allocated amounts must equal the expense total."
                 remaining: "There is no positive amount remaining to allocate."
         review:
-            pending: "The expense details are ready. Review and save controls will be available in the next step."
+            prompt: "Review the expense, then save it."
             title: "🧾 Review your expense"
             confirm: "✅ Confirm and save"
             confirm_no_conversion: "✅ Save without conversion"
@@ -339,6 +340,7 @@ expense:
             today: "📅 Today"
             yesterday: "📅 Yesterday"
             type_date: "✍️ Type date"
+            back_to_review: "⬅️ Back to review"
         pagination:
             previous: "‹ Previous"
             next: "Next ›"

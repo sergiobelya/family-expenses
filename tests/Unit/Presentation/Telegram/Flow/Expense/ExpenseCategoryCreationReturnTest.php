@@ -30,6 +30,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositor
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
+use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
@@ -159,11 +160,12 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
 
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
         $interactionRepository->method('findInteractionState')->willReturn($session?->interaction);
+        $saveScreen = ExpenseSaveScreenFactory::create($draftScreen, $telegram, $translator);
         return new ExpenseCategoryCreationReturn(
             $service,
             $interactionRepository,
             $dispatcher,
-            new ExpenseDraftCard($draftScreen, new AddExpenseStepRouter([]), $service, $interactionRepository),
+            new ExpenseDraftCard($draftScreen, new AddExpenseStepRouter([]), $service, $interactionRepository, $saveScreen),
             $draftScreen,
             $telegram,
             $translator

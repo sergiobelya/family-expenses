@@ -4,11 +4,13 @@ namespace App\Expense\Domain\Entity;
 
 use App\Core\Domain\ValueObject\AllocationId;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 
 final class ExpenseAllocation
 {
     private AllocationId $id;
+    private FamilyId $familyId;
     private ?Expense $expense = null;
     private ExpenseCategory $category;
     private string $amount;
@@ -28,6 +30,7 @@ final class ExpenseAllocation
     public function setExpense(Expense $expense): void
     {
         $this->expense = $expense;
+        $this->familyId = $expense->getFamilyId();
     }
 
     public function getExpense(): ?Expense
@@ -38,6 +41,11 @@ final class ExpenseAllocation
     public function getId(): AllocationId
     {
         return $this->id;
+    }
+
+    public function getFamilyId(): FamilyId
+    {
+        return $this->familyId;
     }
 
     public function getCategory(): ExpenseCategory

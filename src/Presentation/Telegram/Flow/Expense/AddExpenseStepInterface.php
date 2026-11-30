@@ -16,11 +16,13 @@ interface AddExpenseStepInterface
 {
     public function supports(ExpenseDraftSession $draftSession): bool;
 
-    /** A step handling a callback query is responsible for answering it. */
+    /**
+     * A step handling a callback query is responsible for answering it.
+     */
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draftSession
     ): ExpenseDraftSession;
 
     public function render(

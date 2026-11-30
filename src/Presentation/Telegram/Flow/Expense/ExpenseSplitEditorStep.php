@@ -28,18 +28,18 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draftSession
     ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
-            return $this->callbackRouter->handle($update, $context, $draft);
+            return $this->callbackRouter->handle($update, $context, $draftSession);
         }
-        if ($update->text !== null && in_array($draft->interaction->currentStep, [ExpenseDraftStep::SPLIT_SEARCH, ExpenseDraftStep::SPLIT_AMOUNT], true)) {
-            return $this->inputHandler->handle($context, $draft, $update->text);
+        if ($update->text !== null && in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::SPLIT_SEARCH, ExpenseDraftStep::SPLIT_AMOUNT], true)) {
+            return $this->inputHandler->handle($context, $draftSession, $update->text);
         }
 
-        $this->draftScreen->showUnexpectedInput($context, $draft);
+        $this->draftScreen->showUnexpectedInput($context, $draftSession);
 
-        return $draft;
+        return $draftSession;
     }
 
     public function render(

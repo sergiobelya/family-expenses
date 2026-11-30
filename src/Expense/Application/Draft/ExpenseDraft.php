@@ -8,7 +8,9 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Core\Domain\ValueObject\UuidValueObject;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use DateTimeImmutable;
+use LogicException;
 
 /**
  * Expense data and lifecycle needed to resume the draft workflow.
@@ -60,6 +62,48 @@ final class ExpenseDraft
             createdAt: $now,
             updatedAt: $now,
             expiresAt: $now->modify("+{$ttlSeconds} seconds"),
+        );
+    }
+
+    public static function restoreFromSaveAttempt(ExpenseSaveAttempt $attempt): self
+    {
+        $snapshot = $attempt->snapshot;
+        if (
+            !is_string($snapshot['store_id'] ?? null)
+            || !is_string($snapshot['amount'] ?? null)
+            || !is_string($snapshot['currency'] ?? null)
+            || !is_string($snapshot['purchase_date'] ?? null)
+            || !is_array($snapshot['allocations'] ?? null)
+        ) {
+            throw new LogicException('Expense save attempt has no recoverable snapshot.');
+        }
+        $allocations = [];
+        foreach ($snapshot['allocations'] as $allocation) {
+            if (!is_array($allocation) || !is_string($allocation['category_id'] ?? null) || !is_string($allocation['amount'] ?? null)) {
+                throw new LogicException('Expense save attempt snapshot has invalid category allocations.');
+            }
+            $allocations[] = new ExpenseAllocationData(
+                CategoryId::fromString($allocation['category_id']),
+                $allocation['amount'],
+            );
+        }
+        $now = new DateTimeImmutable();
+
+        return new self(
+            status: $attempt->isCompleted() ? ExpenseDraftStatus::SAVED : ExpenseDraftStatus::SAVE_UNKNOWN,
+            userId: $attempt->userId,
+            familyId: $attempt->familyId,
+            storeId: StoreId::fromString($snapshot['store_id']),
+            defaultCategoryId: null,
+            amount: $snapshot['amount'],
+            currency: $snapshot['currency'],
+            categoryAllocations: $allocations,
+            categoryCustomized: true,
+            purchaseDate: new DateTimeImmutable($snapshot['purchase_date']),
+            idempotencyKey: $attempt->idempotencyKey,
+            createdAt: $attempt->createdAt,
+            updatedAt: $now,
+            expiresAt: $now->modify('+100 years'),
         );
     }
 

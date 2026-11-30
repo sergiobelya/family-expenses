@@ -52,6 +52,7 @@ use App\Presentation\Telegram\Flow\SettingsFlowHandler;
 use App\Presentation\Telegram\Flow\SettingsMenuRenderer;
 use App\Presentation\Telegram\Keyboard\InlineOptionSelector;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
+use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use App\Presentation\Telegram\Keyboard\TimezoneOptions;
 use App\Presentation\Telegram\Keyboard\TimezoneSelector;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
@@ -755,9 +756,10 @@ class TelegramFlowHandlersTest extends TestCase
         );
         $stepRouter = new AddExpenseStepRouter([]);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
-        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository);
+        $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegramClient, $translator);
+        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository, $saveScreen);
 
-        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard);
+        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen);
     }
 
     private function createDraftService(ExpenseDraftRepositoryInterface $draftRepository): ExpenseDraftService

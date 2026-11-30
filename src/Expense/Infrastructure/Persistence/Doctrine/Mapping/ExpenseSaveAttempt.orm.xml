@@ -16,6 +16,7 @@
         <field name="idempotencyKey" column="idempotency_key" type="string" length="32"/>
         <field name="expenseId" column="expense_id" type="expense_id" nullable="true"/>
         <field name="status" column="status" type="string" length="20" enum-type="App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus"/>
+        <field name="snapshot" type="json"/>
         <field name="createdAt" column="created_at" type="datetime_immutable"/>
         <field name="completedAt" column="completed_at" type="datetime_immutable" nullable="true"/>
     </entity>

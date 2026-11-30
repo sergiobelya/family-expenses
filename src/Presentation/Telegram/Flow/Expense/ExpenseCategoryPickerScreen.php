@@ -23,10 +23,11 @@ final readonly class ExpenseCategoryPickerScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
+        ?string $errorText = null,
     ): int {
         if ($this->isSearchStep($draftSession) && $draftSession->interaction->categoryFlow->searchQuery === null) {
-            return $this->renderSearchPrompt($context, $draftSession, $messageId, $errorKey);
+            return $this->renderSearchPrompt($context, $draftSession, $messageId, $errorKey, $errorText);
         }
 
         $categories = $this->categories($context, $draftSession);
@@ -35,8 +36,8 @@ final readonly class ExpenseCategoryPickerScreen
         }
 
         $renderedMessageId = $this->isSearchStep($draftSession)
-            ? $this->renderSearchResults($context, $draftSession, $messageId, $categories, $errorKey)
-            : $this->renderList($context, $draftSession, $messageId, $categories, $errorKey);
+            ? $this->renderSearchResults($context, $draftSession, $messageId, $categories, $errorKey, $errorText)
+            : $this->renderList($context, $draftSession, $messageId, $categories, $errorKey, $errorText);
         $draftSession->interaction->setCardMessage($renderedMessageId);
 
         return $renderedMessageId;
@@ -95,7 +96,8 @@ final readonly class ExpenseCategoryPickerScreen
         ExpenseDraftSession $draftSession,
         ?int $messageId,
         array $categories,
-        ?string $errorKey
+        ?string $errorKey,
+        ?string $errorText,
     ): int {
         $page = $this->validPage($draftSession, count($categories));
         return $this->draftScreen->renderFlowStep(
@@ -104,7 +106,8 @@ final readonly class ExpenseCategoryPickerScreen
             $messageId,
             $this->presentation->listPrompt($context, $draftSession, $categories),
             $this->presentation->listButtons($context, $draftSession, $categories, $page),
-            $errorKey
+            $errorKey,
+            $errorText,
         );
     }
 
@@ -116,7 +119,8 @@ final readonly class ExpenseCategoryPickerScreen
         ExpenseDraftSession $draftSession,
         ?int $messageId,
         array $categories,
-        ?string $errorKey
+        ?string $errorKey,
+        ?string $errorText,
     ): int {
         $page = $this->validPage($draftSession, count($categories));
         return $this->draftScreen->renderFlowStep(
@@ -125,7 +129,8 @@ final readonly class ExpenseCategoryPickerScreen
             $messageId,
             $this->presentation->searchResultPrompt($context, $draftSession, $categories),
             $this->presentation->searchButtons($context, $draftSession, $categories, $page),
-            $errorKey
+            $errorKey,
+            $errorText,
         );
     }
 
@@ -133,7 +138,8 @@ final readonly class ExpenseCategoryPickerScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey
+        ?string $errorKey,
+        ?string $errorText,
     ): int {
         return $this->draftScreen->renderFlowStep(
             $context,
@@ -141,7 +147,8 @@ final readonly class ExpenseCategoryPickerScreen
             $messageId,
             $this->presentation->searchPrompt($context),
             $this->presentation->searchPromptButtons($context, $draftSession),
-            $errorKey
+            $errorKey,
+            $errorText,
         );
     }
 

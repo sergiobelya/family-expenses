@@ -46,7 +46,7 @@ final readonly class EditExpenseHandler
     {
         $this->authorization->assertMember($command->familyId, $command->userId);
 
-        $expense = $this->assertExpenseExists($command->expenseId);
+        $expense = $this->assertExpenseExists($command->expenseId, $command->familyId);
         $this->authorization->assertAuthor($expense, $command->userId);
         $this->allocationCountValidator->validate(count($command->allocations));
 
@@ -71,9 +71,9 @@ final readonly class EditExpenseHandler
         return $expense;
     }
 
-    private function assertExpenseExists(ExpenseId $expenseId): Expense
+    private function assertExpenseExists(ExpenseId $expenseId, FamilyId $familyId): Expense
     {
-        $expense = $this->expenseRepository->findById($expenseId);
+        $expense = $this->expenseRepository->findByIdAndFamily($expenseId, $familyId);
         if ($expense === null) {
             throw new ExpenseNotFoundException((string) $expenseId);
         }

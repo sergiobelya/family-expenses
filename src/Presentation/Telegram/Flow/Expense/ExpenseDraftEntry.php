@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use DateTimeImmutable;
 
@@ -15,6 +16,7 @@ final readonly class ExpenseDraftEntry
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private ExpenseDraftScreen $screen,
         private ExpenseDraftCard $draftCard,
+        private ExpenseSaveScreen $saveScreen,
     ) {
     }
 
@@ -105,17 +107,17 @@ final readonly class ExpenseDraftEntry
         }
 
         if ($intent === ExpenseEntryIntent::CONTINUE && $draft !== null && $draft->status->isTerminal()) {
+            if ($draft->status === ExpenseDraftStatus::SAVED && $this->isCommitted($context, $session)) {
+                $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
+                $this->persistSession($context, $session);
+                return;
+            }
             $this->screen->showExpired($context, null, null, null, 'expense.add.callback.stale');
             return;
         }
 
-        if ($draft?->status === ExpenseDraftStatus::SAVING) {
-            $this->screen->showSaveInProgress($context);
-            return;
-        }
-
-        if ($draft?->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
-            $this->draftCard->showSaveUnknown($context, $session);
+        if ($draft !== null && in_array($draft->status, [ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN], true)) {
+            $this->reconcileSaveStatus($context, $session);
             return;
         }
 
@@ -153,6 +155,7 @@ final readonly class ExpenseDraftEntry
             $draft->storeId === null => ExpenseDraftStep::STORE,
             $draft->amount === null || $draft->currency === null => ExpenseDraftStep::AMOUNT,
             $draft->categoryAllocations === [] => ExpenseDraftStep::CATEGORY,
+            $draft->status->isDurable() => ExpenseDraftStep::REVIEW,
             default => ExpenseDraftStep::SPLIT,
         };
 
@@ -165,5 +168,47 @@ final readonly class ExpenseDraftEntry
         $interaction->invalidateCallbacks();
 
         return $interaction;
+    }
+
+    private function reconcileSaveStatus(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
+    {
+        $draft = $session->draft;
+        $status = $this->draftService->getSaveAttemptStatus(
+            $draft,
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+        );
+        if ($status === ExpenseSaveAttemptStatus::COMPLETED) {
+            $draft->setStatus(ExpenseDraftStatus::SAVED);
+            $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
+            $this->persistSession($context, $session);
+            return;
+        }
+        if ($status === ExpenseSaveAttemptStatus::PENDING) {
+            $draft->setStatus(ExpenseDraftStatus::SAVE_UNKNOWN);
+            $session->interaction->setCardMessage($this->saveScreen->showSaveUnknown($context, $session));
+            $this->persistSession($context, $session);
+            return;
+        }
+
+        $draft->setStatus(ExpenseDraftStatus::ACTIVE);
+        $session->interaction->setStep(ExpenseDraftStep::REVIEW);
+        $this->draftCard->render($context, $session, $session->interaction->cardMessageId);
+    }
+
+    private function persistSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
+    {
+        $this->draftService->saveDraft($session->draft, $context->user->getId(), $context->activeFamily->getId());
+        $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
+        $this->interactionStateRepository->saveInteractionState($session->draft, $session->interaction);
+    }
+
+    private function isCommitted(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): bool
+    {
+        return $this->draftService->isSaveAttemptCompleted(
+            $session->draft,
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+        );
     }
 }

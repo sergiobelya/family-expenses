@@ -13,6 +13,7 @@ final readonly class ExpenseDraftCard
         private AddExpenseStepRouter $stepRouter,
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
+        private ExpenseSaveScreen $saveScreen,
     ) {
     }
 
@@ -60,7 +61,7 @@ final readonly class ExpenseDraftCard
 
     public function showSaveUnknown(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
-        $messageId = $this->screen->showSaveUnknown($context, $draftSession);
+        $messageId = $this->saveScreen->showSaveUnknown($context, $draftSession);
         if ($draftSession->interaction->cardMessageId !== $messageId) {
             $draftSession->interaction->setCardMessage($messageId);
             $this->interactionStateRepository->saveInteractionState(
@@ -69,4 +70,5 @@ final readonly class ExpenseDraftCard
             );
         }
     }
+
 }

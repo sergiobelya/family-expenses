@@ -9,6 +9,7 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\DBAL\LockMode;
 
 final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSaveAttemptRepositoryInterface
 {
@@ -50,6 +51,21 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
             ->getOneOrNullResult();
     }
 
+    public function findByIdempotencyKeyForUpdate(string $idempotencyKey, FamilyId $familyId): ?ExpenseSaveAttempt
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('a')
+            ->from(ExpenseSaveAttempt::class, 'a')
+            ->where('a.idempotencyKey = :key')
+            ->andWhere('a.familyId = :familyId')
+            ->setParameter('key', $idempotencyKey)
+            ->setParameter('familyId', $familyId)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
+    }
+
     public function findLastPendingByUserAndFamily(UserId $userId, FamilyId $familyId): ?ExpenseSaveAttempt
     {
         return $this->entityManager->createQueryBuilder()
@@ -61,6 +77,21 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
             ->setParameter('userId', $userId)
             ->setParameter('familyId', $familyId)
             ->setParameter('status', ExpenseSaveAttemptStatus::PENDING)
+            ->orderBy('a.createdAt', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    public function findLatestByUserAndFamily(UserId $userId, FamilyId $familyId): ?ExpenseSaveAttempt
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('a')
+            ->from(ExpenseSaveAttempt::class, 'a')
+            ->where('a.userId = :userId')
+            ->andWhere('a.familyId = :familyId')
+            ->setParameter('userId', $userId)
+            ->setParameter('familyId', $familyId)
             ->orderBy('a.createdAt', 'DESC')
             ->setMaxResults(1)
             ->getQuery()

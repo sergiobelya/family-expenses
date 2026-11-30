@@ -17,11 +17,13 @@ use App\Expense\Domain\Event\ExpenseDeleted;
 use App\Expense\Domain\Event\ExpenseEdited;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 
 final class Expense extends AggregateRoot
 {
-    /** @var ExpenseAllocation[] */
-    private array $allocations = [];
+    /** @var Collection<int, ExpenseAllocation> */
+    private Collection $allocations;
 
     private ExpenseId $id;
     private FamilyId $familyId;
@@ -56,6 +58,7 @@ final class Expense extends AggregateRoot
         $this->deletedAt = $deletedAt;
         $this->createdAt = $createdAt;
         $this->updatedAt = $updatedAt;
+        $this->allocations = new ArrayCollection();
     }
 
     /**
@@ -160,13 +163,13 @@ final class Expense extends AggregateRoot
      */
     public function getAllocations(): array
     {
-        return $this->allocations;
+        return $this->allocations->toArray();
     }
 
     public function addAllocation(ExpenseAllocation $allocation): void
     {
         $allocation->setExpense($this);
-        $this->allocations[] = $allocation;
+        $this->allocations->add($allocation);
     }
 
     /**
@@ -174,7 +177,10 @@ final class Expense extends AggregateRoot
      */
     public function setAllocations(array $allocations): void
     {
-        $this->allocations = $allocations;
+        $this->clearAllocations();
+        foreach ($allocations as $allocation) {
+            $this->addAllocation($allocation);
+        }
     }
 
     /**
@@ -199,7 +205,7 @@ final class Expense extends AggregateRoot
         $this->amount = $amount->getMinorUnits();
         $this->currency = (string) $amount->getCurrency();
         $this->purchaseDate = $purchaseDate;
-        $this->allocations = [];
+        $this->clearAllocations();
 
         foreach ($allocations as $allocation) {
             $this->addAllocation($allocation);
@@ -244,7 +250,7 @@ final class Expense extends AggregateRoot
                 $allocation->getCategory()->getId(),
                 $allocation->getAmount()->toDecimalString()
             ),
-            $this->allocations
+            $this->allocations->toArray()
         ));
         new ExpenseAllocationValidator()->validate($this->getAmount(), $allocationData);
     }
@@ -271,8 +277,15 @@ final class Expense extends AggregateRoot
                     'category_name' => $a->getCategory()->getName(),
                     'amount' => $a->getAmount()->getMinorUnits(),
                 ],
-                $this->allocations
+                $this->allocations->toArray()
             ),
         ];
+    }
+
+    private function clearAllocations(): void
+    {
+        foreach ($this->allocations as $allocation) {
+            $this->allocations->removeElement($allocation);
+        }
     }
 }

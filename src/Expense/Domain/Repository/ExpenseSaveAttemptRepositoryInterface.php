@@ -15,5 +15,10 @@ interface ExpenseSaveAttemptRepositoryInterface
 
     public function findByIdempotencyKey(string $idempotencyKey, FamilyId $familyId): ?ExpenseSaveAttempt;
 
+    /** Must be called inside a transaction. Serializes save and cancel transitions for this attempt. */
+    public function findByIdempotencyKeyForUpdate(string $idempotencyKey, FamilyId $familyId): ?ExpenseSaveAttempt;
+
     public function findLastPendingByUserAndFamily(UserId $userId, FamilyId $familyId): ?ExpenseSaveAttempt;
+
+    public function findLatestByUserAndFamily(UserId $userId, FamilyId $familyId): ?ExpenseSaveAttempt;
 }

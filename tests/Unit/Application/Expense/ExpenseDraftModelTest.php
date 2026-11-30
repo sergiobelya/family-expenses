@@ -9,6 +9,8 @@ use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Entity\ExpenseSaveAttempt;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 use App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftSerializer;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
@@ -150,5 +152,37 @@ final class ExpenseDraftModelTest extends TestCase
             'draft' => $serializer->serialize($draft, null, 0, null)['draft'],
             'interaction' => null,
         ]));
+    }
+
+    public function testPendingSaveSnapshotRestoresUnknownDraftAfterRedisLoss(): void
+    {
+        $userId = UserId::generate();
+        $familyId = FamilyId::generate();
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
+        $attempt = ExpenseSaveAttempt::pending(
+            ExpenseSaveAttemptId::generate(),
+            $userId,
+            $familyId,
+            'save-key',
+            new DateTimeImmutable('2026-11-29T10:00:00+00:00'),
+            [
+                'store_id' => $storeId->toRfc4122(),
+                'amount' => '12.50',
+                'currency' => 'PLN',
+                'allocations' => [['category_id' => $categoryId->toRfc4122(), 'amount' => '12.50']],
+                'purchase_date' => '2026-11-29',
+            ],
+        );
+
+        $draft = ExpenseDraft::restoreFromSaveAttempt($attempt);
+
+        self::assertSame(ExpenseDraftStatus::SAVE_UNKNOWN, $draft->status);
+        self::assertSame('save-key', $draft->idempotencyKey);
+        self::assertNotNull($draft->storeId);
+        self::assertTrue($storeId->equals($draft->storeId));
+        self::assertSame('12.50', $draft->amount);
+        self::assertTrue($categoryId->equals($draft->categoryAllocations[0]->categoryId));
+        self::assertSame('2026-11-29', $draft->purchaseDate?->format('Y-m-d'));
     }
 }

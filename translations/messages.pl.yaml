@@ -239,6 +239,7 @@ expense:
             invalid: "Wpisz poprawną datę (DD.MM.RRRR, DD.MM lub RRRR-MM-DD)."
             future: "Data zakupu nie może być w przyszłości."
             too_old: "Data zakupu nie może być wcześniejsza niż 2020."
+            entry_prompt: "📅 Wybierz datę lub wyślij ją, na przykład 2026-11-29 albo 29.11.2026."
         currency:
             more: "💱 Więcej walut"
             more_prompt: "💱 Wybierz walutę albo wyślij jej kod lub nazwę (np. GBP lub British pound)."
@@ -283,6 +284,7 @@ expense:
                 mismatch: "Przydzielone kwoty muszą równać się łącznej kwocie wydatku."
                 remaining: "Nie ma dodatniej pozostałej kwoty do przydzielenia."
         review:
+            prompt: "Sprawdź wydatek, a następnie go zapisz."
             pending: "Dane wydatku są gotowe. Weryfikacja i zapis będą dostępne w następnym kroku."
             title: "🧾 Sprawdź swój wydatek"
             confirm: "✅ Potwierdź i zapisz"

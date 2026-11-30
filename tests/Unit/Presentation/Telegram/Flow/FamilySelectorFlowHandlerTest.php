@@ -26,6 +26,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositor
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Flow\FamilySelectorFlowHandler;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
+use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -169,9 +170,10 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         );
         $stepRouter = new AddExpenseStepRouter([]);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
-        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository);
+        $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegramClient, $translator);
+        $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository, $saveScreen);
 
-        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard);
+        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen);
     }
 
     private function createDraftService(ExpenseDraftRepositoryInterface $draftRepository): ExpenseDraftService

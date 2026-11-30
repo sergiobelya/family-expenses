@@ -5,7 +5,9 @@ namespace App\Tests\Unit\Application\Expense\Command;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\Command\AddExpenseCommand;
@@ -15,13 +17,17 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\Expense;
+use App\Expense\Domain\Entity\ExpenseAllocation;
 use App\Expense\Domain\Entity\ExpenseCategory;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Expense\Domain\Exception\CategoryNotFoundException;
 use App\Expense\Domain\Exception\StoreNotFoundException;
 use App\Expense\Domain\Repository\CategoryRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
+use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Expense\Domain\Repository\StoreRepositoryInterface;
+use App\Expense\Domain\Entity\ExpenseSaveAttempt;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -35,6 +41,7 @@ final class AddExpenseHandlerTest extends TestCase
     private ExpenseRepositoryInterface&MockObject $expenseRepository;
     private StoreRepositoryInterface&MockObject $storeRepository;
     private CategoryRepositoryInterface&MockObject $categoryRepository;
+    private ExpenseSaveAttemptRepositoryInterface&MockObject $saveAttemptRepository;
     private MockObject $authorization;
     private AddExpenseHandler $handler;
 
@@ -50,6 +57,7 @@ final class AddExpenseHandlerTest extends TestCase
         $this->expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);
         $this->storeRepository = $this->createMock(StoreRepositoryInterface::class);
         $this->categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
+        $this->saveAttemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
         $this->authorization = $this->createMock(ExpenseAuthorizationService::class);
 
         $this->handler = new AddExpenseHandler(
@@ -58,7 +66,8 @@ final class AddExpenseHandlerTest extends TestCase
             $this->categoryRepository,
             new ExpenseAmountValidator(),
             new ExpenseAllocationCountValidator(),
-            $this->authorization
+            $this->authorization,
+            $this->saveAttemptRepository
         );
 
         $this->familyId = FamilyId::generate();
@@ -106,6 +115,53 @@ final class AddExpenseHandlerTest extends TestCase
         $this->assertSame($this->userId, $expense->getAuthorUserId());
         $this->assertSame('Aldi', $expense->getStore()->getName());
         $this->assertCount(1, $expense->getAllocations());
+    }
+
+    #[Test]
+    public function testRetryWithCompletedIdempotencyKeyReturnsTheCommittedExpense(): void
+    {
+        $command = new AddExpenseCommand(
+            familyId: $this->familyId,
+            userId: $this->userId,
+            storeId: $this->storeId,
+            amount: '100.50',
+            currency: 'PLN',
+            allocations: [new AllocationItem($this->categoryId, '100.50')],
+            purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            idempotencyKey: 'fixed-save-key',
+        );
+        $attempt = ExpenseSaveAttempt::pending(
+            ExpenseSaveAttemptId::generate(),
+            $this->userId,
+            $this->familyId,
+            'fixed-save-key',
+            new DateTimeImmutable(),
+            $command->snapshot(),
+        );
+        $expenseId = \App\Core\Domain\ValueObject\ExpenseId::generate();
+        $attempt->markCompleted($expenseId, new DateTimeImmutable());
+        $expense = Expense::create(
+            $this->familyId,
+            $this->userId,
+            $this->store,
+            MoneyAmount::fromDecimal('100.50', CurrencyCode::fromString('PLN')),
+            new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            [new ExpenseAllocation($this->category, MoneyAmount::fromDecimal('100.50', CurrencyCode::fromString('PLN')))],
+            $expenseId,
+            new DateTimeImmutable('2026-01-16 12:00:00', new DateTimeZone('UTC')),
+        );
+        $this->saveAttemptRepository->expects(self::once())
+            ->method('findByIdempotencyKeyForUpdate')
+            ->with('fixed-save-key', $this->familyId)
+            ->willReturn($attempt);
+        $this->expenseRepository->expects(self::once())
+            ->method('findByIdAndFamily')
+            ->with($expenseId, $this->familyId)
+            ->willReturn($expense);
+        $this->expenseRepository->expects(self::never())->method('save');
+        $this->storeRepository->expects(self::never())->method('findById');
+
+        self::assertSame($expense, ($this->handler)($command));
     }
 
     #[Test]

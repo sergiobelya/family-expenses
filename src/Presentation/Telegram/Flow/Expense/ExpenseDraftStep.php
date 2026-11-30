@@ -17,5 +17,7 @@ enum ExpenseDraftStep: string
     case SPLIT_SEARCH = 'split_search';
     case SPLIT_AMOUNT = 'split_amount';
     case REVIEW = 'review';
+    case DATE = 'date';
+    case CANCEL_CONFIRM = 'cancel_confirm';
     case UNKNOWN = 'unknown';
 }

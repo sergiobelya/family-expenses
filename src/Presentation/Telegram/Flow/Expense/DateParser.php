@@ -31,18 +31,18 @@ final readonly class DateParser
 
         // Try YYYY-MM-DD
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) === 1) {
-            $date = $this->parseStrict($trimmed, 'Y-m-d');
+            $date = $this->parseStrict($trimmed, 'Y-m-d', $timezone);
         }
 
         // Try DD.MM.YYYY
         if ($date === null && preg_match('/^\d{2}\.\d{2}\.\d{4}$/', $trimmed) === 1) {
-            $date = $this->parseStrict($trimmed, 'd.m.Y');
+            $date = $this->parseStrict($trimmed, 'd.m.Y', $timezone);
         }
 
         // Try DD.MM (current year in family timezone)
         if ($date === null && preg_match('/^\d{2}\.\d{2}$/', $trimmed) === 1) {
             $year = (new DateTimeImmutable('now', $timezone))->format('Y');
-            $date = $this->parseStrict($trimmed . '.' . $year, 'd.m.Y');
+            $date = $this->parseStrict($trimmed . '.' . $year, 'd.m.Y', $timezone);
         }
 
         if ($date === null) {
@@ -63,9 +63,9 @@ final readonly class DateParser
         return ['date' => $date];
     }
 
-    private function parseStrict(string $raw, string $format): ?DateTimeImmutable
+    private function parseStrict(string $raw, string $format, DateTimeZone $timezone): ?DateTimeImmutable
     {
-        $date = DateTimeImmutable::createFromFormat($format, $raw);
+        $date = DateTimeImmutable::createFromFormat($format, $raw, $timezone);
 
         // createFromFormat returns false on failure, but also creates invalid dates
         // (e.g., 31.02.2026 creates March 3). Verify by reformatting.

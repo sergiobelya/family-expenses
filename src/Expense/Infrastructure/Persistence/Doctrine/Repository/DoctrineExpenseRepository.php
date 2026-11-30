@@ -20,14 +20,16 @@ final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInter
         $this->entityManager->persist($expense);
     }
 
-    public function findById(ExpenseId $id): ?Expense
+    public function findByIdAndFamily(ExpenseId $id, FamilyId $familyId): ?Expense
     {
         return $this->entityManager->createQueryBuilder()
             ->select('e')
             ->from(Expense::class, 'e')
             ->where('e.id = :id')
+            ->andWhere('e.familyId = :familyId')
             ->andWhere('e.deletedAt IS NULL')
             ->setParameter('id', $id)
+            ->setParameter('familyId', $familyId)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
