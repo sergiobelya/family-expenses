@@ -91,17 +91,12 @@ Without the trigger, Xdebug stays inactive and does not pause normal development
 
 ### phpunit
 ```bash
-docker compose run --rm php-app php vendor/bin/phpunit
+docker compose run --rm php-app vendor/bin/phpunit
 ```
 
 ### phpstan
 ```bash
 docker compose run --rm php-app vendor/bin/phpstan analyse --memory-limit 256M
-```
-
-### phpcs
-```bash
-docker compose run --rm php-app vendor/bin/phpcs
 ```
 
 ### PHP-CS-Fixer (PER-CS check)
