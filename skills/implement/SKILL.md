@@ -56,6 +56,7 @@ docker compose run --rm php-app vendor/bin/phpstan analyse --memory-limit 256M
 docker compose run --rm php-app vendor/bin/phpunit
 docker compose run --rm php-app bin/console lint:container
 docker compose run --rm php-app vendor/bin/php-cs-fixer check --diff --no-interaction
+docker compose run --rm php-app vendor/bin/psalm --no-cache
 ```
 
 Run PHP-CS-Fixer only in `check` mode; do not run its `fix` command.

@@ -99,6 +99,11 @@ docker compose run --rm php-app vendor/bin/phpunit
 docker compose run --rm php-app vendor/bin/phpstan analyse --memory-limit 256M
 ```
 
+### Psalm
+```bash
+docker compose run --rm php-app vendor/bin/psalm --no-cache
+```
+
 ### PHP-CS-Fixer (PER-CS check)
 ```bash
 docker compose run --rm php-app vendor/bin/php-cs-fixer check --diff
