@@ -53,12 +53,13 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
     #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
+        $callbackData = $update->callbackData;
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
 
-        if (str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_JOIN_CONFIRM_PREFIX)) {
-            $plainToken = substr($update->callbackData, strlen(CallbackActions::FAMILY_JOIN_CONFIRM_PREFIX));
+        if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::FAMILY_JOIN_CONFIRM_PREFIX)) {
+            $plainToken = substr($callbackData, strlen(CallbackActions::FAMILY_JOIN_CONFIRM_PREFIX));
 
             try {
                 $result = $this->messageBusDispatcher->dispatchCommand(new JoinFamilyByInvitationCommand(

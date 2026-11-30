@@ -32,37 +32,39 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
         TelegramFamilyMemberContext $context,
         UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_TZ) {
             $this->renderTimezoneSelector($context);
             return null;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SEARCH) {
+        if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SEARCH) {
             $this->showSearchPrompt($context, $state);
             return null;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SELECT) {
+        if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SELECT) {
             $page = (int) ($state?->data['page'] ?? 0);
             $this->showTimezoneList($context, $state, $page);
             return null;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_CLEAR) {
+        if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_CLEAR) {
             $this->renderTimezoneSelector($context);
             return null;
         }
 
-        if (preg_match('/^settings:family:timezone:page:(\d+)$/', $update->callbackData ?? '', $matches) === 1) {
+        if (preg_match('/^settings:family:timezone:page:(\d+)$/', $callbackData ?? '', $matches) === 1) {
             $this->showTimezoneList($context, $state, (int) $matches[1]);
             return null;
         }
 
         if (
-            str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX)
-            || str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_SET_TZ_PREFIX)
+            $callbackData !== null
+            && (str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX)
+                || str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_TZ_PREFIX))
         ) {
-            $this->setTimezone($update->callbackData, $context);
+            $this->setTimezone($callbackData, $context);
             return null;
         }
 

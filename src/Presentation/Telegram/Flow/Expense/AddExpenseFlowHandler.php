@@ -157,6 +157,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         if ($callback !== null && ($draft === null || $terminalDraft)) {
             if (
                 $draft?->status === ExpenseDraftStatus::SAVED
+                && $session !== null
                 && $callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION
                 && $this->callbackData->matchesDraftSession($callback, $session, $update)
             ) {
@@ -166,6 +167,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             }
             if (
                 $draft?->status === ExpenseDraftStatus::SAVED
+                && $session !== null
                 && $callback['action'] === CallbackActions::EXPENSE_OPEN_EXPENSE
                 && $this->callbackData->matchesDraftSession($callback, $session, $update)
             ) {
@@ -202,7 +204,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             return;
         }
 
-        if ($draft === null || $callback === null) {
+        if ($draft === null || $callback === null || $session === null) {
             $this->answerStaleCallback($update, $context, $session);
             return;
         }

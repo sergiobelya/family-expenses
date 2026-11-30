@@ -27,6 +27,7 @@ final class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
         TelegramFamilyMemberContext $context,
         UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_DEF_CURR) {
             $this->renderCurrencySelector($context, CallbackActions::SETTINGS_FAMILY_SET_DEF_CURR_PREFIX);
             return null;
@@ -37,14 +38,14 @@ final class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
             return null;
         }
 
-        if (str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_SET_DEF_CURR_PREFIX)) {
-            $curr = substr($update->callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_DEF_CURR_PREFIX));
+        if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_DEF_CURR_PREFIX)) {
+            $curr = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_DEF_CURR_PREFIX));
             $this->setCurrency($context, defaultExpenseCurrency: $curr);
             return null;
         }
 
-        if (str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_SET_REP_CURR_PREFIX)) {
-            $curr = substr($update->callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_REP_CURR_PREFIX));
+        if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_REP_CURR_PREFIX)) {
+            $curr = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_REP_CURR_PREFIX));
             $this->setCurrency($context, reportingCurrency: $curr);
             return null;
         }

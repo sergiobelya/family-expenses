@@ -28,6 +28,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
         TelegramFamilyMemberContext $context,
         UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         // Provider selector
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_PROVIDER) {
             $this->renderProviderSelector($context);
@@ -35,8 +36,8 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
         }
 
         // Set provider
-        if (str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX)) {
-            $prov = substr($update->callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX));
+        if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX)) {
+            $prov = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX));
             if (!ExchangeRateProviderOptions::contains($prov)) {
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,

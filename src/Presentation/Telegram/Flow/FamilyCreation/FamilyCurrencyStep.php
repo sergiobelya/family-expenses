@@ -23,13 +23,15 @@ final class FamilyCurrencyStep implements FamilyCreationStepInterface
         TelegramUserContext $context,
         UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         $data = $state->data;
 
         // Default currency selected
         if ($state->step === 'default_currency'
-            && str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_CREATE_DEF_CURR_PREFIX)
+            && $callbackData !== null
+            && str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_DEF_CURR_PREFIX)
         ) {
-            $curr = substr($update->callbackData, strlen(CallbackActions::FAMILY_CREATE_DEF_CURR_PREFIX));
+            $curr = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_DEF_CURR_PREFIX));
             $data['default_currency'] = $curr;
             $this->renderCurrencySelector($context, 'reporting_currency', $data);
             return new UserInteractionState($context->telegramUserId, 'family_create', 'reporting_currency', $data);
@@ -37,9 +39,10 @@ final class FamilyCurrencyStep implements FamilyCreationStepInterface
 
         // Reporting currency selected
         if ($state->step === 'reporting_currency'
-            && str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_CREATE_REP_CURR_PREFIX)
+            && $callbackData !== null
+            && str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_REP_CURR_PREFIX)
         ) {
-            $curr = substr($update->callbackData, strlen(CallbackActions::FAMILY_CREATE_REP_CURR_PREFIX));
+            $curr = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_REP_CURR_PREFIX));
             $data['reporting_currency'] = $curr;
             return new UserInteractionState($context->telegramUserId, 'family_create', 'provider', $data);
         }

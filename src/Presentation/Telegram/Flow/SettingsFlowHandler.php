@@ -53,6 +53,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
     #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
+        $callbackData = $update->callbackData;
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
@@ -60,22 +61,22 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         if (
             $update->text === $this->translator->trans('main_menu.settings')
             || $update->text === '/settings'
-            || $update->callbackData === CallbackActions::SETTINGS_MAIN
+            || $callbackData === CallbackActions::SETTINGS_MAIN
         ) {
             $this->settingsMenuRenderer->render($context);
             return;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_LANG_SELECT) {
+        if ($callbackData === CallbackActions::SETTINGS_LANG_SELECT) {
             $this->renderLanguageSelector($context);
             return;
         }
 
-        if (!str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_LANG_SET_PREFIX)) {
+        if ($callbackData === null || !str_starts_with($callbackData, CallbackActions::SETTINGS_LANG_SET_PREFIX)) {
             return;
         }
 
-        $language = substr($update->callbackData, strlen(CallbackActions::SETTINGS_LANG_SET_PREFIX));
+        $language = substr($callbackData, strlen(CallbackActions::SETTINGS_LANG_SET_PREFIX));
         if (!SupportedLanguages::isSupported($language)) {
             return;
         }

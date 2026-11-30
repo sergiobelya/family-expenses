@@ -24,13 +24,17 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
         TelegramUserContext $context,
         UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         $data = $state->data;
 
-        if (!str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX)) {
+        if (
+            $callbackData === null
+            || !str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX)
+        ) {
             return null;
         }
 
-        $provider = substr($update->callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX));
+        $provider = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX));
         if (!ExchangeRateProviderOptions::contains($provider)) {
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,

@@ -26,6 +26,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
         TelegramUserContext $context,
         UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         $userId = $context->telegramUserId;
         $data = $state->data;
 
@@ -35,7 +36,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
         }
 
         // Switch to search mode
-        if ($update->callbackData === CallbackActions::FAMILY_CREATE_TIMEZONE_SEARCH) {
+        if ($callbackData === CallbackActions::FAMILY_CREATE_TIMEZONE_SEARCH) {
             $newState = new UserInteractionState(
                 $userId,
                 'family_create',
@@ -54,7 +55,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
         }
 
         // Back to timezone selector
-        if ($update->callbackData === CallbackActions::FAMILY_CREATE_TIMEZONE_SELECT) {
+        if ($callbackData === CallbackActions::FAMILY_CREATE_TIMEZONE_SELECT) {
             return $this->renderTimezoneSelector(
                 $context,
                 $data,
@@ -64,23 +65,24 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
         }
 
         // Clear search
-        if ($update->callbackData === CallbackActions::FAMILY_CREATE_TIMEZONE_CLEAR) {
+        if ($callbackData === CallbackActions::FAMILY_CREATE_TIMEZONE_CLEAR) {
             return $this->renderTimezoneSelector($context, $data);
         }
 
         // Page navigation
-        if (preg_match('/^family:create:timezone:page:(\d+)$/', $update->callbackData ?? '', $matches) === 1) {
+        if (preg_match('/^family:create:timezone:page:(\d+)$/', $callbackData ?? '', $matches) === 1) {
             return $this->renderTimezoneSelector($context, $data, (string) ($data['query'] ?? ''), (int) $matches[1]);
         }
 
         // Timezone selected
-        if (str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_CREATE_TIMEZONE_SET_PREFIX)
-            || str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_CREATE_TZ_PREFIX)
+        if ($callbackData !== null
+            && (str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_TIMEZONE_SET_PREFIX)
+                || str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_TZ_PREFIX))
         ) {
-            $prefix = str_starts_with($update->callbackData, CallbackActions::FAMILY_CREATE_TIMEZONE_SET_PREFIX)
+            $prefix = str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_TIMEZONE_SET_PREFIX)
                 ? CallbackActions::FAMILY_CREATE_TIMEZONE_SET_PREFIX
                 : CallbackActions::FAMILY_CREATE_TZ_PREFIX;
-            $tz = substr($update->callbackData, strlen($prefix));
+            $tz = substr($callbackData, strlen($prefix));
             if (!$this->timezoneSelector->contains($tz)) {
                 return null;
             }
