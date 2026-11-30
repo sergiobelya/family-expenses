@@ -39,8 +39,7 @@ final readonly class EditExpenseHandler
         private CategoryRepositoryInterface $categoryRepository,
         private ExpenseAllocationCountValidator $allocationCountValidator,
         private ExpenseAuthorizationService $authorization,
-    ) {
-    }
+    ) {}
 
     public function __invoke(EditExpenseCommand $command): Expense
     {
@@ -87,7 +86,7 @@ final readonly class EditExpenseHandler
 
     private function assertStoreExists(
         FamilyId $familyId,
-        StoreId $storeId
+        StoreId $storeId,
     ): ExpenseStore {
         $store = $this->storeRepository->findById($storeId, $familyId);
         if ($store === null) {
@@ -102,7 +101,7 @@ final readonly class EditExpenseHandler
      */
     private function assertCategoriesExist(
         FamilyId $familyId,
-        array $allocations
+        array $allocations,
     ): array {
         $categories = [];
         foreach ($allocations as $item) {
@@ -123,7 +122,7 @@ final readonly class EditExpenseHandler
     private function buildAllocations(
         array $allocations,
         CurrencyCode $currency,
-        array $categories
+        array $categories,
     ): array {
         $result = [];
         foreach ($allocations as $item) {

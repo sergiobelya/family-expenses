@@ -11,9 +11,8 @@ final readonly class AddExpenseStepRouter
      */
     public function __construct(
         #[AutowireIterator('app.expense_add_step')]
-        private iterable $steps
-    ) {
-    }
+        private iterable $steps,
+    ) {}
 
     public function resolve(ExpenseDraftSession $draftSession): ?AddExpenseStepInterface
     {

@@ -67,7 +67,7 @@ final class AddExpenseHandlerTest extends TestCase
             new ExpenseAmountValidator(),
             new ExpenseAllocationCountValidator(),
             $this->authorization,
-            $this->saveAttemptRepository
+            $this->saveAttemptRepository,
         );
 
         $this->familyId = FamilyId::generate();

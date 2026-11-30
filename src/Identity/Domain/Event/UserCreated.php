@@ -15,7 +15,7 @@ final readonly class UserCreated implements AuditableEventInterface
         public UserId $userId,
         public int $telegramUserId,
         public string $language,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

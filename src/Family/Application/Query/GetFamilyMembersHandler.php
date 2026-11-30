@@ -10,9 +10,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'query.bus')]
 readonly class GetFamilyMembersHandler
 {
-    public function __construct(private FamilyMemberRepositoryInterface $familyMemberRepository)
-    {
-    }
+    public function __construct(private FamilyMemberRepositoryInterface $familyMemberRepository) {}
 
     /**
      * @return FamilyMember[]

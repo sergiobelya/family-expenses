@@ -24,14 +24,13 @@ final readonly class ExpenseDraftScreen
         private TranslatorInterface $translator,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private MoneyAmountFormatter $amountFormatter,
-    ) {
-    }
+    ) {}
 
     public function renderDraft(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         $prompt = $this->trans('expense.add.store.prompt', $context);
         $error = $errorKey === null ? null : $this->trans($errorKey, $context);
@@ -42,7 +41,7 @@ final readonly class ExpenseDraftScreen
             null,
             $prompt,
             $error,
-            $context->language
+            $context->language,
         );
         return $this->cardRenderer->render($context->chatId, $messageId, $text, []);
     }
@@ -51,7 +50,7 @@ final readonly class ExpenseDraftScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         $draft = $session->draft;
         $store = $this->expenseStore($context, $draft);
@@ -60,7 +59,7 @@ final readonly class ExpenseDraftScreen
             'expense.amount.prompt',
             ['%{currency}' => $currency, '%{example_amount}' => '125.50'],
             null,
-            $context->language
+            $context->language,
         );
         $error = $errorKey === null ? null : $this->trans($errorKey, $context);
         $text = $this->cardRenderer->buildCardText(
@@ -70,7 +69,7 @@ final readonly class ExpenseDraftScreen
             null,
             $prompt,
             $error,
-            $context->language
+            $context->language,
         );
 
         return $this->cardRenderer->render($context->chatId, $messageId, $text, []);
@@ -80,7 +79,7 @@ final readonly class ExpenseDraftScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         $draft = $session->draft;
         $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
@@ -105,7 +104,7 @@ final readonly class ExpenseDraftScreen
         string $prompt,
         array $buttons,
         ?string $errorKey = null,
-        ?string $errorText = null
+        ?string $errorText = null,
     ): int {
         $text = $this->cardRenderer->buildCardText(
             $context->activeFamily,
@@ -114,7 +113,7 @@ final readonly class ExpenseDraftScreen
             $this->allocationRows($context, $session->draft),
             $prompt,
             $errorText ?? ($errorKey === null ? null : $this->trans($errorKey, $context)),
-            $context->language
+            $context->language,
         );
 
         $renderedMessageId = $this->cardRenderer->render($context->chatId, $messageId, $text, $buttons);
@@ -131,7 +130,7 @@ final readonly class ExpenseDraftScreen
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
             $context->activeFamily->getId(),
-            $context->user->getId()
+            $context->user->getId(),
         ));
         $names = [];
         foreach ($categories as $category) {
@@ -149,7 +148,7 @@ final readonly class ExpenseDraftScreen
     public function renderReviewSummary(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?int $messageId
+        ?int $messageId,
     ): int {
         $buttons = [
             ['text' => $this->trans('expense.add.review.confirm', $context), 'callback' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_CONFIRM)],
@@ -235,7 +234,7 @@ final readonly class ExpenseDraftScreen
         ?int $messageId,
         ?string $token,
         ?int $revision,
-        string $messageKey = 'expense.add.expired.message'
+        string $messageKey = 'expense.add.expired.message',
     ): void {
         $token ??= bin2hex(random_bytes(16));
         $revision ??= 0;
@@ -256,7 +255,7 @@ final readonly class ExpenseDraftScreen
     public function closeExpiredCard(
         TelegramFamilyMemberContext $context,
         ?int $messageId,
-        string $messageKey = 'expense.add.expired.message'
+        string $messageKey = 'expense.add.expired.message',
     ): void {
         if ($messageId === null) {
             return;
@@ -282,7 +281,7 @@ final readonly class ExpenseDraftScreen
                         'callback_data' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_SHOW_CARD_ACTION),
                     ],
                 ]],
-            ]
+            ],
         );
     }
 
@@ -290,7 +289,7 @@ final readonly class ExpenseDraftScreen
     {
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->trans('expense.add.save.in_progress', $context)
+            text: $this->trans('expense.add.save.in_progress', $context),
         );
     }
 
@@ -304,7 +303,7 @@ final readonly class ExpenseDraftScreen
         $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
             $context->activeFamily->getId(),
             $context->user->getId(),
-            $draft->storeId
+            $draft->storeId,
         ));
 
         return $store;
@@ -325,7 +324,7 @@ final readonly class ExpenseDraftScreen
             $rows[] = new ExpenseCategoryAllocationView(
                 categoryName: $names[$allocation->categoryId->toRfc4122()] ?? $this->trans(
                     'expense.add.category.unavailable_generic',
-                    $context
+                    $context,
                 ),
                 amount: $allocation->amount,
             );

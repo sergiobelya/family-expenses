@@ -15,7 +15,7 @@ final readonly class UserLanguageChanged implements AuditableEventInterface
         public UserId $userId,
         public string $oldLanguage,
         public string $newLanguage,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

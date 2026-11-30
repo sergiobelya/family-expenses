@@ -137,7 +137,7 @@ class ResolveActiveFamilyForUserTest extends TestCase
             'Smiths',
             new Timezone('UTC'),
             new CurrencyCode('USD'),
-            new CurrencyCode('USD')
+            new CurrencyCode('USD'),
         );
     }
 }

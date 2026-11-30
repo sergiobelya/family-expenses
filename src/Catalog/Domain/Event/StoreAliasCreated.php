@@ -15,7 +15,7 @@ final readonly class StoreAliasCreated extends StoreAliasChanged
         FamilyId $familyId,
         UserId $actorUserId,
         array $afterData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'store_alias.created',
@@ -24,7 +24,7 @@ final readonly class StoreAliasCreated extends StoreAliasChanged
             actorUserId: $actorUserId,
             beforeData: null,
             afterData: $afterData,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

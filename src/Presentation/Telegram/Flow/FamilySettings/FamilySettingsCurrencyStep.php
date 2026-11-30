@@ -18,13 +18,13 @@ final class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private TranslatorInterface $translator,
-        private FamilySettingsRenderer $familySettingsRenderer
+        private FamilySettingsRenderer $familySettingsRenderer,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_DEF_CURR) {
             $this->renderCurrencySelector($context, CallbackActions::SETTINGS_FAMILY_SET_DEF_CURR_PREFIX);
@@ -54,25 +54,25 @@ final class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
     private function setCurrency(
         TelegramFamilyMemberContext $context,
         ?string $defaultExpenseCurrency = null,
-        ?string $reportingCurrency = null
+        ?string $reportingCurrency = null,
     ): void {
         $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
             familyId: $context->activeFamily->getId(),
             defaultExpenseCurrency: $defaultExpenseCurrency,
             reportingCurrency: $reportingCurrency,
-            userId: $context->user->getId()
+            userId: $context->user->getId(),
         ));
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('settings.saved')
+            text: $this->translator->trans('settings.saved'),
         );
         $this->familySettingsRenderer->render($context);
     }
 
     private function renderCurrencySelector(
         TelegramFamilyMemberContext $context,
-        string $setPrefix
+        string $setPrefix,
     ): void {
         $kb = (new InlineKeyboardBuilder())
             ->button('PLN', $setPrefix . 'PLN')
@@ -87,7 +87,7 @@ final class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.prompt_select_currency'),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 }

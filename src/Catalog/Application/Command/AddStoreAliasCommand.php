@@ -12,7 +12,6 @@ final readonly class AddStoreAliasCommand
         public FamilyId $familyId,
         public StoreId $storeId,
         public UserId $createdByUserId,
-        public string $alias
-    ) {
-    }
+        public string $alias,
+    ) {}
 }

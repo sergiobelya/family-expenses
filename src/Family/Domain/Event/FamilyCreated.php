@@ -23,7 +23,7 @@ final readonly class FamilyCreated implements AuditableEventInterface
         public string $defaultExchangeRateProvider,
         public ?string $countryCode,
         public ?UserId $creatorUserId = null,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

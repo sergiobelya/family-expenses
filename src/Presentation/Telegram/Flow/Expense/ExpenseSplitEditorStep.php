@@ -12,8 +12,7 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
         private ExpenseSplitEditorInputHandler $inputHandler,
         private ExpenseSplitEditorScreen $screen,
         private ExpenseDraftScreen $draftScreen,
-    ) {
-    }
+    ) {}
 
     public function supports(ExpenseDraftSession $draftSession): bool
     {
@@ -28,7 +27,7 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
             return $this->callbackRouter->handle($update, $context, $draftSession);
@@ -46,7 +45,7 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         return $this->screen->render($context, $draftSession, $messageId, $errorKey);
     }

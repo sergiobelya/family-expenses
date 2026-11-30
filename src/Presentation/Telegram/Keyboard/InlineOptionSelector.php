@@ -23,7 +23,7 @@ final readonly class InlineOptionSelector
         string $previousLabel,
         string $nextLabel,
         string $backLabel,
-        string $backCallback
+        string $backCallback,
     ): array {
         $filteredOptions = $this->filterOptions($options, $query ?? '');
         $pageCount = max(1, (int) ceil(count($filteredOptions) / self::PAGE_SIZE));
@@ -72,9 +72,9 @@ final readonly class InlineOptionSelector
             $options,
             fn(string $label, string $value): bool => str_contains(
                 $this->normalize($label . ' ' . $value),
-                $query
+                $query,
             ),
-            ARRAY_FILTER_USE_BOTH
+            ARRAY_FILTER_USE_BOTH,
         );
     }
 

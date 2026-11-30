@@ -89,7 +89,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $step->handle(
             $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_SPLIT_ADD_REMAINING_ACTION)),
             $context,
-            $draft
+            $draft,
         );
         self::assertSame(ExpenseDraftStep::SPLIT_PICK_CATEGORY, $draft->interaction->currentStep);
         self::assertTrue($draft->interaction->categoryFlow->useRemaining);
@@ -104,7 +104,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $step->handle(
             $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_SPLIT_DONE_ACTION)),
             $context,
-            $draft
+            $draft,
         );
 
         self::assertSame(ExpenseDraftStep::REVIEW, $draft->interaction->currentStep);
@@ -121,7 +121,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup
+                ?array $replyMarkup,
             ) use (&$keyboard): array {
                 $keyboard = $replyMarkup;
 
@@ -160,7 +160,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -171,10 +171,10 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $step->handle(
             $this->callbackUpdate($callbackData->forDraftSession(
                 $draft,
-                CallbackActions::EXPENSE_SPLIT_EDIT_ACTION_PREFIX . '0'
+                CallbackActions::EXPENSE_SPLIT_EDIT_ACTION_PREFIX . '0',
             )),
             $context,
-            $draft
+            $draft,
         );
 
         self::assertSame(ExpenseDraftStep::SPLIT_AMOUNT, $draft->interaction->currentStep);
@@ -185,12 +185,12 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
     private function createCategoryStep(
         TelegramApiClientInterface $telegram,
         MessageBusDispatcherInterface $dispatcher,
-        ExpenseDraftCallbackData $callbackData
+        ExpenseDraftCallbackData $callbackData,
     ): ExpenseCategorySelectionStep {
         [$draftScreen, $amountScreen, $pickerScreen, $splitScreen] = $this->screens(
             $telegram,
             $dispatcher,
-            $callbackData
+            $callbackData,
         );
 
         return new ExpenseCategorySelectionStep(
@@ -200,19 +200,19 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             $this->createMock(ExpenseCategoryCreationInterface::class),
             $draftScreen,
             $callbackData,
-            $telegram
+            $telegram,
         );
     }
 
     private function createSplitStep(
         TelegramApiClientInterface $telegram,
         MessageBusDispatcherInterface $dispatcher,
-        ExpenseDraftCallbackData $callbackData
+        ExpenseDraftCallbackData $callbackData,
     ): ExpenseSplitEditorStep {
         [$draftScreen, , $pickerScreen, $splitScreen, $amountParser] = $this->screens(
             $telegram,
             $dispatcher,
-            $callbackData
+            $callbackData,
         );
         $calculator = new ExpenseSplitCalculator(new ExpenseAllocationTotalsCalculator());
         $callbackHandler = new ExpenseSplitEditorCallbackHandler(
@@ -225,17 +225,17 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
                 $calculator,
                 new ExpenseAllocationValidator(),
                 new ExpenseAllocationCountValidator(),
-                new CoreExceptionMapper()
+                new CoreExceptionMapper(),
             ),
             $telegram,
-            $this->translator('en')
+            $this->translator('en'),
         );
         $router = new ExpenseSplitEditorCallbackRouter(
             $callbackHandler,
             $callbackData,
             $calculator,
             $telegram,
-            $this->translator('en')
+            $this->translator('en'),
         );
         $inputHandler = new ExpenseSplitEditorInputHandler(
             $amountParser,
@@ -243,7 +243,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             $callbackHandler,
             $splitScreen,
             $calculator,
-            $this->translator('en')
+            $this->translator('en'),
         );
 
         return new ExpenseSplitEditorStep($router, $inputHandler, $splitScreen, $draftScreen);
@@ -253,7 +253,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
     private function screens(
         TelegramApiClientInterface $telegram,
         MessageBusDispatcherInterface $dispatcher,
-        ExpenseDraftCallbackData $callbackData
+        ExpenseDraftCallbackData $callbackData,
     ): array {
         $translator = $this->translator('en');
         $amountParser = new AmountParser(new ExpenseAmountValidator());
@@ -267,13 +267,13 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             new CurrencyCatalog(),
             $formatter,
             $amountParser,
-            $translator
+            $translator,
         );
         $presentation = new ExpenseCategoryPickerPresentation(
             new ExpenseCategoryPickerKeyboard($callbackData, $translator),
             $draftScreen,
             $formatter,
-            $translator
+            $translator,
         );
         $pickerScreen = new ExpenseCategoryPickerScreen($dispatcher, $presentation, $draftScreen);
         $splitScreen = new ExpenseSplitEditorScreen(
@@ -294,7 +294,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
     {
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): array => $query instanceof ListCategoriesQuery ? $categories : []
+            static fn(object $query): array => $query instanceof ListCategoriesQuery ? $categories : [],
         );
 
         return $dispatcher;
@@ -317,7 +317,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             'Test family',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
 
         return new TelegramFamilyMemberContext($userContext, $family);

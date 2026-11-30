@@ -11,7 +11,7 @@ readonly class TelegramUpdateProcessor
 {
     public function __construct(
         private TelegramUpdateRouter $updateRouter,
-        private TelegramUpdateInboxRepository $inboxRepository
+        private TelegramUpdateInboxRepository $inboxRepository,
     ) {}
 
     public function process(TelegramUpdate $update): bool

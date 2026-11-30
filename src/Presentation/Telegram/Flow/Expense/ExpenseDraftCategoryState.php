@@ -12,8 +12,7 @@ final readonly class ExpenseDraftCategoryState
         public ?CategoryId $targetCategoryId = null,
         public ?int $targetRow = null,
         public bool $useRemaining = false,
-    ) {
-    }
+    ) {}
 
     public function equals(self $other): bool
     {

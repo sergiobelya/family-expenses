@@ -12,6 +12,6 @@ readonly class TelegramUserContext
         public int $telegramUserId,
         public int $chatId,
         public ?string $fromUsername = null,
-        public ?string $fromFirstName = null
+        public ?string $fromFirstName = null,
     ) {}
 }

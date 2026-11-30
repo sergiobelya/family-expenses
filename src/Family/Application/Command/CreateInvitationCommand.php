@@ -17,7 +17,7 @@ final readonly class CreateInvitationCommand
         ?UserId $createdByUserId = null,
         ?int $maxUses = 1,
         ?int $expiresInHours = null,
-        ?UserId $userId = null
+        ?UserId $userId = null,
     ) {
         $this->familyId = $familyId;
         $this->createdByUserId = $createdByUserId ?? $userId ?? throw new \InvalidArgumentException('Creator user ID is required.');

@@ -14,9 +14,8 @@ use Doctrine\DBAL\LockMode;
 final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSaveAttemptRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
     public function save(ExpenseSaveAttempt $attempt): void
     {

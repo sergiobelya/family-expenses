@@ -12,7 +12,6 @@ final readonly class RenameCategoryCommand
         public FamilyId $familyId,
         public CategoryId $categoryId,
         public UserId $updatedByUserId,
-        public string $name
-    ) {
-    }
+        public string $name,
+    ) {}
 }

@@ -22,6 +22,5 @@ final readonly class EditExpenseCommand
         public string $currency,
         public array $allocations,
         public DateTimeImmutable $purchaseDate,
-    ) {
-    }
+    ) {}
 }

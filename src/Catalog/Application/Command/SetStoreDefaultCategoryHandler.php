@@ -13,9 +13,8 @@ final readonly class SetStoreDefaultCategoryHandler
 {
     public function __construct(
         private CatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(SetStoreDefaultCategoryCommand $command): Store
     {

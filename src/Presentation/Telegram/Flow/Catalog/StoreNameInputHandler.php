@@ -28,8 +28,7 @@ final class StoreNameInputHandler
         private CatalogSearchInterface $search,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
         private string $listCallback,
-    ) {
-    }
+    ) {}
 
     /**
      * @param array<string, mixed> $data
@@ -40,7 +39,7 @@ final class StoreNameInputHandler
         string $value,
         callable $renderList,
         callable $renderDetails,
-        bool $similarityConfirmed = false
+        bool $similarityConfirmed = false,
     ): void {
         try {
             $name = CatalogName::fromString($value);
@@ -48,7 +47,7 @@ final class StoreNameInputHandler
             $this->utils->render(
                 $context,
                 $this->utils->translateMessage(($this->exceptionToTranslation)($e), $context->language),
-                $this->utils->backKeyboard($this->listCallback)
+                $this->utils->backKeyboard($this->listCallback),
             );
             return;
         }
@@ -61,7 +60,7 @@ final class StoreNameInputHandler
                 $data,
                 $name->getValue(),
                 $conflict['name'],
-                $conflict['id']
+                $conflict['id'],
             );
             return;
         }
@@ -69,8 +68,8 @@ final class StoreNameInputHandler
         $storeId = $id === null ? null : new StoreId($id);
         $matches = $similarityConfirmed ? [] : array_filter(
             $this->search->stores($familyId, $name->getValue()),
-            fn (Store $store): bool => $store->getDedupeKey() !== $name->getDedupeKey()
-                && ($storeId === null || !$store->getId()->equals($storeId))
+            fn(Store $store): bool => $store->getDedupeKey() !== $name->getDedupeKey()
+                && ($storeId === null || !$store->getId()->equals($storeId)),
         );
 
         $data['value'] = $name->getValue();
@@ -80,12 +79,12 @@ final class StoreNameInputHandler
             $builder = new InlineKeyboardBuilder()
                 ->button(
                     $this->utils->trans('catalog.confirm_store_' . $operation),
-                    CallbackActions::CATALOG_WARNING_CONFIRM
+                    CallbackActions::CATALOG_WARNING_CONFIRM,
                 )->row();
             foreach (array_slice($matches, 0, 5) as $match) {
                 $builder->button(
                     $this->utils->escapeButton((string) $match->getName()),
-                    CallbackActions::CATALOG_WARNING_OPEN_STORE_PREFIX . $match->getId()
+                    CallbackActions::CATALOG_WARNING_OPEN_STORE_PREFIX . $match->getId(),
                 )->row();
             }
             $builder->button($this->utils->trans('catalog.edit_name'), CallbackActions::CATALOG_WARNING_EDIT)->row()
@@ -94,9 +93,9 @@ final class StoreNameInputHandler
                 $context,
                 $this->utils->trans(
                     'catalog.similar_store_' . $operation,
-                    ['%{name}' => $this->utils->escape($name->getValue())]
+                    ['%{name}' => $this->utils->escape($name->getValue())],
                 ),
-                $builder->toArray()
+                $builder->toArray(),
             );
             return;
         }
@@ -108,7 +107,7 @@ final class StoreNameInputHandler
     private function findConflictingStore(
         FamilyId $familyId,
         CatalogName $name,
-        array $data
+        array $data,
     ): ?array {
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         $storeId = $id === null ? null : new StoreId($id);
@@ -131,14 +130,14 @@ final class StoreNameInputHandler
         array $data,
         string $value,
         string $existingName,
-        Uuid $existingStoreId
+        Uuid $existingStoreId,
     ): void {
         $data['value'] = $value;
         $this->utils->setState($this->utils->newState($context, 'hard_conflict', $data));
         $builder = new InlineKeyboardBuilder()
             ->button(
                 $this->utils->trans('catalog.open_conflict'),
-                CallbackActions::CATALOG_WARNING_OPEN_STORE_PREFIX . $existingStoreId
+                CallbackActions::CATALOG_WARNING_OPEN_STORE_PREFIX . $existingStoreId,
             )->row()
             ->button($this->utils->trans('catalog.edit_name'), CallbackActions::CATALOG_WARNING_EDIT)->row()
             ->button($this->utils->trans('common.back'), $this->listCallback);
@@ -146,9 +145,9 @@ final class StoreNameInputHandler
             $context,
             $this->utils->trans(
                 'catalog.hard_conflict_store',
-                ['%{name}' => $this->utils->escape($existingName)]
+                ['%{name}' => $this->utils->escape($existingName)],
             ),
-            $builder->toArray()
+            $builder->toArray(),
         );
     }
 
@@ -159,7 +158,7 @@ final class StoreNameInputHandler
         TelegramFamilyMemberContext $context,
         array $data,
         callable $renderList,
-        callable $renderDetails
+        callable $renderDetails,
     ): void {
         $familyId = $context->activeFamily->getId();
         $value = (string) ($data['value'] ?? '');
@@ -175,9 +174,9 @@ final class StoreNameInputHandler
                 $context,
                 $this->utils->trans(
                     'catalog.hard_conflict_store',
-                    ['%{name}' => $this->utils->escape($exception->conflictingName)]
+                    ['%{name}' => $this->utils->escape($exception->conflictingName)],
                 ),
-                $this->utils->backKeyboard($this->listCallback)
+                $this->utils->backKeyboard($this->listCallback),
             );
             return;
         } catch (CatalogEntryNotFoundException) {

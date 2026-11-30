@@ -15,9 +15,8 @@ final readonly class RenameStoreAliasHandler
 {
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(RenameStoreAliasCommand $command): StoreAlias
     {
@@ -40,7 +39,7 @@ final readonly class RenameStoreAliasHandler
         $conflictAlias = $this->catalog->findStoreAliasByDedupeKey(
             $familyId,
             $name->getDedupeKey(),
-            $command->aliasId
+            $command->aliasId,
         );
         if ($conflictAlias !== null) {
             throw new CatalogNameConflictException('store alias', (string) $conflictAlias->getName());

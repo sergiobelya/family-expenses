@@ -19,7 +19,7 @@ final readonly class MemberJoined implements AuditableEventInterface
         public FamilyId $familyId,
         public UserId $userId,
         public ?InvitationId $invitationId = null,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

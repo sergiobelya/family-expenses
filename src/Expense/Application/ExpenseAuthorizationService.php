@@ -13,8 +13,7 @@ readonly class ExpenseAuthorizationService
 {
     public function __construct(
         private FamilyMembershipInterface $familyMembership,
-    ) {
-    }
+    ) {}
 
     /**
      * Asserts that the user is a member of the specified family.
@@ -34,7 +33,7 @@ readonly class ExpenseAuthorizationService
         if (!$expense->getAuthorUserId()->equals($userId)) {
             throw new ExpenseNotAuthorException(
                 (string) $expense->getId(),
-                (string) $userId
+                (string) $userId,
             );
         }
     }

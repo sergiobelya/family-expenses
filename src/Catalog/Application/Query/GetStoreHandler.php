@@ -13,8 +13,7 @@ final readonly class GetStoreHandler
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
         private CatalogAccess $access,
-    ) {
-    }
+    ) {}
 
     public function __invoke(GetStoreQuery $query): ?Store
     {

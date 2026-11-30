@@ -9,7 +9,7 @@ final class CatalogEntryReferencedException extends RuntimeException
     public function __construct(
         public readonly string $entityType,
         public readonly string $entityId,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         parent::__construct('Catalog entry is referenced by other records.', 0, $previous);
     }

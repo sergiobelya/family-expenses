@@ -92,7 +92,7 @@ final readonly class MoneyAmount
      */
     public static function fromDecimalWithValidation(
         string $amount,
-        CurrencyCode $currency
+        CurrencyCode $currency,
     ): self {
         $maxPrecision = self::getMaxPrecision($currency->value);
 
@@ -105,7 +105,7 @@ final readonly class MoneyAmount
                     $maxPrecision === 0
                         ? ErrorType::MONEY_AMOUNT_TOO_PRECISE_ZERO
                         : ErrorType::MONEY_AMOUNT_TOO_PRECISE,
-                    ['maxPrecision' => $maxPrecision]
+                    ['maxPrecision' => $maxPrecision],
                 );
             }
         }

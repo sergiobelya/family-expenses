@@ -11,19 +11,18 @@ final readonly class ExpenseSplitCalculator
 {
     public function __construct(
         private ExpenseAllocationTotalsCalculator $totalsCalculator,
-    ) {
-    }
+    ) {}
 
     public function totals(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?int $excludedRow = null
+        ?int $excludedRow = null,
     ): ExpenseAllocationTotals {
         return $this->totalsCalculator->calculate(
             $draftSession->draft->amount,
             $this->currency($context, $draftSession),
             $draftSession->draft->categoryAllocations,
-            $excludedRow
+            $excludedRow,
         );
     }
 

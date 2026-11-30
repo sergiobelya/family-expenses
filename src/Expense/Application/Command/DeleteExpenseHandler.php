@@ -17,8 +17,7 @@ final readonly class DeleteExpenseHandler
     public function __construct(
         private ExpenseRepositoryInterface $expenseRepository,
         private ExpenseAuthorizationService $authorization,
-    ) {
-    }
+    ) {}
 
     public function __invoke(DeleteExpenseCommand $command): Expense
     {

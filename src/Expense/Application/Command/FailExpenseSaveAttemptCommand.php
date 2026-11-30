@@ -11,6 +11,5 @@ final readonly class FailExpenseSaveAttemptCommand
         public UserId $userId,
         public FamilyId $familyId,
         public string $idempotencyKey,
-    ) {
-    }
+    ) {}
 }

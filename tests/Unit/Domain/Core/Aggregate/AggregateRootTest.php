@@ -19,10 +19,16 @@ class AggregateRootTest extends TestCase
         };
 
         $event1 = new class implements DomainEventInterface {
-            public function getOccurredAt(): DateTimeImmutable { return new DateTimeImmutable(); }
+            public function getOccurredAt(): DateTimeImmutable
+            {
+                return new DateTimeImmutable();
+            }
         };
         $event2 = new class implements DomainEventInterface {
-            public function getOccurredAt(): DateTimeImmutable { return new DateTimeImmutable(); }
+            public function getOccurredAt(): DateTimeImmutable
+            {
+                return new DateTimeImmutable();
+            }
         };
         $dummy->trigger($event1);
         $dummy->trigger($event2);

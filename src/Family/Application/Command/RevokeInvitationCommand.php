@@ -11,7 +11,6 @@ final readonly class RevokeInvitationCommand
     public function __construct(
         public FamilyId $familyId,
         public InvitationId $invitationId,
-        public UserId $revokedByUserId
-    ) {
-    }
+        public UserId $revokedByUserId,
+    ) {}
 }

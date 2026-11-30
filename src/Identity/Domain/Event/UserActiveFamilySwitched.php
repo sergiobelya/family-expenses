@@ -16,7 +16,7 @@ final readonly class UserActiveFamilySwitched implements AuditableEventInterface
         public UserId $userId,
         public ?FamilyId $oldFamilyId,
         public ?FamilyId $newFamilyId,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

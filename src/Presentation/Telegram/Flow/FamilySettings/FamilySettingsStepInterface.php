@@ -11,6 +11,6 @@ interface FamilySettingsStepInterface
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState;
 }

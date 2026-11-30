@@ -13,7 +13,7 @@ final class CurrencyCatalogTest extends TestCase
     public function testListsSupportedCurrencyValuesWithLocalizedNames(): void
     {
         $currencies = (new CurrencyCatalog())->all('en');
-        $codes = array_map(static fn (Currency $currency): string => $currency->code, $currencies);
+        $codes = array_map(static fn(Currency $currency): string => $currency->code, $currencies);
         $firstCurrency = $currencies[0] ?? null;
 
         self::assertNotEmpty($currencies);
@@ -31,8 +31,8 @@ final class CurrencyCatalogTest extends TestCase
         self::assertInstanceOf(Currency::class, $currencyByCode);
         self::assertSame('GBP', $currencyByCode->code);
         self::assertContains('GBP', array_map(
-            static fn (Currency $currency): string => $currency->code,
-            $currenciesByName
+            static fn(Currency $currency): string => $currency->code,
+            $currenciesByName,
         ));
     }
 }

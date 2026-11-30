@@ -14,13 +14,13 @@ final class FamilyCurrencyStep implements FamilyCreationStepInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         $data = $state->data;
 
@@ -61,7 +61,7 @@ final class FamilyCurrencyStep implements FamilyCreationStepInterface
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('family.create.step_default_currency'),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 
@@ -71,7 +71,7 @@ final class FamilyCurrencyStep implements FamilyCreationStepInterface
     private function renderCurrencySelector(
         TelegramUserContext $context,
         string $nextStep,
-        array $data
+        array $data,
     ): void {
         $kb = (new InlineKeyboardBuilder())
             ->button('PLN', CallbackActions::FAMILY_CREATE_REP_CURR_PREFIX . 'PLN')
@@ -86,7 +86,7 @@ final class FamilyCurrencyStep implements FamilyCreationStepInterface
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('family.create.step_reporting_currency'),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 }

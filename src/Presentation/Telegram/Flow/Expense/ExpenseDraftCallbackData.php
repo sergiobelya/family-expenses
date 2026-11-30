@@ -62,7 +62,7 @@ final readonly class ExpenseDraftCallbackData
         return $this->forValues(
             $token,
             $draftSession->interaction->cardRevision,
-            $action
+            $action,
         );
     }
 
@@ -122,7 +122,7 @@ final readonly class ExpenseDraftCallbackData
 
         return hash_equals(
             $this->storeToken($draftSession, $callback['revision'], $callback['action']),
-            $callback['token']
+            $callback['token'],
         );
     }
 
@@ -149,7 +149,7 @@ final readonly class ExpenseDraftCallbackData
 
         return hash_equals(
             $this->categoryToken($draftSession, $callback['revision'], $callback['action']),
-            $callback['token']
+            $callback['token'],
         );
     }
 

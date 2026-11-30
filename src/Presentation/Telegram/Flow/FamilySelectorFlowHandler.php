@@ -96,7 +96,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         $this->handleFamilySelection(
             FamilyId::fromString(substr($callbackData, strlen($callbackFamilySelectPrefix))),
             $context,
-            $expenseIntent
+            $expenseIntent,
         );
 
         return true;
@@ -133,7 +133,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('family.selector.title'),
-            replyMarkup: $builder->toArray()
+            replyMarkup: $builder->toArray(),
         );
     }
 
@@ -142,25 +142,25 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         $builder = new InlineKeyboardBuilder()
             ->button(
                 $this->translator->trans('family.onboarding.create_family_btn'),
-                CallbackActions::FAMILY_CREATE_START
+                CallbackActions::FAMILY_CREATE_START,
             )
             ->toArray();
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('family.onboarding.title') . "\n\n" . $this->translator->trans('family.onboarding.text'),
-            replyMarkup: $builder
+            replyMarkup: $builder,
         );
     }
 
     private function handleFamilySelection(
         FamilyId $familyId,
         TelegramUserContext $context,
-        ?ExpenseEntryIntent $expenseIntent
+        ?ExpenseEntryIntent $expenseIntent,
     ): void {
         $this->messageBusDispatcher->dispatchCommand(new SwitchActiveFamilyCommand(
             userId: $context->user->getId(),
-            activeFamilyId: $familyId
+            activeFamilyId: $familyId,
         ));
 
         $families = $this->messageBusDispatcher->dispatchQuery(new GetUserFamiliesQuery($context->user->getId()));
@@ -183,14 +183,14 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
             text: $message,
             replyMarkup: $this->mainMenuKeyboard->build(
                 count($families) > 1,
-                $this->expenseDraftService->hasActiveDraft($context->user->getId(), $familyId)
-            )
+                $this->expenseDraftService->hasActiveDraft($context->user->getId(), $familyId),
+            ),
         );
 
         if ($expenseIntent !== null && $selectedFamily !== null) {
             $this->expenseDraftEntry->startOrResume(
                 new TelegramFamilyMemberContext($context, $selectedFamily),
-                $expenseIntent
+                $expenseIntent,
             );
         }
     }

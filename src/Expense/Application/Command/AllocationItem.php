@@ -9,6 +9,5 @@ final readonly class AllocationItem
     public function __construct(
         public CategoryId $categoryId,
         public string $amount,
-    ) {
-    }
+    ) {}
 }

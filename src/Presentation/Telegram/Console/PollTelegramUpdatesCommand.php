@@ -15,7 +15,7 @@ use Throwable;
 
 #[AsCommand(
     name: 'app:telegram:poll',
-    description: 'Receive and process Telegram updates using long polling'
+    description: 'Receive and process Telegram updates using long polling',
 )]
 final class PollTelegramUpdatesCommand extends Command
 {
@@ -25,7 +25,7 @@ final class PollTelegramUpdatesCommand extends Command
         private TelegramApiClientInterface $telegramClient,
         private TelegramUpdateProcessor $updateProcessor,
         private TelegramUpdateInboxRepository $inboxRepository,
-        private LoggerInterface $logger
+        private LoggerInterface $logger,
     ) {
         parent::__construct();
     }

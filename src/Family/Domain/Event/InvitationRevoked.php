@@ -17,7 +17,7 @@ final readonly class InvitationRevoked implements AuditableEventInterface
         public InvitationId $invitationId,
         public FamilyId $familyId,
         public UserId $revokedByUserId,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

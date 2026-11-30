@@ -2,6 +2,4 @@
 
 namespace App\Core\Domain\ValueObject;
 
-final readonly class UserId extends UuidValueObject
-{
-}
+final readonly class UserId extends UuidValueObject {}

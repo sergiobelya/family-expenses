@@ -23,13 +23,13 @@ final class FamilyNameStep implements FamilyCreationStepInterface
         private UserInteractionStateRepository $stateRepository,
         private TimezoneSelector $timezoneSelector,
         private TranslatorInterface $translator,
-        private MapExceptionToTranslatableMessage $exceptionToTranslation
+        private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         if ($update->text === null || str_starts_with($update->text, '/')) {
             return null;
@@ -41,7 +41,7 @@ final class FamilyNameStep implements FamilyCreationStepInterface
         } catch (InvalidValueException $e) {
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
-                text: ($this->exceptionToTranslation)($e)->trans($this->translator, $context->language)
+                text: ($this->exceptionToTranslation)($e)->trans($this->translator, $context->language),
             );
             return null;
         }
@@ -62,7 +62,7 @@ final class FamilyNameStep implements FamilyCreationStepInterface
             text: $this->translator->trans('family.create.step_name'),
             replyMarkup: (new InlineKeyboardBuilder())
                 ->button($this->translator->trans('common.cancel'), CallbackActions::FAMILY_CREATE_CANCEL)
-                ->toArray()
+                ->toArray(),
         );
 
         return $state;
@@ -75,7 +75,7 @@ final class FamilyNameStep implements FamilyCreationStepInterface
         TelegramUserContext $context,
         array $data,
         string $query = '',
-        int $page = 0
+        int $page = 0,
     ): UserInteractionState {
         $suggestedTimezone = $context instanceof TelegramFamilyMemberContext
             ? (string) $context->activeFamily->getTimezone()
@@ -87,7 +87,7 @@ final class FamilyNameStep implements FamilyCreationStepInterface
             page: $page,
             backLabel: $this->translator->trans('common.cancel'),
             backCallback: CallbackActions::FAMILY_CREATE_CANCEL,
-            preferredTimezone: $suggestedTimezone
+            preferredTimezone: $suggestedTimezone,
         );
         $page = $selection['page'];
         $data['query'] = $query;
@@ -98,7 +98,7 @@ final class FamilyNameStep implements FamilyCreationStepInterface
             $context->telegramUserId,
             'family_create',
             'timezone',
-            $data
+            $data,
         );
 
         $this->telegramClient->sendMessage(
@@ -106,7 +106,7 @@ final class FamilyNameStep implements FamilyCreationStepInterface
             text: !$selection['has_results']
                 ? $this->translator->trans('selector.no_results')
                 : $this->translator->trans('family.create.step_timezone'),
-            replyMarkup: $selection['keyboard']
+            replyMarkup: $selection['keyboard'],
         );
 
         return $newState;

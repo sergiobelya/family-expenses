@@ -9,6 +9,6 @@ interface FamilyInvitationsStepInterface
 {
     public function handle(
         TelegramUpdate $update,
-        TelegramFamilyMemberContext $context
+        TelegramFamilyMemberContext $context,
     ): void;
 }

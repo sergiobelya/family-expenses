@@ -32,7 +32,7 @@ final class Invitation extends AggregateRoot
         ?DateTimeImmutable $expiresAt = null,
         ?int $maxUses = null,
         ?InvitationId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id ?? InvitationId::generate();
         $this->familyId = $familyId;
@@ -59,7 +59,7 @@ final class Invitation extends AggregateRoot
         ?DateTimeImmutable $expiresAt = null,
         ?int $maxUses = null,
         ?InvitationId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $invitation = new self($familyId, $createdByUserId, $tokenHash, $expiresAt, $maxUses, $id, $now);
         $invitation->recordEvent(new InvitationCreated(
@@ -68,7 +68,7 @@ final class Invitation extends AggregateRoot
             createdByUserId: $createdByUserId,
             expiresAt: $invitation->getExpiresAt(),
             maxUses: $maxUses,
-            occurredAt: $invitation->getCreatedAt()
+            occurredAt: $invitation->getCreatedAt(),
         ));
 
         return $invitation;
@@ -155,7 +155,7 @@ final class Invitation extends AggregateRoot
                 invitationId: $this->getId(),
                 familyId: $this->getFamilyId(),
                 revokedByUserId: $revokedByUserId ?? $this->getCreatedByUserId(),
-                occurredAt: $this->revokedAt
+                occurredAt: $this->revokedAt,
             ));
         }
     }

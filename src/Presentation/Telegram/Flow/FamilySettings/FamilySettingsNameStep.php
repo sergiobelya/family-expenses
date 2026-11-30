@@ -24,13 +24,13 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
         private UserInteractionStateRepository $stateRepository,
         private TranslatorInterface $translator,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
-        private FamilySettingsRenderer $familySettingsRenderer
+        private FamilySettingsRenderer $familySettingsRenderer,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_NAME) {
             $this->startNameInput($context);
@@ -52,13 +52,13 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
             text: $this->translator->trans('settings.prompt_enter_name'),
             replyMarkup: (new InlineKeyboardBuilder())
                 ->button($this->translator->trans('common.cancel'), CallbackActions::SETTINGS_FAMILY_VIEW)
-                ->toArray()
+                ->toArray(),
         );
     }
 
     private function processNameInput(
         string $text,
-        TelegramFamilyMemberContext $context
+        TelegramFamilyMemberContext $context,
     ): void {
         $newName = trim($text);
         $this->stateRepository->clear($context->telegramUserId);
@@ -68,7 +68,7 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
         } catch (InvalidValueException $e) {
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
-                text: ($this->exceptionToTranslation)($e)->trans($this->translator, $context->language)
+                text: ($this->exceptionToTranslation)($e)->trans($this->translator, $context->language),
             );
             $this->familySettingsRenderer->render($context);
             return;
@@ -77,12 +77,12 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
         $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
             familyId: $context->activeFamily->getId(),
             name: (string) $familyName,
-            userId: $context->user->getId()
+            userId: $context->user->getId(),
         ));
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('settings.saved')
+            text: $this->translator->trans('settings.saved'),
         );
 
         $this->familySettingsRenderer->render($context);

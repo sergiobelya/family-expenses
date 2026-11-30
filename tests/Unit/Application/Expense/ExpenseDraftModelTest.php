@@ -41,7 +41,7 @@ final class ExpenseDraftModelTest extends TestCase
         $expired = ExpenseDraft::createNew(
             UserId::generate(),
             FamilyId::generate(),
-            $now->modify('-2 days')
+            $now->modify('-2 days'),
         );
         self::assertTrue($expired->isExpired());
     }

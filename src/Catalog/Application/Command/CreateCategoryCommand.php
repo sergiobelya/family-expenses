@@ -10,7 +10,6 @@ final readonly class CreateCategoryCommand
     public function __construct(
         public FamilyId $familyId,
         public UserId $createdByUserId,
-        public string $name
-    ) {
-    }
+        public string $name,
+    ) {}
 }

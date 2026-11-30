@@ -16,8 +16,7 @@ final readonly class ExpenseStoreReturnHandler implements FamilyContextFlowHandl
         private ExpenseStoreReturn $storeReturn,
         private UserInteractionStateRepository $stateRepository,
         private TelegramApiClientInterface $telegramClient,
-    ) {
-    }
+    ) {}
 
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
@@ -37,7 +36,7 @@ final readonly class ExpenseStoreReturnHandler implements FamilyContextFlowHandl
         $this->storeReturn->handle(
             $context,
             is_array($returnContext) ? $returnContext : null,
-            is_string($storeId) ? $storeId : null
+            is_string($storeId) ? $storeId : null,
         );
         if (
             is_array($returnContext)

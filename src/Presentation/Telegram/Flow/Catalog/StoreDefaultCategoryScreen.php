@@ -20,14 +20,13 @@ final class StoreDefaultCategoryScreen
         private StoreEntryScreen $storeScreen,
         private CatalogRepositoryInterface $catalog,
         private InlineOptionSelector $optionSelector,
-    ) {
-    }
+    ) {}
 
     public function renderDefaultCategoryPicker(
         TelegramFamilyMemberContext $context,
         Uuid $storeId,
         int $page = 0,
-        string $query = ''
+        string $query = '',
     ): void {
         $store = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($storeId));
         if ($store === null) {
@@ -55,7 +54,7 @@ final class StoreDefaultCategoryScreen
             previousLabel: $this->utils->trans('selector.previous'),
             nextLabel: $this->utils->trans('selector.next'),
             backLabel: $this->utils->trans('common.back'),
-            backCallback: CallbackActions::CATALOG_PREFIX . 'select:store:' . $storeId
+            backCallback: CallbackActions::CATALOG_PREFIX . 'select:store:' . $storeId,
         );
         array_splice(
             $keyboard['inline_keyboard'],
@@ -64,7 +63,7 @@ final class StoreDefaultCategoryScreen
             [[[
                 'text' => $this->utils->trans('catalog.create_category'),
                 'callback_data' => CallbackActions::CATALOG_DEFAULT_CATEGORY_PREFIX . ':new:' . $storeId,
-            ]]]
+            ]]],
         );
         $this->utils->setState($this->utils->newState($context, 'default_category', [
             'store_id' => (string) $storeId,
@@ -78,7 +77,7 @@ final class StoreDefaultCategoryScreen
         $this->utils->render(
             $context,
             $text,
-            $keyboard
+            $keyboard,
         );
     }
 
@@ -86,14 +85,14 @@ final class StoreDefaultCategoryScreen
         TelegramFamilyMemberContext $context,
         Uuid $familyId,
         Uuid $storeId,
-        ?Uuid $categoryId
+        ?Uuid $categoryId,
     ): void {
         try {
             $this->utils->runCommand(new SetStoreDefaultCategoryCommand(
                 new FamilyId($familyId),
                 new StoreId($storeId),
                 $categoryId === null ? null : new CategoryId($categoryId),
-                $context->user->getId()
+                $context->user->getId(),
             ));
             $this->storeScreen->renderDetails($context, $storeId, 'catalog.saved');
         } catch (CatalogEntryNotFoundException) {

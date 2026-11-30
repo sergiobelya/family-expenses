@@ -46,7 +46,7 @@ final class Expense extends AggregateRoot
         ?DateTimeImmutable $deletedAt,
         DateTimeImmutable $createdAt,
         DateTimeImmutable $updatedAt,
-        ?ExpenseId $id = null
+        ?ExpenseId $id = null,
     ) {
         $this->id = $id ?? ExpenseId::generate();
         $this->familyId = $familyId;
@@ -72,7 +72,7 @@ final class Expense extends AggregateRoot
         DateTimeImmutable $purchaseDate,
         array $allocations,
         ?ExpenseId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         if ($purchaseDate > $now) {
@@ -89,7 +89,7 @@ final class Expense extends AggregateRoot
             deletedAt: null,
             createdAt: $now,
             updatedAt: $now,
-            id: $id
+            id: $id,
         );
 
         foreach ($allocations as $allocation) {
@@ -102,7 +102,7 @@ final class Expense extends AggregateRoot
             familyId: $familyId,
             actorUserId: $authorUserId,
             afterData: $expense->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
 
         return $expense;
@@ -192,7 +192,7 @@ final class Expense extends AggregateRoot
         DateTimeImmutable $purchaseDate,
         array $allocations,
         UserId $actorUserId,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): void {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         if ($purchaseDate > $now) {
@@ -220,7 +220,7 @@ final class Expense extends AggregateRoot
             actorUserId: $actorUserId,
             beforeData: $beforeData,
             afterData: $this->snapshot(),
-            occurredAt: $this->updatedAt
+            occurredAt: $this->updatedAt,
         ));
     }
 
@@ -239,18 +239,18 @@ final class Expense extends AggregateRoot
             familyId: $this->familyId,
             actorUserId: $actorUserId,
             beforeData: $beforeData,
-            occurredAt: $this->deletedAt
+            occurredAt: $this->deletedAt,
         ));
     }
 
     private function validateAllocations(): void
     {
         $allocationData = array_values(array_map(
-            static fn (ExpenseAllocation $allocation): ExpenseAllocationData => new ExpenseAllocationData(
+            static fn(ExpenseAllocation $allocation): ExpenseAllocationData => new ExpenseAllocationData(
                 $allocation->getCategory()->getId(),
-                $allocation->getAmount()->toDecimalString()
+                $allocation->getAmount()->toDecimalString(),
             ),
-            $this->allocations->toArray()
+            $this->allocations->toArray(),
         ));
         new ExpenseAllocationValidator()->validate($this->getAmount(), $allocationData);
     }
@@ -271,13 +271,13 @@ final class Expense extends AggregateRoot
             'purchase_date' => $this->purchaseDate->format('Y-m-d H:i:s'),
             'deleted_at' => $this->deletedAt?->format('Y-m-d H:i:s'),
             'allocations' => array_map(
-                fn (ExpenseAllocation $a): array => [
+                fn(ExpenseAllocation $a): array => [
                     'id' => (string) $a->getId(),
                     'category_id' => (string) $a->getCategory()->getId(),
                     'category_name' => $a->getCategory()->getName(),
                     'amount' => $a->getAmount()->getMinorUnits(),
                 ],
-                $this->allocations->toArray()
+                $this->allocations->toArray(),
             ),
         ];
     }

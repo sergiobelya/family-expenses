@@ -31,7 +31,7 @@ final class ExpenseStoreQueryHandlersTest extends TestCase
         $store = Store::create(
             $familyId,
             StoreName::fromString('Market'),
-            $userId
+            $userId,
         );
         $storeId = $store->getId();
         $catalog = $this->createMock(StoreCatalogRepositoryInterface::class);

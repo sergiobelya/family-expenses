@@ -18,9 +18,7 @@ final readonly class PgTrgmCatalogSearch implements CatalogSearchInterface
 {
     private const float DISTANCE_THRESHOLD = 0.8;
 
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
-    }
+    public function __construct(private EntityManagerInterface $entityManager) {}
 
     /**
      * @return Store[]

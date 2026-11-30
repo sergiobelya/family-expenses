@@ -41,7 +41,7 @@ final class ExpenseDraftServiceTest extends TestCase
         $draft = $this->service($draftRepository, $authorization)->createDraft(
             $userId,
             $familyId,
-            $purchaseDate
+            $purchaseDate,
         );
 
         self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->status);
@@ -58,14 +58,14 @@ final class ExpenseDraftServiceTest extends TestCase
         $repository->expects(self::once())->method('find')->with($userId, $familyId)->willReturn($existingDraft);
         $repository->expects(self::once())
             ->method('save')
-            ->with(self::callback(static fn (ExpenseDraft $draft): bool => $draft->persistenceRevision === 7));
+            ->with(self::callback(static fn(ExpenseDraft $draft): bool => $draft->persistenceRevision === 7));
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->expects(self::once())->method('assertMember')->with($familyId, $userId);
 
         $draft = $this->service($repository, $authorization)->createDraft(
             $userId,
             $familyId,
-            new DateTimeImmutable('today')
+            new DateTimeImmutable('today'),
         );
 
         self::assertSame(7, $draft->persistenceRevision);
@@ -87,7 +87,7 @@ final class ExpenseDraftServiceTest extends TestCase
         $this->service($repository, $authorization)->createDraft(
             $userId,
             $familyId,
-            new DateTimeImmutable('today')
+            new DateTimeImmutable('today'),
         );
     }
 
@@ -107,7 +107,7 @@ final class ExpenseDraftServiceTest extends TestCase
             $userId,
             $familyId,
             $existingDraft->idempotencyKey,
-            new DateTimeImmutable()
+            new DateTimeImmutable(),
         );
         $saveAttemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
         $saveAttemptRepository->expects(self::once())
@@ -119,7 +119,7 @@ final class ExpenseDraftServiceTest extends TestCase
         $this->service($repository, $authorization, $saveAttemptRepository)->createDraft(
             $userId,
             $familyId,
-            new DateTimeImmutable('today')
+            new DateTimeImmutable('today'),
         );
     }
 
@@ -134,7 +134,7 @@ final class ExpenseDraftServiceTest extends TestCase
         $repository->expects(self::once())->method('find')->with($userId, $familyId)->willReturn($existingDraft);
         $repository->expects(self::once())
             ->method('save')
-            ->with(self::callback(static fn (ExpenseDraft $draft): bool => $draft->persistenceRevision === 7));
+            ->with(self::callback(static fn(ExpenseDraft $draft): bool => $draft->persistenceRevision === 7));
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->expects(self::once())->method('assertMember')->with($familyId, $userId);
         $saveAttemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
@@ -146,7 +146,7 @@ final class ExpenseDraftServiceTest extends TestCase
         $draft = $this->service($repository, $authorization, $saveAttemptRepository)->createDraft(
             $userId,
             $familyId,
-            new DateTimeImmutable('today')
+            new DateTimeImmutable('today'),
         );
 
         self::assertSame(7, $draft->persistenceRevision);
@@ -162,14 +162,14 @@ final class ExpenseDraftServiceTest extends TestCase
         $repository->expects(self::once())->method('find')->with($userId, $familyId)->willReturn($existingDraft);
         $repository->expects(self::once())
             ->method('save')
-            ->with(self::callback(static fn (ExpenseDraft $draft): bool => $draft->persistenceRevision === 7));
+            ->with(self::callback(static fn(ExpenseDraft $draft): bool => $draft->persistenceRevision === 7));
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->expects(self::once())->method('assertMember')->with($familyId, $userId);
 
         $draft = $this->service($repository, $authorization)->createDraft(
             $userId,
             $familyId,
-            new DateTimeImmutable('today')
+            new DateTimeImmutable('today'),
         );
 
         self::assertSame(7, $draft->persistenceRevision);
@@ -189,7 +189,7 @@ final class ExpenseDraftServiceTest extends TestCase
             $userId,
             $familyId,
             'unresolved-idempotency-key',
-            new DateTimeImmutable()
+            new DateTimeImmutable(),
         );
         $saveAttemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
         $saveAttemptRepository->expects(self::once())
@@ -201,7 +201,7 @@ final class ExpenseDraftServiceTest extends TestCase
         $this->service($repository, $authorization, $saveAttemptRepository)->createDraft(
             $userId,
             $familyId,
-            new DateTimeImmutable('today')
+            new DateTimeImmutable('today'),
         );
     }
 
@@ -338,7 +338,7 @@ final class ExpenseDraftServiceTest extends TestCase
         return new ExpenseDraftService(
             $draftRepository,
             $authorization,
-            $saveAttemptRepository ?? $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $saveAttemptRepository ?? $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
     }
 

@@ -81,7 +81,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->stateRepository->clear($context->telegramUserId);
         $this->messageBusDispatcher->dispatchCommand(new ChangeUserLanguageCommand(
             userId: $context->user->getId(),
-            language: $language
+            language: $language,
         ));
 
         $this->localeAwareTranslator->setLocale($language);
@@ -94,7 +94,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.lang_changed', ['%{language}' => strtoupper($language)]),
-            replyMarkup: $this->mainMenuKeyboard->build(count($families) > 1, $hasActiveDraft)
+            replyMarkup: $this->mainMenuKeyboard->build(count($families) > 1, $hasActiveDraft),
         );
         $this->settingsMenuRenderer->render($context);
     }
@@ -111,7 +111,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.lang_selector_title'),
-            replyMarkup: $builder->toArray()
+            replyMarkup: $builder->toArray(),
         );
     }
 

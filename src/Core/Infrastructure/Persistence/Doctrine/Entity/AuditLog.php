@@ -36,7 +36,7 @@ final class AuditLog
         ?array $beforeData = null,
         ?array $afterData = null,
         ?Uuid $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id === null ? AuditLogId::generate() : AuditLogId::fromString((string) $id);
         $this->entityType = $entityType;

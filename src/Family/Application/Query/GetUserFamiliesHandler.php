@@ -13,9 +13,8 @@ readonly class GetUserFamiliesHandler
 {
     public function __construct(
         private FamilyMemberRepositoryInterface $familyMemberRepository,
-        private FamilyRepositoryInterface $familyRepository
-    ) {
-    }
+        private FamilyRepositoryInterface $familyRepository,
+    ) {}
 
     /**
      * @return Family[]
@@ -27,7 +26,7 @@ readonly class GetUserFamiliesHandler
             return [];
         }
 
-        $familyIds = array_map(fn (FamilyMember $member) => $member->getFamilyId(), $memberships);
+        $familyIds = array_map(fn(FamilyMember $member) => $member->getFamilyId(), $memberships);
 
         return $this->familyRepository->findByIds($familyIds);
     }

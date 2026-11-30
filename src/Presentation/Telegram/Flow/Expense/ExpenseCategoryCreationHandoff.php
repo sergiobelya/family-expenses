@@ -16,13 +16,12 @@ final readonly class ExpenseCategoryCreationHandoff implements ExpenseCategoryCr
         private UserInteractionStateRepository $stateRepository,
         private CategoryEntryScreen $categoryEntryScreen,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function start(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $prefillName = null
+        ?string $prefillName = null,
     ): void {
         $returnStep = in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::SPLIT_PICK_CATEGORY, ExpenseDraftStep::SPLIT_SEARCH], true)
             ? ExpenseDraftStep::SPLIT_PICK_CATEGORY
@@ -32,12 +31,12 @@ final readonly class ExpenseCategoryCreationHandoff implements ExpenseCategoryCr
         $this->draftService->pauseDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
             $draftSession->draft,
-            $draftSession->interaction
+            $draftSession->interaction,
         );
         $returnContext = $this->returnContext($context, $draftSession, $returnStep);
         $this->stateRepository->clear($context->telegramUserId);
@@ -47,7 +46,7 @@ final readonly class ExpenseCategoryCreationHandoff implements ExpenseCategoryCr
     private function returnContext(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ExpenseDraftStep $returnStep
+        ExpenseDraftStep $returnStep,
     ): ExpenseCategoryCreationReturnContext {
         return new ExpenseCategoryCreationReturnContext(
             $draftSession->draft->userId,

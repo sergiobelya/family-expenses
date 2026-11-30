@@ -15,7 +15,7 @@ final readonly class StoreDeleted extends StoreChanged
         FamilyId $familyId,
         UserId $actorUserId,
         array $beforeData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'store.deleted',
@@ -24,7 +24,7 @@ final readonly class StoreDeleted extends StoreChanged
             actorUserId: $actorUserId,
             beforeData: $beforeData,
             afterData: null,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

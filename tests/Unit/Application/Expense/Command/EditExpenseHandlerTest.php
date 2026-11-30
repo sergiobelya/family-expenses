@@ -62,7 +62,7 @@ final class EditExpenseHandlerTest extends TestCase
             $this->storeRepository,
             $this->categoryRepository,
             new ExpenseAllocationCountValidator(),
-            $this->authorization
+            $this->authorization,
         );
 
         $this->familyId = FamilyId::generate();
@@ -83,7 +83,7 @@ final class EditExpenseHandlerTest extends TestCase
             allocations: [
                 new ExpenseAllocation($this->category, \App\Core\Domain\ValueObject\MoneyAmount::fromDecimal('100.00', \App\Core\Domain\ValueObject\CurrencyCode::fromString('PLN'))),
             ],
-            now: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC'))
+            now: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
         );
     }
 

@@ -21,7 +21,7 @@ final readonly class FamilySettingsUpdated implements AuditableEventInterface
         public array $beforeData,
         public array $afterData,
         public ?UserId $actorUserId = null,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

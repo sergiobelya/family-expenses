@@ -13,7 +13,7 @@ final readonly class SettingsMenuRenderer
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function render(TelegramUserContext $context): void
@@ -48,7 +48,7 @@ final readonly class SettingsMenuRenderer
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: implode("\n", $lines),
-            replyMarkup: $builder->toArray()
+            replyMarkup: $builder->toArray(),
         );
     }
 }

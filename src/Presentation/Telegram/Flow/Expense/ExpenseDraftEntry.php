@@ -17,8 +17,7 @@ final readonly class ExpenseDraftEntry
         private ExpenseDraftScreen $screen,
         private ExpenseDraftCard $draftCard,
         private ExpenseSaveScreen $saveScreen,
-    ) {
-    }
+    ) {}
 
     public function startOrResume(TelegramFamilyMemberContext $context, ExpenseEntryIntent $intent): void
     {
@@ -66,22 +65,22 @@ final readonly class ExpenseDraftEntry
         $draft = $this->draftService->createDraft(
             $context->user->getId(),
             $context->activeFamily->getId(),
-            new DateTimeImmutable('today', $context->activeFamily->getTimezone()->toDateTimeZone())
+            new DateTimeImmutable('today', $context->activeFamily->getTimezone()->toDateTimeZone()),
         );
         $session = new ExpenseDraftSession(
             $draft,
             ExpenseDraftInteractionState::createNew(
                 $context->telegramUserId,
                 $context->chatId,
-                ExpenseDraftStep::STORE
-            )
+                ExpenseDraftStep::STORE,
+            ),
         );
         $session->interaction->persistenceRevision = $this->interactionStateRepository
             ->findInteractionState($context->user->getId(), $context->activeFamily->getId())
             ?->persistenceRevision;
         $this->interactionStateRepository->saveInteractionState(
             $session->draft,
-            $session->interaction
+            $session->interaction,
         );
         $this->draftCard->render($context, $session, $messageId);
     }
@@ -89,14 +88,14 @@ final readonly class ExpenseDraftEntry
     private function handleEntry(
         TelegramFamilyMemberContext $context,
         ExpenseEntryIntent $intent,
-        ?ExpenseDraftSession $session
+        ?ExpenseDraftSession $session,
     ): void {
         $draft = $session?->draft;
         if ($draft !== null && $draft->isExpired()) {
             $this->draftService->removeDraft(
                 $context->user->getId(),
                 $context->activeFamily->getId(),
-                $draft->persistenceRevision
+                $draft->persistenceRevision,
             );
             $draft = null;
 
@@ -126,13 +125,13 @@ final readonly class ExpenseDraftEntry
                 $this->draftService->resumeDraft(
                     $draft,
                     $context->user->getId(),
-                    $context->activeFamily->getId()
+                    $context->activeFamily->getId(),
                 );
                 $session->interaction->synchronizeWithDraft($draft->updatedAt);
                 $session->interaction->invalidateCallbacks();
                 $this->interactionStateRepository->saveInteractionState(
                     $draft,
-                    $session->interaction
+                    $session->interaction,
                 );
             }
             $this->draftCard->reanchor($context, $session);
@@ -162,7 +161,7 @@ final readonly class ExpenseDraftEntry
         $interaction = ExpenseDraftInteractionState::createNew(
             $context->telegramUserId,
             $context->chatId,
-            $step
+            $step,
         );
         $interaction->synchronizeWithDraft($draft->updatedAt);
         $interaction->invalidateCallbacks();

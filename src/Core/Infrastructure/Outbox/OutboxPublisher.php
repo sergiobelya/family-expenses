@@ -21,7 +21,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
     public function __construct(
         private OutboxRepository $outboxRepository,
         private MessageBusInterface $messageBus,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -65,7 +65,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
             messageId: $message->getId()->toUuid(),
             eventType: $message->getEventType(),
             payload: $message->getPayload(),
-            occurredAt: $message->getCreatedAt()
+            occurredAt: $message->getCreatedAt(),
         );
 
         $this->messageBus->dispatch($envelope);

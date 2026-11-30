@@ -13,9 +13,8 @@ readonly class RevokeInvitationHandler
 {
     public function __construct(
         private FamilyMemberRepositoryInterface $familyMemberRepository,
-        private InvitationRepositoryInterface $invitationRepository
-    ) {
-    }
+        private InvitationRepositoryInterface $invitationRepository,
+    ) {}
 
     public function __invoke(RevokeInvitationCommand $command): void
     {

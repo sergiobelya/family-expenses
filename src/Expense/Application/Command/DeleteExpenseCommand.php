@@ -12,6 +12,5 @@ final readonly class DeleteExpenseCommand
         public ExpenseId $expenseId,
         public FamilyId $familyId,
         public UserId $userId,
-    ) {
-    }
+    ) {}
 }

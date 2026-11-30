@@ -28,7 +28,7 @@ class StoreTest extends TestCase
             name: StoreName::fromString('Auchan'),
             createdByUserId: UserId::generate(),
             id: $id,
-            now: new DateTimeImmutable('2026-01-01', new DateTimeZone('UTC'))
+            now: new DateTimeImmutable('2026-01-01', new DateTimeZone('UTC')),
         );
     }
 
@@ -49,7 +49,7 @@ class StoreTest extends TestCase
         $alias = $store->addAlias(
             StoreName::fromString('ashan'),
             UserId::generate(),
-            new DateTimeImmutable('2026-01-02', new DateTimeZone('UTC'))
+            new DateTimeImmutable('2026-01-02', new DateTimeZone('UTC')),
         );
 
         $this->assertInstanceOf(StoreAlias::class, $alias);
@@ -97,7 +97,7 @@ class StoreTest extends TestCase
         $renamed = $store->renameAlias(
             $alias->getId(),
             StoreName::fromString('ashan-new'),
-            UserId::generate()
+            UserId::generate(),
         );
 
         $this->assertSame($alias, $renamed);
@@ -113,7 +113,7 @@ class StoreTest extends TestCase
         $store->renameAlias(
             $alias->getId(),
             StoreName::fromString('ashan-new'),
-            UserId::generate()
+            UserId::generate(),
         );
 
         $events = array_values(iterator_to_array($store->releaseEvents()));
@@ -131,7 +131,7 @@ class StoreTest extends TestCase
         $store->renameAlias(
             $alias->getId(),
             StoreName::fromString('ashan'),
-            UserId::generate()
+            UserId::generate(),
         );
 
         $events = array_values(iterator_to_array($store->releaseEvents()));
@@ -146,7 +146,7 @@ class StoreTest extends TestCase
         $store->renameAlias(
             StoreAliasId::generate(),
             StoreName::fromString('new-name'),
-            UserId::generate()
+            UserId::generate(),
         );
     }
 

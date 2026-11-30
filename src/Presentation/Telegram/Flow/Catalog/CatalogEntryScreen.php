@@ -22,7 +22,7 @@ interface CatalogEntryScreen
         ?Uuid $id = null,
         ?string $returnStoreId = null,
         ?string $prefill = null,
-        ?array $expenseReturnContext = null
+        ?array $expenseReturnContext = null,
     ): void;
 
     /**
@@ -32,7 +32,7 @@ interface CatalogEntryScreen
         TelegramFamilyMemberContext $context,
         array $data,
         string $value,
-        bool $similarityConfirmed = false
+        bool $similarityConfirmed = false,
     ): void;
 
     public function startSearch(TelegramFamilyMemberContext $context): void;

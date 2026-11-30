@@ -13,7 +13,7 @@ final readonly class ExpenseCreated extends BaseExpenseEvent
         FamilyId $familyId,
         UserId $actorUserId,
         array $afterData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'expense.created',
@@ -22,7 +22,7 @@ final readonly class ExpenseCreated extends BaseExpenseEvent
             actorUserId: $actorUserId,
             beforeData: null,
             afterData: $afterData,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

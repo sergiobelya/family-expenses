@@ -24,18 +24,18 @@ final class CatalogFlowUtilsTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext(new User(123456), 'en', 123456, 111),
-            $family
+            $family,
         );
         $previousState = new UserInteractionState(123456, CatalogFlowUtils::FLOW_NAME, 'list', ['message_id' => 9]);
 
         $states = $this->createMock(UserInteractionStateRepository::class);
         $states->expects(self::exactly(2))->method('get')->with(123456)->willReturn($previousState);
         $states->expects(self::once())->method('set')->with(self::callback(
-            static fn (UserInteractionState $state): bool => $state->data['message_id'] === 10
+            static fn(UserInteractionState $state): bool => $state->data['message_id'] === 10,
         ));
 
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -52,7 +52,7 @@ final class CatalogFlowUtilsTest extends TestCase
             $telegram,
             $states,
             $this->createMock(MessageBusDispatcherInterface::class),
-            $this->createMock(TranslatorInterface::class)
+            $this->createMock(TranslatorInterface::class),
         );
 
         $utils->render($context, 'Replacement card', ['inline_keyboard' => []], $previousState);

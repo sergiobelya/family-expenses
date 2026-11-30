@@ -19,13 +19,13 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private TranslatorInterface $translator,
-        private FamilySettingsRenderer $familySettingsRenderer
+        private FamilySettingsRenderer $familySettingsRenderer,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         // Provider selector
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_PROVIDER) {
@@ -39,7 +39,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
             if (!ExchangeRateProviderOptions::contains($prov)) {
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
-                    text: $this->translator->trans('settings.unsupported_provider')
+                    text: $this->translator->trans('settings.unsupported_provider'),
                 );
                 return null;
             }
@@ -47,12 +47,12 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
             $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
                 familyId: $context->activeFamily->getId(),
                 defaultExchangeRateProvider: $prov,
-                userId: $context->user->getId()
+                userId: $context->user->getId(),
             ));
 
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
-                text: $this->translator->trans('settings.saved')
+                text: $this->translator->trans('settings.saved'),
             );
             $this->familySettingsRenderer->render($context);
             return null;
@@ -77,7 +77,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.prompt_select_provider'),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 

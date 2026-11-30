@@ -17,7 +17,7 @@ interface CategoryCatalogRepositoryInterface
     public function findCategoryByDedupeKey(
         FamilyId $familyId,
         string $dedupeKey,
-        ?CategoryId $excludeCategoryId = null
+        ?CategoryId $excludeCategoryId = null,
     ): ?Category;
 
     /**

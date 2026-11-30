@@ -50,7 +50,7 @@ final class CatalogFlowHandlerTest extends TestCase
         UserInteractionStateRepository $states,
         TelegramApiClientInterface $telegram,
         TranslatorInterface $translator,
-        ?CatalogEntryScreen $storeScreen = null
+        ?CatalogEntryScreen $storeScreen = null,
     ): CatalogFlowHandler {
         $lock = $this->createMock(FamilyCatalogLockInterface::class);
         $access = new CatalogAccess($members, $lock);
@@ -86,7 +86,7 @@ final class CatalogFlowHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
         $repository = $this->createMock(CatalogRepositoryInterface::class);
@@ -101,7 +101,7 @@ final class CatalogFlowHandlerTest extends TestCase
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
         $telegram->expects(self::never())->method('sendMessage');
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $handler = $this->createHandler($repository, $members, $states, $telegram, $translator);
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
         $update = TelegramUpdate::fromArray([
@@ -139,7 +139,7 @@ final class CatalogFlowHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
@@ -157,14 +157,14 @@ final class CatalogFlowHandlerTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $storeScreen = $this->createMock(CatalogEntryScreen::class);
         if ($shouldProcess) {
             $storeScreen->expects(self::once())->method('processNameInput')->with(
                 $context,
                 $state->data,
                 'Apteka Galla',
-                true
+                true,
             );
         } else {
             $storeScreen->expects(self::never())->method('processNameInput');
@@ -189,7 +189,7 @@ final class CatalogFlowHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
         $userId = UserId::generate();
@@ -223,7 +223,7 @@ final class CatalogFlowHandlerTest extends TestCase
                 return ['ok' => true, 'result' => ['message_id' => 10]];
             });
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $handler = $this->createHandler($repository, $members, $states, $telegram, $translator);
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
         $update = TelegramUpdate::fromArray([
@@ -242,7 +242,7 @@ final class CatalogFlowHandlerTest extends TestCase
         self::assertIsArray($markup);
         $callbackData = array_column(
             array_merge(...($markup['inline_keyboard'] ?? [])),
-            'callback_data'
+            'callback_data',
         );
         self::assertContains('catalog:def-cat:search', $callbackData);
         self::assertContains('catalog:def-cat:set:none', $callbackData);
@@ -255,7 +255,7 @@ final class CatalogFlowHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
         $repository = $this->createMock(CatalogRepositoryInterface::class);
@@ -263,13 +263,13 @@ final class CatalogFlowHandlerTest extends TestCase
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())->method('isMember')->with(
             $family->getId(),
-            $user->getId()
+            $user->getId(),
         )->willReturn(true);
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
         $stateRepository->method('get')->willReturn(null);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
 
         $lock = $this->createMock(FamilyCatalogLockInterface::class);
         $access = new CatalogAccess($members, $lock);
@@ -314,11 +314,11 @@ final class CatalogFlowHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $handler = new MainMenuFlowHandler(
             $this->createMock(TelegramApiClientInterface::class),
@@ -328,8 +328,8 @@ final class CatalogFlowHandlerTest extends TestCase
             new ExpenseDraftService(
                 $this->createMock(ExpenseDraftRepositoryInterface::class),
                 $this->createMock(ExpenseAuthorizationService::class),
-                $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
-            )
+                $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
+            ),
         );
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
         $update = TelegramUpdate::fromArray([

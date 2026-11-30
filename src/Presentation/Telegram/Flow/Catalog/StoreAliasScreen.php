@@ -24,13 +24,12 @@ final class StoreAliasScreen
         private StoreEntryScreen $storeScreen,
         private CatalogRepositoryInterface $catalog,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
-    ) {
-    }
+    ) {}
 
     public function renderAliases(
         TelegramFamilyMemberContext $context,
         Uuid $storeId,
-        ?string $notice = null
+        ?string $notice = null,
     ): void {
         $store = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($storeId));
         if ($store === null) {
@@ -57,12 +56,12 @@ final class StoreAliasScreen
     public function selectAlias(
         TelegramFamilyMemberContext $context,
         Uuid $storeId,
-        Uuid $aliasId
+        Uuid $aliasId,
     ): void {
         $alias = $this->catalog->findStoreAlias(
             $context->activeFamily->getId(),
             new StoreId($storeId),
-            new StoreAliasId($aliasId)
+            new StoreAliasId($aliasId),
         );
         if ($alias !== null) {
             $this->renderAliasDetails($context, $storeId, $aliasId, (string) $alias->getName());
@@ -75,7 +74,7 @@ final class StoreAliasScreen
         TelegramFamilyMemberContext $context,
         Uuid $storeId,
         Uuid $aliasId,
-        string $name
+        string $name,
     ): void {
         $this->utils->setState($this->utils->newState($context, 'alias_details', [
             'store_id' => (string) $storeId,
@@ -91,12 +90,12 @@ final class StoreAliasScreen
     public function startRenameAlias(
         TelegramFamilyMemberContext $context,
         Uuid $storeId,
-        Uuid $aliasId
+        Uuid $aliasId,
     ): void {
         $alias = $this->catalog->findStoreAlias(
             $context->activeFamily->getId(),
             new StoreId($storeId),
-            new StoreAliasId($aliasId)
+            new StoreAliasId($aliasId),
         );
         if ($alias !== null) {
             $this->utils->setState($this->utils->newState($context, 'alias_name', [
@@ -110,7 +109,7 @@ final class StoreAliasScreen
                 $this->utils->trans('catalog.prompt_alias_current', [
                     '%{name}' => $this->utils->escape((string) $alias->getName()),
                 ]),
-                $this->utils->formKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . $storeId)
+                $this->utils->formKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . $storeId),
             );
         } else {
             $this->renderAliases($context, $storeId, 'catalog.unavailable');
@@ -142,7 +141,7 @@ final class StoreAliasScreen
             $this->utils->render(
                 $context,
                 $this->utils->translateMessage(($this->exceptionToTranslation)($e), $context->language),
-                $this->utils->backKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . ($data['store_id'] ?? ''))
+                $this->utils->backKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . ($data['store_id'] ?? '')),
             );
             return;
         }
@@ -158,7 +157,7 @@ final class StoreAliasScreen
         $existingAlias = $this->catalog->findStoreAliasByDedupeKey(
             $familyId,
             $name->getDedupeKey(),
-            $aliasId === null ? null : new StoreAliasId($aliasId)
+            $aliasId === null ? null : new StoreAliasId($aliasId),
         );
         if ($canonical !== null || $existingAlias !== null) {
             $existingName = $canonical !== null ? (string) $canonical->getName() : (string) $existingAlias->getName();
@@ -172,7 +171,7 @@ final class StoreAliasScreen
             $this->utils->render(
                 $context,
                 $this->utils->trans('catalog.alias_conflict', ['%{name}' => $this->utils->escape($existingName)]),
-                $builder->toArray()
+                $builder->toArray(),
             );
             return;
         }
@@ -184,14 +183,14 @@ final class StoreAliasScreen
                     new StoreId($storeId),
                     new StoreAliasId($aliasId),
                     $context->user->getId(),
-                    $name->getValue()
+                    $name->getValue(),
                 ));
             } else {
                 $this->utils->runCommand(new AddStoreAliasCommand(
                     $familyId,
                     new StoreId($storeId),
                     $context->user->getId(),
-                    $name->getValue()
+                    $name->getValue(),
                 ));
             }
         } catch (CatalogEntryNotFoundException) {
@@ -201,7 +200,7 @@ final class StoreAliasScreen
             $this->utils->render(
                 $context,
                 $this->utils->trans('catalog.alias_conflict', ['%{name}' => $this->utils->escape($exception->conflictingName)]),
-                $this->utils->backKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . $storeId)
+                $this->utils->backKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . $storeId),
             );
             return;
         }

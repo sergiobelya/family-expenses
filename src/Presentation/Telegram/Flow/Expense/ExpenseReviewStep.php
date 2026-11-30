@@ -22,8 +22,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         private ExpenseCategoryPickerScreen $categoryScreen,
         private ExpenseDraftSaveAction $saveAction,
         private ExpenseSaveScreen $saveScreen,
-    ) {
-    }
+    ) {}
 
     public function supports(ExpenseDraftSession $draftSession): bool
     {

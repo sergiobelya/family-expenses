@@ -61,7 +61,7 @@ readonly class OutboxRepository
         return $this->repository->findBy(
             ['status' => OutboxMessageStatus::FAILED],
             ['createdAt' => 'ASC'],
-            $limit
+            $limit,
         );
     }
 

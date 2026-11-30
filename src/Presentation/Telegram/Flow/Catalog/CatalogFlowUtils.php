@@ -24,8 +24,7 @@ final readonly class CatalogFlowUtils
         private UserInteractionStateRepository $stateRepository,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     /**
      * @param array<string, mixed> $markup
@@ -36,7 +35,7 @@ final readonly class CatalogFlowUtils
         string $textOrKey,
         array $markup,
         ?UserInteractionState $previousState = null,
-        array $params = []
+        array $params = [],
     ): void {
         $text = str_starts_with($textOrKey, 'catalog.') ? $this->trans($textOrKey, $params) : $textOrKey;
         $state = $previousState ?? $this->stateRepository->get($context->telegramUserId);
@@ -46,7 +45,7 @@ final readonly class CatalogFlowUtils
                 $context->chatId,
                 $messageId,
                 $text,
-                $markup
+                $markup,
             );
             if (!($response['ok'] ?? false)) {
                 $response = $this->telegramClient->sendMessage($context->chatId, $text, $markup);
@@ -59,7 +58,7 @@ final readonly class CatalogFlowUtils
                         $context->chatId,
                         $messageId,
                         $text,
-                        ['inline_keyboard' => []]
+                        ['inline_keyboard' => []],
                     );
                 }
                 $messageId = null;

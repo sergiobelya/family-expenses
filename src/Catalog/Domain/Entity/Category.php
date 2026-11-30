@@ -25,7 +25,7 @@ final class Category extends AggregateRoot
         private FamilyId $familyId,
         CategoryName $name,
         ?CategoryId $id,
-        DateTimeImmutable $now
+        DateTimeImmutable $now,
     ) {
         $this->id = $id ?? CategoryId::generate();
         $this->name = $name;
@@ -39,21 +39,21 @@ final class Category extends AggregateRoot
         string $name,
         UserId $createdByUserId,
         ?CategoryId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $category = new self(
             $familyId,
             CategoryName::fromString($name),
             $id,
-            $now
+            $now,
         );
         $category->recordEvent(new CategoryCreated(
             entityId: $category->getId(),
             familyId: $category->getFamilyId(),
             actorUserId: $createdByUserId,
             afterData: $category->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
 
         return $category;
@@ -105,7 +105,7 @@ final class Category extends AggregateRoot
             actorUserId: $actorUserId,
             beforeData: $before,
             afterData: $this->snapshot(),
-            occurredAt: $this->updatedAt
+            occurredAt: $this->updatedAt,
         ));
     }
 
@@ -117,7 +117,7 @@ final class Category extends AggregateRoot
             familyId: $this->getFamilyId(),
             actorUserId: $actorUserId,
             beforeData: $this->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
     }
 

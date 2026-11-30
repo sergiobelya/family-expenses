@@ -16,6 +16,5 @@ final readonly class ExpenseAllocationTotals
         public string $remaining,
         public int $precision,
         public string $excess,
-    ) {
-    }
+    ) {}
 }

@@ -16,7 +16,7 @@ final readonly class StoreDefaultCategoryChanged extends StoreChanged
         UserId $actorUserId,
         array $beforeData,
         array $afterData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'store.default_category_changed',
@@ -25,7 +25,7 @@ final readonly class StoreDefaultCategoryChanged extends StoreChanged
             actorUserId: $actorUserId,
             beforeData: $beforeData,
             afterData: $afterData,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

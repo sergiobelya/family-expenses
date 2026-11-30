@@ -10,7 +10,6 @@ final readonly class SearchCategoriesQuery
     public function __construct(
         public FamilyId $familyId,
         public UserId $requestedByUserId,
-        public string $query
-    ) {
-    }
+        public string $query,
+    ) {}
 }

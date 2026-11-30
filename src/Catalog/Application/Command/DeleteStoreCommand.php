@@ -11,7 +11,6 @@ final readonly class DeleteStoreCommand
     public function __construct(
         public FamilyId $familyId,
         public StoreId $storeId,
-        public UserId $deletedByUserId
-    ) {
-    }
+        public UserId $deletedByUserId,
+    ) {}
 }

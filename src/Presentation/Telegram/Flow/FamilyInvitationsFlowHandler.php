@@ -72,7 +72,7 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
                 $this->messageBusDispatcher,
                 $this->listInvitationScreen,
                 $this->telegramClient,
-                $this->translator
+                $this->translator,
             );
             $step->handle($update, $context);
             return;
@@ -86,7 +86,7 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
                 $this->listInvitationScreen,
                 $this->getStatusLabel,
                 $this->telegramClient,
-                $this->translator
+                $this->translator,
             );
             $step->handle($update, $context);
             return;

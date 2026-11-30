@@ -55,7 +55,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $service = new ExpenseDraftService(
             $repository,
             $authorization,
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('editMessageText')->willReturn(['ok' => true]);
@@ -74,7 +74,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $draft = ExpenseDraftSession::createNew(
             $context,
             ExpenseDraftStep::CATEGORY,
-            new DateTimeImmutable('-2 days')
+            new DateTimeImmutable('-2 days'),
         );
         $draft->interaction->setStep(ExpenseDraftStep::CATEGORY, null, 'category_creation');
         $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
@@ -88,7 +88,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $service = new ExpenseDraftService(
             $repository,
             $authorization,
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn([
@@ -110,7 +110,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $service = new ExpenseDraftService(
             $repository,
             $this->createMock(ExpenseAuthorizationService::class),
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn(['ok' => true]);
@@ -122,7 +122,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             $context->chatId,
             'draft-token',
             ExpenseDraftStep::CATEGORY,
-            'paused'
+            'paused',
         );
 
         $categoryReturn->handle($context, $returnContext, null);
@@ -135,7 +135,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
     {
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): array => $query instanceof ListCategoriesQuery ? $categories : []
+            static fn(object $query): array => $query instanceof ListCategoriesQuery ? $categories : [],
         );
 
         return $dispatcher;
@@ -155,7 +155,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             $telegram,
             $translator,
             $dispatcher,
-            $formatter
+            $formatter,
         );
 
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
@@ -168,14 +168,14 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             new ExpenseDraftCard($draftScreen, new AddExpenseStepRouter([]), $service, $interactionRepository, $saveScreen),
             $draftScreen,
             $telegram,
-            $translator
+            $translator,
         );
     }
 
     private function pausedDraft(
         TelegramFamilyMemberContext $context,
         ExpenseDraftStep $step,
-        string $returnMarker
+        string $returnMarker,
     ): ExpenseDraftSession {
         $draft = ExpenseDraftSession::createNew($context, $step, new DateTimeImmutable());
         $draft->interaction->setStep($step, null, $returnMarker);
@@ -189,7 +189,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
     private function returnContext(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
-        ExpenseDraftStep $step
+        ExpenseDraftStep $step,
     ): ExpenseCategoryCreationReturnContext {
         return new ExpenseCategoryCreationReturnContext(
             $context->user->getId(),
@@ -198,7 +198,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             $context->chatId,
             $draft->draft->idempotencyKey,
             $step,
-            'paused'
+            'paused',
         );
     }
 
@@ -210,7 +210,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             'Test family',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
 
         return new TelegramFamilyMemberContext($userContext, $family);

@@ -9,7 +9,6 @@ final readonly class GetFamilyMembersQuery
 {
     public function __construct(
         public FamilyId $familyId,
-        public UserId $requestedByUserId
-    ) {
-    }
+        public UserId $requestedByUserId,
+    ) {}
 }

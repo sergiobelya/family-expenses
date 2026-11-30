@@ -19,7 +19,7 @@ final class InvitationUse
         InvitationId $invitationId,
         UserId $joinedUserId,
         ?InvitationUseId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id ?? InvitationUseId::generate();
         $this->invitationId = $invitationId;

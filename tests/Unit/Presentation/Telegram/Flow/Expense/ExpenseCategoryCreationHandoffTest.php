@@ -61,7 +61,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
         $service = new ExpenseDraftService(
             $repository,
             $authorization,
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $stateRepository = $this->createStateRepository($context, $draft);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
@@ -78,7 +78,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
             $interactionRepository,
             $stateRepository,
             $this->categoryEntryScreen($telegram, $stateRepository),
-            $this->translator()
+            $this->translator(),
         );
 
         return [$context, $draft, $handoff];
@@ -86,7 +86,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
 
     private function createStateRepository(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): UserInteractionStateRepository {
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
         $stateRepository->expects(self::once())->method('clear')->with($context->telegramUserId);
@@ -100,7 +100,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
                 self::assertSame($draft->draft->idempotencyKey, $returnContext->draftToken);
 
                 return true;
-            }
+            },
         ));
 
         return $stateRepository;
@@ -108,20 +108,20 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
 
     private function categoryEntryScreen(
         TelegramApiClientInterface $telegram,
-        UserInteractionStateRepository $stateRepository
+        UserInteractionStateRepository $stateRepository,
     ): CategoryEntryScreen {
         $utils = new CatalogFlowUtils(
             $telegram,
             $stateRepository,
             $this->createMock(MessageBusDispatcherInterface::class),
-            $this->translator()
+            $this->translator(),
         );
 
         return new CategoryEntryScreen(
             $utils,
             $this->createMock(CatalogRepositoryInterface::class),
             $this->createMock(CatalogSearchInterface::class),
-            new MapExceptionToTranslatableMessage([])
+            new MapExceptionToTranslatableMessage([]),
         );
     }
 
@@ -133,7 +133,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
             'Test family',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
 
         return new TelegramFamilyMemberContext($userContext, $family);

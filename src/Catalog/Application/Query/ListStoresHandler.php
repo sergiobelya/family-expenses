@@ -12,9 +12,8 @@ final readonly class ListStoresHandler
 {
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     /** @return Store[] */
     public function __invoke(ListStoresQuery $query): array

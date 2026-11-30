@@ -16,24 +16,23 @@ final readonly class ExpenseStoreCreationHandoff
         private UserInteractionStateRepository $stateRepository,
         private StoreEntryScreen $storeEntryScreen,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function start(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $prefillName = null
+        ?string $prefillName = null,
     ): void {
         $draftSession->interaction->setStep(ExpenseDraftStep::STORE, null, 'store');
         $this->draftService->pauseDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
             $draftSession->draft,
-            $draftSession->interaction
+            $draftSession->interaction,
         );
 
         $returnContext = [
@@ -52,13 +51,13 @@ final readonly class ExpenseStoreCreationHandoff
             $context,
             'create',
             prefill: $prefillName,
-            expenseReturnContext: $returnContext
+            expenseReturnContext: $returnContext,
         );
     }
 
     public function pauseMessage(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): string {
         return $this->translator->trans('expense.add.draft.paused_for_creation', [
             '%{expires_at}' => $draft->draft->expiresAt->format('Y-m-d H:i T'),

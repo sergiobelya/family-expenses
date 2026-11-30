@@ -16,8 +16,8 @@ final readonly class CurrencyCatalog
         sort($codes);
 
         return array_map(
-            fn (string $code): Currency => new Currency($code, $this->name($code, $locale)),
-            $codes
+            fn(string $code): Currency => new Currency($code, $this->name($code, $locale)),
+            $codes,
         );
     }
 
@@ -39,7 +39,7 @@ final readonly class CurrencyCatalog
                 return mb_stripos($currency->code, $normalizedQuery) !== false
                     || mb_stripos($currency->localizedName, $normalizedQuery) !== false
                     || mb_stripos($this->name($currency->code, 'en'), $normalizedQuery) !== false;
-            }
+            },
         ));
     }
 

@@ -14,7 +14,6 @@ final readonly class RenameStoreAliasCommand
         public StoreId $storeId,
         public StoreAliasId $aliasId,
         public UserId $updatedByUserId,
-        public string $alias
-    ) {
-    }
+        public string $alias,
+    ) {}
 }

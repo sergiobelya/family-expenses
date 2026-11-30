@@ -19,7 +19,7 @@ final readonly class InvitationCreated implements AuditableEventInterface
         public UserId $createdByUserId,
         public DateTimeImmutable $expiresAt,
         public ?int $maxUses,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

@@ -26,7 +26,7 @@ interface StoreCatalogRepositoryInterface
     public function findStoreAliasByDedupeKey(
         FamilyId $familyId,
         string $dedupeKey,
-        ?StoreAliasId $excludeAliasId = null
+        ?StoreAliasId $excludeAliasId = null,
     ): ?StoreAlias;
 
     /**

@@ -12,7 +12,6 @@ final readonly class RenameStoreCommand
         public FamilyId $familyId,
         public StoreId $storeId,
         public UserId $updatedByUserId,
-        public string $name
-    ) {
-    }
+        public string $name,
+    ) {}
 }

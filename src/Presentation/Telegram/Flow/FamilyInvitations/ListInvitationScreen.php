@@ -20,7 +20,7 @@ final readonly class ListInvitationScreen
         private InvitationUseRepositoryInterface $invitationUseRepository,
         private GetInvitationStatusLabel $getStatusLabel,
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function renderList(TelegramFamilyMemberContext $context): void
@@ -28,7 +28,7 @@ final readonly class ListInvitationScreen
         $activeFamily = $context->activeFamily;
         $invitations = $this->messageBusDispatcher->dispatchQuery(new GetFamilyInvitationsQuery(
             $activeFamily->getId(),
-            $context->user->getId()
+            $context->user->getId(),
         ));
 
         $builder = new InlineKeyboardBuilder();
@@ -39,7 +39,7 @@ final readonly class ListInvitationScreen
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $this->translator->trans('family.invite.empty_list'),
-                replyMarkup: $builder->toArray()
+                replyMarkup: $builder->toArray(),
             );
             return;
         }
@@ -72,7 +72,7 @@ final readonly class ListInvitationScreen
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: implode("\n", $lines),
-            replyMarkup: $builder->toArray()
+            replyMarkup: $builder->toArray(),
         );
     }
 

@@ -24,13 +24,12 @@ final readonly class ExpenseCategoryCreationReturn
         private ExpenseDraftScreen $draftScreen,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function handle(
         TelegramFamilyMemberContext $context,
         ?ExpenseCategoryCreationReturnContext $returnContext,
-        ?string $categoryIdValue
+        ?string $categoryIdValue,
     ): void {
         if ($returnContext === null || !$returnContext->matches($context)) {
             $this->showStaleMessage($context);
@@ -48,13 +47,13 @@ final readonly class ExpenseCategoryCreationReturn
     private function returnToDraft(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $categoryIdValue
+        ?string $categoryIdValue,
     ): void {
         if ($draftSession->draft->isExpired()) {
             $this->draftService->removeDraft(
                 $context->user->getId(),
                 $context->activeFamily->getId(),
-                $draftSession->draft->persistenceRevision
+                $draftSession->draft->persistenceRevision,
             );
             $this->draftScreen->showExpired($context, null, null, null);
             return;
@@ -73,12 +72,12 @@ final readonly class ExpenseCategoryCreationReturn
         $this->draftService->resumeDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
             $draftSession->draft,
-            $draftSession->interaction
+            $draftSession->interaction,
         );
         $this->continueWithCategory($context, $draftSession, $category);
     }
@@ -86,7 +85,7 @@ final readonly class ExpenseCategoryCreationReturn
     private function continueWithCategory(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        Category $category
+        Category $category,
     ): void {
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::CATEGORY) {
             $this->selectSingleCategory($context, $draftSession, $category);
@@ -99,15 +98,15 @@ final readonly class ExpenseCategoryCreationReturn
 
     private function findPausedDraft(
         TelegramFamilyMemberContext $context,
-        ExpenseCategoryCreationReturnContext $returnContext
+        ExpenseCategoryCreationReturnContext $returnContext,
     ): ?ExpenseDraftSession {
         $draft = $this->draftService->findDraft(
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $interaction = $this->interactionStateRepository->findInteractionState(
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         if (
             $draft === null
@@ -133,12 +132,12 @@ final readonly class ExpenseCategoryCreationReturn
 
     private function findCategory(
         TelegramFamilyMemberContext $context,
-        CategoryId $categoryId
+        CategoryId $categoryId,
     ): ?Category {
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
             $context->activeFamily->getId(),
-            $context->user->getId()
+            $context->user->getId(),
         ));
         foreach ($categories as $category) {
             if ($category->getId()->equals($categoryId)) {
@@ -152,7 +151,7 @@ final readonly class ExpenseCategoryCreationReturn
     private function selectSingleCategory(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        Category $category
+        Category $category,
     ): void {
         if ($draftSession->draft->amount === null) {
             $this->resumePicker($context, $draftSession);
@@ -171,7 +170,7 @@ final readonly class ExpenseCategoryCreationReturn
         $this->draftService->resumeDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $draftSession->interaction->setCategoryFlowState(null, 0);
         $draftSession->interaction->setStep($draftSession->interaction->returnStep === 'split_category_creation'
@@ -181,7 +180,7 @@ final readonly class ExpenseCategoryCreationReturn
             $context,
             $draftSession,
             $draftSession->interaction->cardMessageId,
-            'expense.add.category.unavailable_generic'
+            'expense.add.category.unavailable_generic',
         );
     }
 
@@ -189,7 +188,7 @@ final readonly class ExpenseCategoryCreationReturn
     {
         $this->telegramClient->sendMessage(
             $context->chatId,
-            $this->translator->trans('expense.add.callback.stale', [], null, $context->language)
+            $this->translator->trans('expense.add.callback.stale', [], null, $context->language),
         );
     }
 }

@@ -12,7 +12,7 @@ final readonly class FamilySettingsRenderer
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function render(TelegramFamilyMemberContext $context): void
@@ -47,7 +47,7 @@ final readonly class FamilySettingsRenderer
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: implode("\n", $lines),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 }

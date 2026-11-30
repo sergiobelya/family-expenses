@@ -11,9 +11,8 @@ final readonly class CatalogAccess
 {
     public function __construct(
         private FamilyMembershipInterface $familyMembership,
-        private FamilyCatalogLockInterface $lock
-    ) {
-    }
+        private FamilyCatalogLockInterface $lock,
+    ) {}
 
     public function assertMember(FamilyId $familyId, UserId $userId): void
     {

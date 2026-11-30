@@ -17,13 +17,13 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private TimezoneSelector $timezoneSelector,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         $userId = $context->telegramUserId;
         $data = $state->data;
@@ -39,7 +39,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
                 $userId,
                 'family_create',
                 'timezone_search',
-                $data + ['query' => '', 'page' => 0]
+                $data + ['query' => '', 'page' => 0],
             );
 
             $this->telegramClient->sendMessage(
@@ -47,7 +47,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
                 text: $this->translator->trans('selector.search_prompt'),
                 replyMarkup: (new InlineKeyboardBuilder())
                     ->button($this->translator->trans('common.back'), CallbackActions::FAMILY_CREATE_TIMEZONE_SELECT)
-                    ->toArray()
+                    ->toArray(),
             );
             return $newState;
         }
@@ -58,7 +58,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
                 $context,
                 $data,
                 (string) ($data['query'] ?? ''),
-                (int) ($data['page'] ?? 0)
+                (int) ($data['page'] ?? 0),
             );
         }
 
@@ -106,7 +106,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
             page: $page,
             backLabel: $this->translator->trans('common.cancel'),
             backCallback: CallbackActions::FAMILY_CREATE_CANCEL,
-            preferredTimezone: $suggestedTimezone
+            preferredTimezone: $suggestedTimezone,
         );
         $page = $selection['page'];
         $data['query'] = $query;
@@ -117,7 +117,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
             $context->telegramUserId,
             'family_create',
             'timezone',
-            $data
+            $data,
         );
 
         $this->telegramClient->sendMessage(
@@ -125,7 +125,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
             text: !$selection['has_results']
                 ? $this->translator->trans('selector.no_results')
                 : $this->translator->trans('family.create.step_timezone'),
-            replyMarkup: $selection['keyboard']
+            replyMarkup: $selection['keyboard'],
         );
 
         return $newState;

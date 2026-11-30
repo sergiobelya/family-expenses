@@ -76,7 +76,7 @@ final class ExpenseDraftRepositoryTest extends TestCase
 
         self::assertStringContainsString(
             "redis.call('SET', KEYS[1], ARGV[4])",
-            (string) $redis->commands[1][1]
+            (string) $redis->commands[1][1],
         );
     }
 
@@ -249,13 +249,9 @@ final class RecordingPredisClient implements ClientInterface
         throw new \LogicException('The options are not used by this test fake.');
     }
 
-    public function connect(): void
-    {
-    }
+    public function connect(): void {}
 
-    public function disconnect(): void
-    {
-    }
+    public function disconnect(): void {}
 
     public function getConnection(): ConnectionInterface
     {

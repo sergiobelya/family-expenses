@@ -14,7 +14,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:outbox:publish',
-    description: 'Publishes pending transactional outbox messages to the message broker'
+    description: 'Publishes pending transactional outbox messages to the message broker',
 )]
 final class PublishOutboxMessagesCommand extends Command implements SignalableCommandInterface
 {
@@ -22,7 +22,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
 
     public function __construct(
         private OutboxPublisherInterface $outboxPublisher,
-        private OutboxRepository $outboxRepository
+        private OutboxRepository $outboxRepository,
     ) {
         parent::__construct();
     }
@@ -68,7 +68,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
             $continuous ? 'continuous' : 'single-run',
             $batchSize,
             $maxMessages > 0 ? (string) $maxMessages : 'unlimited',
-            $timeLimit > 0 ? $timeLimit . 's' : 'unlimited'
+            $timeLimit > 0 ? $timeLimit . 's' : 'unlimited',
         ));
 
         do {
@@ -108,7 +108,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
         $io->success(sprintf(
             'Outbox publishing completed. Total published in session: %d. Pending remaining in queue: %d.',
             $totalPublished,
-            $pendingLeft
+            $pendingLeft,
         ));
 
         return Command::SUCCESS;

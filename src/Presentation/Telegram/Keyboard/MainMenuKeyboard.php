@@ -7,7 +7,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 readonly class MainMenuKeyboard
 {
     public function __construct(
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     /**

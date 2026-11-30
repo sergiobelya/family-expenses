@@ -11,7 +11,7 @@ final readonly class JoinFamilyByInvitationCommand
 
     public function __construct(
         string $token,
-        UserId $userId
+        UserId $userId,
     ) {
         $this->token = $token;
         $this->userId = $userId;

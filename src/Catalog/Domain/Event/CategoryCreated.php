@@ -11,7 +11,7 @@ final readonly class CategoryCreated extends CategoryChanged
         \App\Core\Domain\ValueObject\FamilyId $familyId,
         \App\Core\Domain\ValueObject\UserId $actorUserId,
         array $afterData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'category.created',
@@ -20,7 +20,7 @@ final readonly class CategoryCreated extends CategoryChanged
             actorUserId: $actorUserId,
             beforeData: null,
             afterData: $afterData,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

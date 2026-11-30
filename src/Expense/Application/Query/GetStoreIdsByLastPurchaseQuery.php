@@ -10,6 +10,5 @@ final readonly class GetStoreIdsByLastPurchaseQuery
     public function __construct(
         public FamilyId $familyId,
         public UserId $requestedByUserId,
-    ) {
-    }
+    ) {}
 }

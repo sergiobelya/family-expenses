@@ -17,7 +17,7 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
@@ -43,7 +43,7 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
 
         $members = $this->messageBusDispatcher->dispatchQuery(new GetFamilyMembersQuery(
             $activeFamily->getId(),
-            $context->user->getId()
+            $context->user->getId(),
         ));
 
         $lines = [
@@ -74,7 +74,7 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: implode("\n", $lines),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 

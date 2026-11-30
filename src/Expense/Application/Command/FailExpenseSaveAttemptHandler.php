@@ -14,8 +14,7 @@ final readonly class FailExpenseSaveAttemptHandler
     public function __construct(
         private ExpenseAuthorizationService $authorization,
         private ExpenseSaveAttemptRepositoryInterface $attempts,
-    ) {
-    }
+    ) {}
 
     public function __invoke(FailExpenseSaveAttemptCommand $command): void
     {

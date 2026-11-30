@@ -11,7 +11,6 @@ final readonly class DeleteCategoryCommand
     public function __construct(
         public FamilyId $familyId,
         public CategoryId $categoryId,
-        public UserId $deletedByUserId
-    ) {
-    }
+        public UserId $deletedByUserId,
+    ) {}
 }

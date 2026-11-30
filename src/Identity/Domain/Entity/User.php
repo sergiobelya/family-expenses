@@ -26,7 +26,7 @@ class User extends AggregateRoot
         int $telegramUserId,
         string $language = UserLanguage::ENGLISH->value,
         ?UserId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id ?? UserId::generate();
         $this->telegramUserId = $telegramUserId;
@@ -39,14 +39,14 @@ class User extends AggregateRoot
         int $telegramUserId,
         string $language = UserLanguage::ENGLISH->value,
         ?UserId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $user = new self($telegramUserId, $language, $id, $now);
         $user->recordEvent(new UserCreated(
             $user->getId(),
             $telegramUserId,
             $user->getLanguage(),
-            $user->getCreatedAt()
+            $user->getCreatedAt(),
         ));
 
         return $user;
@@ -78,7 +78,7 @@ class User extends AggregateRoot
                 $this->getId(),
                 $oldLanguage,
                 $this->language->value,
-                $this->updatedAt
+                $this->updatedAt,
             ));
         }
     }
@@ -104,7 +104,7 @@ class User extends AggregateRoot
                 $this->getId(),
                 $oldFamilyId,
                 $newFamilyId,
-                $this->updatedAt
+                $this->updatedAt,
             ));
         }
     }

@@ -33,7 +33,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
     {
         $found = $this->entityManager->getConnection()->fetchOne(
             'SELECT id FROM families WHERE id = CAST(:id AS UUID) FOR NO KEY UPDATE',
-            ['id' => (string) $familyId]
+            ['id' => (string) $familyId],
         );
         if ($found === false) {
             throw FamilyNotFoundException::withId((string) $familyId);
@@ -95,7 +95,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
     public function findCategoryByDedupeKey(
         FamilyId $familyId,
         string $dedupeKey,
-        ?CategoryId $excludeCategoryId = null
+        ?CategoryId $excludeCategoryId = null,
     ): ?Category {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('category')
@@ -115,7 +115,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
     public function findStoreAliasByDedupeKey(
         FamilyId $familyId,
         string $dedupeKey,
-        ?StoreAliasId $excludeAliasId = null
+        ?StoreAliasId $excludeAliasId = null,
     ): ?StoreAlias {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('alias')

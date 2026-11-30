@@ -87,7 +87,7 @@ final readonly class ExpenseDraftSerializer
             currencySearchQuery: isset($state['currency_search_query']) ? (string) $state['currency_search_query'] : null,
             currencyPage: max(0, (int) ($state['currency_page'] ?? 0)),
             categoryFlow: ExpenseDraftCategoryState::fromArray(
-                is_array($state['category_flow'] ?? null) ? $state['category_flow'] : []
+                is_array($state['category_flow'] ?? null) ? $state['category_flow'] : [],
             ),
             updatedAt: $this->parseRequiredDate($state['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
             draftUpdatedAt: $this->parseDate($state['draft_updated_at'] ?? $state['updated_at'] ?? null),
@@ -145,7 +145,7 @@ final readonly class ExpenseDraftSerializer
             'amount' => $draft->amount,
             'currency' => $draft->currency,
             'category_allocations' => array_map(
-                static fn (ExpenseAllocationData $allocation): array => [
+                static fn(ExpenseAllocationData $allocation): array => [
                     'category_id' => $allocation->categoryId->toRfc4122(),
                     'amount' => $allocation->amount,
                 ],

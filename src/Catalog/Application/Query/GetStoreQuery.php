@@ -12,6 +12,5 @@ final readonly class GetStoreQuery
         public FamilyId $familyId,
         public UserId $requestedByUserId,
         public StoreId $storeId,
-    ) {
-    }
+    ) {}
 }

@@ -32,8 +32,7 @@ class ExpenseSaveAttempt
         public ?DateTimeImmutable $completedAt,
         /** @var array<string, mixed> */
         public array $snapshot = [],
-    ) {
-    }
+    ) {}
 
     /**
      * @param array<string, mixed> $snapshot

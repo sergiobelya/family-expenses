@@ -8,7 +8,7 @@ class FamilyNotFoundException extends RuntimeException
 {
     public function __construct(
         public readonly string $familyId,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         parent::__construct('Family was not found.', 0, $previous);
     }

@@ -9,6 +9,6 @@ interface ExpenseCategoryCreationInterface
     public function start(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $prefillName = null
+        ?string $prefillName = null,
     ): void;
 }

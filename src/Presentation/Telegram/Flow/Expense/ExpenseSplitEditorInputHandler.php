@@ -16,26 +16,25 @@ final readonly class ExpenseSplitEditorInputHandler
         private ExpenseSplitEditorScreen $screen,
         private ExpenseSplitCalculator $calculator,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function handle(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $text
+        string $text,
     ): ExpenseDraftSession {
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::SPLIT_SEARCH) {
             $query = trim($text);
             $draftSession->interaction->setCategoryFlowState(
                 $query === '' ? null : $query,
                 0,
-                useRemaining: $draftSession->interaction->categoryFlow->useRemaining
+                useRemaining: $draftSession->interaction->categoryFlow->useRemaining,
             );
             $this->screen->render(
                 $context,
                 $draftSession,
                 $draftSession->interaction->cardMessageId,
-                $query === '' ? 'expense.add.category.search.empty' : null
+                $query === '' ? 'expense.add.category.search.empty' : null,
             );
 
             return $draftSession;
@@ -50,7 +49,7 @@ final readonly class ExpenseSplitEditorInputHandler
     private function handleAmount(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $rawAmount
+        string $rawAmount,
     ): ExpenseDraftSession {
         $currency = $this->calculator->currency($context, $draftSession);
         try {

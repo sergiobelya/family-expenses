@@ -31,7 +31,7 @@ class CreateFamilyHandlerTest extends TestCase
             name: 'Our Family',
             timezone: 'Europe/Kyiv',
             defaultExpenseCurrency: 'UAH',
-            reportingCurrency: 'USD'
+            reportingCurrency: 'USD',
         );
 
         $family = $handler($command);

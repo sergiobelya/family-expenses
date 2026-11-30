@@ -15,9 +15,8 @@ final readonly class CreateStoreHandler
 {
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(CreateStoreCommand $command): Store
     {

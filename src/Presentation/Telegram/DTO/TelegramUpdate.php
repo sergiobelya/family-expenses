@@ -20,7 +20,7 @@ final readonly class TelegramUpdate
         public ?string $callbackQueryId,
         public ?string $callbackData,
         public ?int $callbackMessageId,
-        public array $raw = []
+        public array $raw = [],
     ) {}
 
     /**
@@ -97,7 +97,7 @@ final readonly class TelegramUpdate
             callbackQueryId: $callbackQueryId,
             callbackData: $callbackData,
             callbackMessageId: $callbackMessageId,
-            raw: $data
+            raw: $data,
         );
     }
 

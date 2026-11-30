@@ -8,9 +8,7 @@ use Stringable;
 
 final readonly class FamilyName implements Stringable
 {
-    private function __construct(private string $value)
-    {
-    }
+    private function __construct(private string $value) {}
 
     public static function fromString(string $value): self
     {

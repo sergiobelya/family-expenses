@@ -39,7 +39,7 @@ final class Store extends AggregateRoot
         StoreName $name,
         ?CategoryId $defaultCategoryId,
         ?StoreId $id,
-        DateTimeImmutable $now
+        DateTimeImmutable $now,
     ) {
         $this->id = $id ?? StoreId::generate();
         $this->name = $name;
@@ -55,7 +55,7 @@ final class Store extends AggregateRoot
         StoreName $name,
         UserId $createdByUserId,
         ?StoreId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $store = new self(
@@ -63,14 +63,14 @@ final class Store extends AggregateRoot
             $name,
             null,
             $id,
-            $now
+            $now,
         );
         $store->recordEvent(new StoreCreated(
             entityId: $store->getId(),
             familyId: $store->getFamilyId(),
             actorUserId: $createdByUserId,
             afterData: $store->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
 
         return $store;
@@ -127,14 +127,14 @@ final class Store extends AggregateRoot
             actorUserId: $actorUserId,
             beforeData: $before,
             afterData: $this->snapshot(),
-            occurredAt: $this->updatedAt
+            occurredAt: $this->updatedAt,
         ));
     }
 
     public function setDefaultCategory(
         ?CategoryId $categoryId,
         UserId $actorUserId,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): void {
         $newCategoryId = $categoryId;
         if (
@@ -154,7 +154,7 @@ final class Store extends AggregateRoot
             actorUserId: $actorUserId,
             beforeData: $before,
             afterData: $this->snapshot(),
-            occurredAt: $this->updatedAt
+            occurredAt: $this->updatedAt,
         ));
     }
 
@@ -167,7 +167,7 @@ final class Store extends AggregateRoot
                 familyId: $this->getFamilyId(),
                 actorUserId: $actorUserId,
                 beforeData: $alias->snapshot(),
-                occurredAt: $now
+                occurredAt: $now,
             ));
         }
         $this->aliases = new ArrayCollection();
@@ -176,7 +176,7 @@ final class Store extends AggregateRoot
             familyId: $this->getFamilyId(),
             actorUserId: $actorUserId,
             beforeData: $this->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
     }
 
@@ -187,7 +187,7 @@ final class Store extends AggregateRoot
             $this->familyId,
             $this,
             $name,
-            now: $now
+            now: $now,
         );
         $this->aliases->add($storeAlias);
         $this->recordEvent(new StoreAliasCreated(
@@ -195,7 +195,7 @@ final class Store extends AggregateRoot
             familyId: $this->getFamilyId(),
             actorUserId: $actorUserId,
             afterData: $storeAlias->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
 
         return $storeAlias;
@@ -217,7 +217,7 @@ final class Store extends AggregateRoot
             actorUserId: $actorUserId,
             beforeData: $before,
             afterData: $alias->snapshot(),
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         ));
 
         return $alias;
@@ -233,7 +233,7 @@ final class Store extends AggregateRoot
             familyId: $this->getFamilyId(),
             actorUserId: $actorUserId,
             beforeData: $alias->snapshot(),
-            occurredAt: $now
+            occurredAt: $now,
         ));
     }
 

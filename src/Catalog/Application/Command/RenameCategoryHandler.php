@@ -15,9 +15,8 @@ final readonly class RenameCategoryHandler
 {
     public function __construct(
         private CategoryCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(RenameCategoryCommand $command): Category
     {
@@ -32,7 +31,7 @@ final readonly class RenameCategoryHandler
         $conflict = $this->catalog->findCategoryByDedupeKey(
             $familyId,
             $name->getDedupeKey(),
-            $category->getId()
+            $category->getId(),
         );
         if ($conflict !== null) {
             throw new CatalogNameConflictException('category', (string) $conflict->getName());

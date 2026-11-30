@@ -25,9 +25,7 @@ use App\Expense\Application\Validation\ExpenseAmountValidator;
  */
 final readonly class AmountParser
 {
-    public function __construct(private ExpenseAmountValidator $amountValidator)
-    {
-    }
+    public function __construct(private ExpenseAmountValidator $amountValidator) {}
 
     /**
      * Parses a raw text input and returns a validated MoneyAmount.
@@ -53,7 +51,7 @@ final readonly class AmountParser
         // After regex check, $normalized is guaranteed to be a numeric-string (digits with optional decimal)
         $amount = MoneyAmount::fromDecimalWithValidation(
             $normalized,
-            CurrencyCode::fromString($currencyCode)
+            CurrencyCode::fromString($currencyCode),
         );
         $this->amountValidator->validate($amount);
 
@@ -66,7 +64,7 @@ final readonly class AmountParser
         $fraction = explode('.', $normalized, 2)[1] ?? '';
 
         return strlen($fraction) > MoneyAmount::getMaxPrecision(
-            (string) CurrencyCode::fromString($currencyCode)
+            (string) CurrencyCode::fromString($currencyCode),
         );
     }
 }

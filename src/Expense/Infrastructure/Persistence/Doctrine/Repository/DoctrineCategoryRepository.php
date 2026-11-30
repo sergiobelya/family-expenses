@@ -11,9 +11,8 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class DoctrineCategoryRepository implements CategoryRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
     public function findById(CategoryId $id, FamilyId $familyId): ?ExpenseCategory
     {

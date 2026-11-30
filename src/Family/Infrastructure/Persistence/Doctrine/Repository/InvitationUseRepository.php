@@ -12,9 +12,8 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class InvitationUseRepository implements InvitationUseRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
     public function countByInvitationId(FamilyId $familyId, InvitationId $invitationId): int
     {
@@ -28,7 +27,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
             [
                 'familyId' => (string) $familyId,
                 'invitationId' => (string) $invitationId,
-            ]
+            ],
         );
     }
 
@@ -47,7 +46,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
                 'familyId' => (string) $familyId,
                 'invitationId' => (string) $invitationId,
                 'userId' => (string) $userId,
-            ]
+            ],
         ) !== false;
     }
 
@@ -77,7 +76,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
                 'joinedUserId' => (string) $use->getJoinedUserId(),
                 'usedAt' => $use->getUsedAt()->format(\DateTimeInterface::ATOM),
                 'familyId' => (string) $familyId,
-            ]
+            ],
         );
 
         return $affected > 0;

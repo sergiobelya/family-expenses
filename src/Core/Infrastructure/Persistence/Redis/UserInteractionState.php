@@ -12,9 +12,8 @@ final readonly class UserInteractionState
         public string $flow,
         public string $step,
         public array $data = [],
-        public int $updatedAt = 0
-    ) {
-    }
+        public int $updatedAt = 0,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -40,7 +39,7 @@ final readonly class UserInteractionState
             flow: (string) ($payload['flow'] ?? ''),
             step: (string) ($payload['step'] ?? ''),
             data: (array) ($payload['data'] ?? []),
-            updatedAt: (int) ($payload['updated_at'] ?? time())
+            updatedAt: (int) ($payload['updated_at'] ?? time()),
         );
     }
 }

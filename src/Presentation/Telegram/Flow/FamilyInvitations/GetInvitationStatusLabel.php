@@ -10,9 +10,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class GetInvitationStatusLabel
 {
     public function __construct(
-        private TranslatorInterface $translator
-    ) {
-    }
+        private TranslatorInterface $translator,
+    ) {}
 
     public function __invoke(Invitation $inv, int $usesCount): string
     {

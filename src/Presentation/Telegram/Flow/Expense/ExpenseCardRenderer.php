@@ -25,8 +25,7 @@ final readonly class ExpenseCardRenderer
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
         private MoneyAmountFormatter $amountFormatter,
-    ) {
-    }
+    ) {}
 
     /**
      * Renders the expense card and sends or edits the Telegram message.

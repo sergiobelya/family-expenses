@@ -16,8 +16,7 @@ final readonly class ExpenseCategoryPickerScreen
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseCategoryPickerPresentation $presentation,
         private ExpenseDraftScreen $draftScreen,
-    ) {
-    }
+    ) {}
 
     public function render(
         TelegramFamilyMemberContext $context,
@@ -53,7 +52,7 @@ final readonly class ExpenseCategoryPickerScreen
             $categories = $this->messageBusDispatcher->dispatchQuery(new SearchCategoriesQuery(
                 $context->activeFamily->getId(),
                 $context->user->getId(),
-                $draftSession->interaction->categoryFlow->searchQuery
+                $draftSession->interaction->categoryFlow->searchQuery,
             ));
 
             return $categories;
@@ -62,7 +61,7 @@ final readonly class ExpenseCategoryPickerScreen
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
             $context->activeFamily->getId(),
-            $context->user->getId()
+            $context->user->getId(),
         ));
 
         return $categories;

@@ -24,7 +24,7 @@ abstract readonly class CatalogEntityChanged implements AuditableEventInterface
         private UserId $actorUserId,
         private ?array $beforeData,
         private ?array $afterData,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }

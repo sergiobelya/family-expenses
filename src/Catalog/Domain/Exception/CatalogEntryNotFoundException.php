@@ -9,7 +9,7 @@ final class CatalogEntryNotFoundException extends RuntimeException
     public function __construct(
         public readonly string $entityType,
         public readonly string $entityId,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         parent::__construct('Catalog entry was not found in this family.', 0, $previous);
     }

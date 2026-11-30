@@ -11,9 +11,8 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
     public function save(Expense $expense): void
     {

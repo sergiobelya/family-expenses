@@ -11,7 +11,7 @@ final readonly class CurrencyCode
     private const array SUPPORTED = [
         'ALL', 'AMD', 'AZN', 'BAM', 'CAD', 'CHF', 'CZK', 'DKK', 'EUR', 'GBP',
         'GEL', 'HUF', 'ISK', 'KZT', 'MDL', 'MKD', 'NOK', 'PLN', 'RON', 'RSD',
-        'SEK', 'TRY', 'UAH', 'USD'
+        'SEK', 'TRY', 'UAH', 'USD',
     ];
 
     public string $value;

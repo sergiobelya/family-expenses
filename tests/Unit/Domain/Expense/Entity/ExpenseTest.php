@@ -45,11 +45,11 @@ final class ExpenseTest extends TestCase
         return [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-                MoneyAmount::fromDecimal('60.00', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('60.00', CurrencyCode::fromString('PLN')),
             ),
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Transport', $this->familyId),
-                MoneyAmount::fromDecimal('40.50', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('40.50', CurrencyCode::fromString('PLN')),
             ),
         ];
     }
@@ -64,7 +64,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $allocations,
-            now: $this->now
+            now: $this->now,
         );
 
         $this->assertInstanceOf(ExpenseId::class, $expense->getId());
@@ -90,7 +90,7 @@ final class ExpenseTest extends TestCase
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
             id: $expectedId,
-            now: $this->now
+            now: $this->now,
         );
 
         $this->assertTrue($expense->getId()->equals($expectedId));
@@ -105,7 +105,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
 
         $events = array_values(iterator_to_array($expense->releaseEvents()));
@@ -125,7 +125,7 @@ final class ExpenseTest extends TestCase
         $allocations = [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-                MoneyAmount::fromDecimal('50.00', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('50.00', CurrencyCode::fromString('PLN')),
             ),
         ];
 
@@ -137,7 +137,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $allocations,
-            now: $this->now
+            now: $this->now,
         );
     }
 
@@ -146,11 +146,11 @@ final class ExpenseTest extends TestCase
         $allocations = [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-                MoneyAmount::fromDecimal('80.00', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('80.00', CurrencyCode::fromString('PLN')),
             ),
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Transport', $this->familyId),
-                MoneyAmount::fromDecimal('80.00', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('80.00', CurrencyCode::fromString('PLN')),
             ),
         ];
 
@@ -162,7 +162,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $allocations,
-            now: $this->now
+            now: $this->now,
         );
     }
 
@@ -171,7 +171,7 @@ final class ExpenseTest extends TestCase
         $allocations = [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-                $this->amount
+                $this->amount,
             ),
         ];
 
@@ -182,7 +182,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $allocations,
-            now: $this->now
+            now: $this->now,
         );
 
         $this->assertCount(1, $expense->getAllocations());
@@ -197,7 +197,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
         iterator_to_array($expense->releaseEvents());
 
@@ -207,7 +207,7 @@ final class ExpenseTest extends TestCase
         $newAllocations = [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Entertainment', $this->familyId),
-                MoneyAmount::fromDecimal('200.00', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('200.00', CurrencyCode::fromString('PLN')),
             ),
         ];
         $newNow = new DateTimeImmutable('2026-02-01 13:00:00', new DateTimeZone('UTC'));
@@ -218,7 +218,7 @@ final class ExpenseTest extends TestCase
             purchaseDate: $newDate,
             allocations: $newAllocations,
             actorUserId: $this->userId,
-            now: $newNow
+            now: $newNow,
         );
 
         $this->assertTrue($expense->getStore()->getId()->equals($newStore->getId()));
@@ -238,14 +238,14 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
         iterator_to_array($expense->releaseEvents());
 
         $newAllocations = [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-                MoneyAmount::fromDecimal('100.50', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('100.50', CurrencyCode::fromString('PLN')),
             ),
         ];
 
@@ -255,7 +255,7 @@ final class ExpenseTest extends TestCase
             purchaseDate: $this->now,
             allocations: $newAllocations,
             actorUserId: $this->userId,
-            now: $this->now
+            now: $this->now,
         );
 
         $events = array_values(iterator_to_array($expense->releaseEvents()));
@@ -274,14 +274,14 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
         iterator_to_array($expense->releaseEvents());
 
         $badAllocations = [
             new ExpenseAllocation(
                 new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-                MoneyAmount::fromDecimal('10.00', CurrencyCode::fromString('PLN'))
+                MoneyAmount::fromDecimal('10.00', CurrencyCode::fromString('PLN')),
             ),
         ];
 
@@ -292,7 +292,7 @@ final class ExpenseTest extends TestCase
             purchaseDate: $this->now,
             allocations: $badAllocations,
             actorUserId: $this->userId,
-            now: $this->now
+            now: $this->now,
         );
     }
 
@@ -305,7 +305,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
         iterator_to_array($expense->releaseEvents());
 
@@ -325,7 +325,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
         iterator_to_array($expense->releaseEvents());
 
@@ -347,7 +347,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
         iterator_to_array($expense->releaseEvents());
 
@@ -373,7 +373,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $allocations,
-            now: $this->now
+            now: $this->now,
         );
 
         foreach ($expense->getAllocations() as $allocation) {
@@ -390,12 +390,12 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
 
         $newAllocation = new ExpenseAllocation(
             new ExpenseCategory(CategoryId::generate(), 'Food', $this->familyId),
-            MoneyAmount::fromDecimal('100.50', CurrencyCode::fromString('PLN'))
+            MoneyAmount::fromDecimal('100.50', CurrencyCode::fromString('PLN')),
         );
         $expense->setAllocations([$newAllocation]);
 
@@ -411,7 +411,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
 
         $this->assertSame($this->now, $expense->getCreatedAt());
@@ -427,7 +427,7 @@ final class ExpenseTest extends TestCase
             amount: $this->amount,
             purchaseDate: $this->now,
             allocations: $this->createValidAllocations(),
-            now: $this->now
+            now: $this->now,
         );
 
         $retrievedAmount = $expense->getAmount();

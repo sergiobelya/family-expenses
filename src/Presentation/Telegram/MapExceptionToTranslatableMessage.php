@@ -19,9 +19,8 @@ final readonly class MapExceptionToTranslatableMessage
      */
     public function __construct(
         #[AutowireIterator('app.exception_mapper')]
-        private iterable $mappers
-    ) {
-    }
+        private iterable $mappers,
+    ) {}
 
     /**
      * Map an exception to a TranslatableMessage.

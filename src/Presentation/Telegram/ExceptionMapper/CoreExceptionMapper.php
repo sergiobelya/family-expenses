@@ -35,14 +35,14 @@ final readonly class CoreExceptionMapper implements ExceptionMapperInterface
             ErrorType::MONEY_AMOUNT_NOT_POSITIVE => new TranslatableMessage('expense.amount.not_positive'),
             ErrorType::MONEY_AMOUNT_TOO_LARGE => new TranslatableMessage(
                 'expense.amount.too_large',
-                ['%{maxAmount}' => number_format($exception->properties['maxAmount'] ?? 100_000_000, 0, '.', ',')]
+                ['%{maxAmount}' => number_format($exception->properties['maxAmount'] ?? 100_000_000, 0, '.', ',')],
             ),
             ErrorType::MONEY_AMOUNT_TOO_PRECISE => new TranslatableMessage(
                 'expense.amount.too_precise',
                 [
                     '%{precision}' => $exception->properties['maxPrecision'] ?? 2,
                     '%count%' => $exception->properties['maxPrecision'] ?? 2,
-                ]
+                ],
             ),
             ErrorType::MONEY_AMOUNT_TOO_PRECISE_ZERO => new TranslatableMessage('expense.amount.too_precise_zero'),
             ErrorType::EXPENSE_ALLOCATION_EMPTY => new TranslatableMessage('expense.add.split.error.empty'),

@@ -12,9 +12,8 @@ final readonly class RemoveStoreAliasHandler
 {
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(RemoveStoreAliasCommand $command): void
     {

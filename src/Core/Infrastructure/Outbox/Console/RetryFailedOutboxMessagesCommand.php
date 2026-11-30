@@ -13,13 +13,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:outbox:retry-failed',
-    description: 'Makes one publishing attempt for each selected failed outbox message'
+    description: 'Makes one publishing attempt for each selected failed outbox message',
 )]
 final class RetryFailedOutboxMessagesCommand extends Command
 {
     public function __construct(
         private OutboxRepository $outboxRepository,
-        private OutboxPublisherInterface $outboxPublisher
+        private OutboxPublisherInterface $outboxPublisher,
     ) {
         parent::__construct();
     }
@@ -52,7 +52,7 @@ final class RetryFailedOutboxMessagesCommand extends Command
             'Attempted %d failed outbox message(s): %d published, %d still failed.',
             count($messages),
             $publishedCount,
-            count($messages) - $publishedCount
+            count($messages) - $publishedCount,
         ));
 
         return Command::SUCCESS;

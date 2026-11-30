@@ -19,8 +19,7 @@ final readonly class ExpenseSplitAllocationValidation
         private ExpenseAllocationValidator $allocationValidator,
         private ExpenseAllocationCountValidator $allocationCountValidator,
         private CoreExceptionMapper $exceptionMapper,
-    ) {
-    }
+    ) {}
 
     public function canAddRow(ExpenseDraftSession $draftSession): bool
     {
@@ -55,7 +54,7 @@ final readonly class ExpenseSplitAllocationValidation
         }
         $total = MoneyAmount::fromDecimalWithValidation(
             $draftSession->draft->amount,
-            CurrencyCode::fromString($this->calculator->currency($context, $draftSession))
+            CurrencyCode::fromString($this->calculator->currency($context, $draftSession)),
         );
         $this->allocationValidator->validate($total, $draftSession->draft->categoryAllocations);
     }

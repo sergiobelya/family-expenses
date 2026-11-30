@@ -26,7 +26,7 @@ class InvitationTest extends TestCase
             createdByUserId: new UserId($userId),
             tokenHash: $tokenHash,
             maxUses: 2,
-            now: $now
+            now: $now,
         );
 
         $this->assertFalse($invitation->isExpired($now));
@@ -53,7 +53,7 @@ class InvitationTest extends TestCase
             familyId: new FamilyId(Uuid::v7()),
             createdByUserId: new UserId(Uuid::v7()),
             tokenHash: 'hash',
-            maxUses: 0
+            maxUses: 0,
         );
     }
 }

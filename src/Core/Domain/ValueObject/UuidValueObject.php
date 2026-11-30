@@ -7,9 +7,7 @@ use Symfony\Component\Uid\Uuid;
 
 abstract readonly class UuidValueObject implements Stringable
 {
-    final public function __construct(protected Uuid $uuid)
-    {
-    }
+    final public function __construct(protected Uuid $uuid) {}
 
     public static function fromString(string $value): static
     {

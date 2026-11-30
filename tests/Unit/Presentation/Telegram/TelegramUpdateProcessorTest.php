@@ -55,7 +55,7 @@ class TelegramUpdateProcessorTest extends TestCase
     {
         $processor = new TelegramUpdateProcessor(
             $this->createMock(TelegramUpdateRouter::class),
-            $this->createMock(TelegramUpdateInboxRepository::class)
+            $this->createMock(TelegramUpdateInboxRepository::class),
         );
 
         $this->expectException(InvalidArgumentException::class);

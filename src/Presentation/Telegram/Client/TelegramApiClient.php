@@ -17,7 +17,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
     public function __construct(
         string $botToken,
         HttpClientInterface $httpClient,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
     ) {
         $this->botToken = $botToken;
         $this->httpClient = $httpClient;
@@ -28,7 +28,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         int|string $chatId,
         string $text,
         ?array $replyMarkup = null,
-        string $parseMode = 'HTML'
+        string $parseMode = 'HTML',
     ): array {
         $payload = [
             'chat_id' => $chatId,
@@ -54,7 +54,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         if (!($response['ok'] ?? false) || !is_array($response['result'] ?? null)) {
             throw new RuntimeException(sprintf(
                 'Telegram getUpdates failed: %s',
-                $response['description'] ?? 'invalid API response'
+                $response['description'] ?? 'invalid API response',
             ));
         }
 
@@ -81,7 +81,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         int $messageId,
         string $text,
         ?array $replyMarkup = null,
-        string $parseMode = 'HTML'
+        string $parseMode = 'HTML',
     ): array {
         $payload = [
             'chat_id' => $chatId,
@@ -100,7 +100,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
     public function answerCallbackQuery(
         string $callbackQueryId,
         ?string $text = null,
-        bool $showAlert = false
+        bool $showAlert = false,
     ): bool {
         $payload = [
             'callback_query_id' => $callbackQueryId,

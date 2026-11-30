@@ -29,7 +29,7 @@ final class OutboxMessage
         array $payload,
         OutboxMessageStatus $status = OutboxMessageStatus::PENDING,
         ?Uuid $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id === null ? OutboxMessageId::generate() : OutboxMessageId::fromString((string) $id);
         $this->eventType = $eventType;

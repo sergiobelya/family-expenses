@@ -33,7 +33,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
         private FamilyMemberRepositoryInterface $familyMemberRepository,
         private InvitationTokenGenerator $tokenGenerator,
         private MainMenuKeyboard $mainMenuKeyboard,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
@@ -61,7 +61,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             try {
                 $result = $this->messageBusDispatcher->dispatchCommand(new JoinFamilyByInvitationCommand(
                     token: $plainToken,
-                    userId: $context->user->getId()
+                    userId: $context->user->getId(),
                 ));
                 $family = $result['family'];
 
@@ -73,12 +73,12 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
                     text: $msg,
-                    replyMarkup: $this->mainMenuKeyboard->build(false)
+                    replyMarkup: $this->mainMenuKeyboard->build(false),
                 );
-            } catch (InvitationNotFoundException | InvitationExpiredException | InvitationRevokedException | InvitationLimitExceededException | FamilyNotFoundException) {
+            } catch (InvitationNotFoundException|InvitationExpiredException|InvitationRevokedException|InvitationLimitExceededException|FamilyNotFoundException) {
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
-                    text: $this->translator->trans('family.join.invalid_or_expired')
+                    text: $this->translator->trans('family.join.invalid_or_expired'),
                 );
             }
             return;
@@ -92,7 +92,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             if ($invitation === null || !$invitation->isActive()) {
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
-                    text: $this->translator->trans('family.join.invalid_or_expired')
+                    text: $this->translator->trans('family.join.invalid_or_expired'),
                 );
                 return;
             }
@@ -100,12 +100,12 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             if ($invitation->getMaxUses() !== null) {
                 $usesCount = $this->invitationUseRepository->countByInvitationId(
                     $invitation->getFamilyId(),
-                    $invitation->getId()
+                    $invitation->getId(),
                 );
                 if ($usesCount >= $invitation->getMaxUses()) {
                     $this->telegramClient->sendMessage(
                         chatId: $context->chatId,
-                        text: $this->translator->trans('family.join.invalid_or_expired')
+                        text: $this->translator->trans('family.join.invalid_or_expired'),
                     );
                     return;
                 }
@@ -115,7 +115,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             if ($family === null) {
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
-                    text: $this->translator->trans('family.join.invalid_or_expired')
+                    text: $this->translator->trans('family.join.invalid_or_expired'),
                 );
                 return;
             }
@@ -123,7 +123,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             // Check if already a member
             $member = $this->familyMemberRepository->findByFamilyAndUser(
                 $family->getId(),
-                $context->user->getId()
+                $context->user->getId(),
             );
             if ($member !== null && $member->isActive()) {
                 $alreadyMemberMsg = $this->translator->trans('family.join.already_member', [
@@ -137,7 +137,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
                     text: $alreadyMemberMsg,
-                    replyMarkup: $kb
+                    replyMarkup: $kb,
                 );
                 return;
             }
@@ -154,7 +154,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $confirmMsg,
-                replyMarkup: $kb
+                replyMarkup: $kb,
             );
         }
     }

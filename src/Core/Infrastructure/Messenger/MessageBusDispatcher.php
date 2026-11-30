@@ -16,8 +16,7 @@ final readonly class MessageBusDispatcher implements MessageBusDispatcherInterfa
     public function __construct(
         private MessageBusInterface $commandBus,
         private MessageBusInterface $queryBus,
-    ) {
-    }
+    ) {}
 
     /**
      * Dispatch a command and return the handler result.

@@ -83,14 +83,14 @@ class CallbackDataLengthTest extends TestCase
                     '%s = "%s" (%d chars)',
                     $name,
                     $value,
-                    $length
+                    $length,
                 );
             }
         }
 
         self::assertEmpty(
             $violations,
-            'Static callback data exceeds 64-byte limit: ' . implode('; ', $violations)
+            'Static callback data exceeds 64-byte limit: ' . implode('; ', $violations),
         );
     }
 
@@ -112,7 +112,7 @@ class CallbackDataLengthTest extends TestCase
                     $violations[] = sprintf(
                         '"%s" = %d chars (static, no UUID)',
                         $prefix,
-                        $length
+                        $length,
                     );
                 }
                 continue;
@@ -126,14 +126,14 @@ class CallbackDataLengthTest extends TestCase
                     '"%s" + UUID = %d chars (prefix: %d, UUID: 36)',
                     $prefix,
                     $length,
-                    strlen($prefix)
+                    strlen($prefix),
                 );
             }
         }
 
         self::assertEmpty(
             $violations,
-            'Callback data with UUID exceeds 64-byte limit: ' . implode('; ', $violations)
+            'Callback data with UUID exceeds 64-byte limit: ' . implode('; ', $violations),
         );
     }
 
@@ -164,7 +164,7 @@ class CallbackDataLengthTest extends TestCase
 
         self::assertEmpty(
             $missing,
-            'UUID prefix list may be missing: ' . implode('; ', $missing)
+            'UUID prefix list may be missing: ' . implode('; ', $missing),
         );
     }
 }

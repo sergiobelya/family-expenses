@@ -24,13 +24,13 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private MainMenuKeyboard $mainMenuKeyboard,
         private TranslatorInterface $translator,
-        private MapExceptionToTranslatableMessage $exceptionToTranslation
+        private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
         if ($update->callbackData !== CallbackActions::FAMILY_CREATE_SUBMIT) {
             return null;
@@ -45,7 +45,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
                 timezone: (string) $data['timezone'],
                 defaultExpenseCurrency: (string) $data['default_currency'],
                 reportingCurrency: (string) $data['reporting_currency'],
-                defaultExchangeRateProvider: (string) ($data['provider'] ?? 'nbp')
+                defaultExchangeRateProvider: (string) ($data['provider'] ?? 'nbp'),
             ));
 
             $this->stateRepository->clear($context->telegramUserId);
@@ -57,18 +57,18 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $successMsg,
-                replyMarkup: $this->mainMenuKeyboard->build(false)
+                replyMarkup: $this->mainMenuKeyboard->build(false),
             );
         } catch (InvalidValueException $e) {
             $this->stateRepository->set(new UserInteractionState(
                 $context->telegramUserId,
                 'family_create',
                 'name',
-                $data
+                $data,
             ));
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
-                text: ($this->exceptionToTranslation)($e)->trans($this->translator, $context->language)
+                text: ($this->exceptionToTranslation)($e)->trans($this->translator, $context->language),
             );
         }
 
@@ -96,7 +96,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $confirmText,
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 }

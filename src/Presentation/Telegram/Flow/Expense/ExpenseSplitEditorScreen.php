@@ -18,8 +18,7 @@ final readonly class ExpenseSplitEditorScreen
         private MoneyAmountFormatter $amountFormatter,
         private ExpenseAllocationCountValidator $allocationCountValidator,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function render(
         TelegramFamilyMemberContext $context,
@@ -27,7 +26,7 @@ final readonly class ExpenseSplitEditorScreen
         ?int $messageId,
         ?string $errorKey = null,
         ?string $errorText = null,
-        ?string $notice = null
+        ?string $notice = null,
     ): int {
         if (in_array($draftSession->interaction->currentStep, [
             ExpenseDraftStep::SPLIT_PICK_CATEGORY,
@@ -48,7 +47,7 @@ final readonly class ExpenseSplitEditorScreen
         ?int $messageId,
         ?string $errorKey = null,
         ?string $errorText = null,
-        ?string $notice = null
+        ?string $notice = null,
     ): int {
         $totals = $this->calculator->totals($context, $draftSession);
         return $this->draftScreen->renderFlowStep(
@@ -58,7 +57,7 @@ final readonly class ExpenseSplitEditorScreen
             $this->editorPrompt($context, $draftSession, $totals, $notice),
             $this->editorButtons($context, $draftSession, $totals),
             $errorKey,
-            $errorText
+            $errorText,
         );
     }
 
@@ -66,7 +65,7 @@ final readonly class ExpenseSplitEditorScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         return $this->pickerScreen->render($context, $draftSession, $messageId, $errorKey);
     }
@@ -76,7 +75,7 @@ final readonly class ExpenseSplitEditorScreen
         ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey,
-        ?string $errorText
+        ?string $errorText,
     ): int {
         return $this->draftScreen->renderFlowStep(
             $context,
@@ -85,7 +84,7 @@ final readonly class ExpenseSplitEditorScreen
             $this->amountPromptText($context, $draftSession),
             $this->amountPromptButtons($context, $draftSession),
             $errorKey,
-            $errorText
+            $errorText,
         );
     }
 
@@ -93,7 +92,7 @@ final readonly class ExpenseSplitEditorScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ExpenseAllocationTotals $totals,
-        ?string $notice
+        ?string $notice,
     ): string {
         $notices = array_filter([
             $notice,
@@ -112,7 +111,7 @@ final readonly class ExpenseSplitEditorScreen
     private function editorButtons(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ExpenseAllocationTotals $totals
+        ExpenseAllocationTotals $totals,
     ): array {
         $buttons = $this->rowButtons($context, $draftSession);
         if ($this->allocationCountValidator->canAdd(count($draftSession->draft->categoryAllocations))) {
@@ -124,7 +123,7 @@ final readonly class ExpenseSplitEditorScreen
                 $draftSession,
                 'expense.add.split.add_remaining',
                 CallbackActions::EXPENSE_SPLIT_ADD_REMAINING_ACTION,
-                $this->format($context, $totals->remaining, $draftSession)
+                $this->format($context, $totals->remaining, $draftSession),
             );
         }
         $buttons[] = $this->button($context, $draftSession, 'expense.add.split.done', CallbackActions::EXPENSE_SPLIT_DONE_ACTION);
@@ -169,7 +168,7 @@ final readonly class ExpenseSplitEditorScreen
      */
     private function amountPromptButtons(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): array {
         $totals = $this->calculator->totals($context, $draft);
         $buttons = [];
@@ -180,7 +179,7 @@ final readonly class ExpenseSplitEditorScreen
                 $draft,
                 'expense.add.split.use_remaining',
                 CallbackActions::EXPENSE_SPLIT_USE_REMAINING_ACTION,
-                $this->format($context, $totals->remaining, $draft)
+                $this->format($context, $totals->remaining, $draft),
             );
         }
         $buttons[] = $this->button($context, $draft, 'expense.add.split.back', CallbackActions::EXPENSE_SPLIT_AMOUNT_BACK_ACTION);
@@ -191,7 +190,7 @@ final readonly class ExpenseSplitEditorScreen
     private function summaryPrompt(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ExpenseAllocationTotals $totals
+        ExpenseAllocationTotals $totals,
     ): string {
         $key = bccomp($totals->excess, '0', $totals->precision) > 0
             ? 'expense.add.split.summary_over'
@@ -200,12 +199,12 @@ final readonly class ExpenseSplitEditorScreen
 
         return $this->trans($context, 'expense.add.split.title') . "\n"
             . $this->trans($context, $key, [
-            '%{amount}' => $this->format($context, $totals->total, $draftSession),
-            '%{allocated}' => $this->format($context, $totals->allocated, $draftSession),
-            '%{remaining}' => $this->format($context, $totals->remaining, $draftSession),
-            '%{excess}' => $this->format($context, $value, $draftSession),
-            '%{currency}' => $this->currency($context, $draftSession),
-        ]);
+                '%{amount}' => $this->format($context, $totals->total, $draftSession),
+                '%{allocated}' => $this->format($context, $totals->allocated, $draftSession),
+                '%{remaining}' => $this->format($context, $totals->remaining, $draftSession),
+                '%{excess}' => $this->format($context, $value, $draftSession),
+                '%{currency}' => $this->currency($context, $draftSession),
+            ]);
     }
 
     /**
@@ -246,7 +245,7 @@ final readonly class ExpenseSplitEditorScreen
         ExpenseDraftSession $draftSession,
         string $key,
         string $action,
-        ?string $amount = null
+        ?string $amount = null,
     ): array {
         $parameters = $amount === null ? [] : [
             '%{amount}' => $amount,
@@ -262,13 +261,12 @@ final readonly class ExpenseSplitEditorScreen
     private function format(
         TelegramFamilyMemberContext $context,
         string $amount,
-        ExpenseDraftSession $draft
-    ): string
-    {
+        ExpenseDraftSession $draft,
+    ): string {
         return $this->amountFormatter->formatNumber(
             $amount,
             $this->currency($context, $draft),
-            $context->language
+            $context->language,
         );
     }
 
@@ -281,7 +279,7 @@ final readonly class ExpenseSplitEditorScreen
     private function trans(
         TelegramFamilyMemberContext $context,
         string $key,
-        array $parameters = []
+        array $parameters = [],
     ): string {
         return $this->translator->trans($key, $parameters, null, $context->language);
     }

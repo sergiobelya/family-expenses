@@ -13,8 +13,7 @@ final readonly class ExpenseCategoryPickerPresentation
         private ExpenseDraftScreen $draftScreen,
         private MoneyAmountFormatter $amountFormatter,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     /**
      * @param list<Category> $categories
@@ -22,7 +21,7 @@ final readonly class ExpenseCategoryPickerPresentation
     public function listPrompt(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        array $categories
+        array $categories,
     ): string {
         if ($categories === []) {
             return $this->trans($context, 'expense.add.category.no_categories');
@@ -54,7 +53,7 @@ final readonly class ExpenseCategoryPickerPresentation
     public function searchResultPrompt(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        array $categories
+        array $categories,
     ): string {
         $key = $categories === [] ? 'expense.add.category.search.none' : 'expense.add.category.search.results';
 
@@ -71,7 +70,7 @@ final readonly class ExpenseCategoryPickerPresentation
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $page
+        int $page,
     ): array {
         return $this->keyboard->listButtons($context, $draftSession, $categories, $page);
     }
@@ -84,7 +83,7 @@ final readonly class ExpenseCategoryPickerPresentation
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $page
+        int $page,
     ): array {
         return $this->keyboard->searchButtons($context, $draftSession, $categories, $page);
     }
@@ -94,7 +93,7 @@ final readonly class ExpenseCategoryPickerPresentation
      */
     public function searchPromptButtons(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): array {
         return $this->keyboard->searchPromptButtons($context, $draftSession);
     }
@@ -102,7 +101,7 @@ final readonly class ExpenseCategoryPickerPresentation
     private function amountPrompt(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $key
+        string $key,
     ): string {
         return $this->trans($context, $key, [
             '%{amount}' => $this->amount($context, $draftSession),
@@ -129,7 +128,7 @@ final readonly class ExpenseCategoryPickerPresentation
     private function trans(
         TelegramFamilyMemberContext $context,
         string $key,
-        array $parameters = []
+        array $parameters = [],
     ): string {
         return $this->translator->trans($key, $parameters, null, $context->language);
     }

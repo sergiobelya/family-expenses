@@ -17,8 +17,7 @@ final readonly class ExpenseStore
         private StoreId $id,
         private string $name,
         private FamilyId $familyId,
-    ) {
-    }
+    ) {}
 
     public function getId(): StoreId
     {

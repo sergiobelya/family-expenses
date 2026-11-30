@@ -21,7 +21,7 @@ final class ExpenseSearchTooLongTranslationTest extends TestCase
             $translator->trans('expense.add.store.search.too_long', [
                 '%count%' => $limit,
                 '%maxLength%' => $limit,
-            ])
+            ]),
         );
     }
 

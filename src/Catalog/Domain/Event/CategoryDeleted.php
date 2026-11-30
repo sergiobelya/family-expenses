@@ -11,7 +11,7 @@ final readonly class CategoryDeleted extends CategoryChanged
         \App\Core\Domain\ValueObject\FamilyId $familyId,
         \App\Core\Domain\ValueObject\UserId $actorUserId,
         array $beforeData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'category.deleted',
@@ -20,7 +20,7 @@ final readonly class CategoryDeleted extends CategoryChanged
             actorUserId: $actorUserId,
             beforeData: $beforeData,
             afterData: null,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

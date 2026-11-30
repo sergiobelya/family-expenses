@@ -66,9 +66,8 @@ LUA;
 
     public function __construct(
         private ClientInterface $redis,
-        private ExpenseDraftSerializer $serializer
-    ) {
-    }
+        private ExpenseDraftSerializer $serializer,
+    ) {}
 
     public function find(UserId $userId, FamilyId $familyId): ?ExpenseDraft
     {
@@ -163,7 +162,7 @@ LUA;
             $draft,
             $interaction,
             $draftRevision,
-            $interactionRevision
+            $interactionRevision,
         ), JSON_THROW_ON_ERROR);
     }
 
@@ -176,7 +175,7 @@ LUA;
             (string) $draftRevision,
             (string) $interactionRevision,
             (string) $ttl,
-            $payload
+            $payload,
         );
 
         return (int) $result === 1;

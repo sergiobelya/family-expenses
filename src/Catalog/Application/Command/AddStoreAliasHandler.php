@@ -16,9 +16,8 @@ final readonly class AddStoreAliasHandler
 {
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(AddStoreAliasCommand $command): StoreAlias
     {

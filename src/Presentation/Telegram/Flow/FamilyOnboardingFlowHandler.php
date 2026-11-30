@@ -14,7 +14,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
@@ -53,7 +53,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $message,
-            replyMarkup: $keyboard
+            replyMarkup: $keyboard,
         );
     }
 }

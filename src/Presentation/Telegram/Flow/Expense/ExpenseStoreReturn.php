@@ -23,14 +23,13 @@ final readonly class ExpenseStoreReturn
         private ExpenseDraftScreen $draftScreen,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     /** @param array<string, mixed>|null $returnContext */
     public function handle(
         TelegramFamilyMemberContext $context,
         ?array $returnContext,
-        ?string $storeIdValue
+        ?string $storeIdValue,
     ): void {
         if (!$this->returnContextMatches($context, $returnContext)) {
             $this->showStaleMessage($context);
@@ -39,11 +38,11 @@ final readonly class ExpenseStoreReturn
 
         $draft = $this->draftService->findDraft(
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $interaction = $this->interactionStateRepository->findInteractionState(
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         if (
             $draft === null
@@ -64,7 +63,7 @@ final readonly class ExpenseStoreReturn
             $this->draftService->removeDraft(
                 $context->user->getId(),
                 $context->activeFamily->getId(),
-                $draft->persistenceRevision
+                $draft->persistenceRevision,
             );
             $this->draftScreen->showExpired($context, null, null, null);
             return;
@@ -79,20 +78,20 @@ final readonly class ExpenseStoreReturn
         $store = $this->messageBusDispatcher->dispatchQuery(new GetStoreQuery(
             $context->activeFamily->getId(),
             $context->user->getId(),
-            StoreId::fromString($storeIdValue)
+            StoreId::fromString($storeIdValue),
         ));
         if ($store === null) {
             $this->draftService->resumeDraft(
                 $draft,
                 $context->user->getId(),
-                $context->activeFamily->getId()
+                $context->activeFamily->getId(),
             );
             $interaction->setStep(ExpenseDraftStep::STORE);
             $this->draftCard->render(
                 $context,
                 new ExpenseDraftSession($draft, $interaction),
                 $interaction->cardMessageId,
-                'expense.add.store.unavailable_generic'
+                'expense.add.store.unavailable_generic',
             );
             return;
         }
@@ -100,12 +99,12 @@ final readonly class ExpenseStoreReturn
         $this->draftService->resumeDraft(
             $draft,
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $draft->setStore($store->getId(), $store->getDefaultCategoryId());
         $interaction->setStep(
             ExpenseDraftStep::tryFrom((string) ($returnContext['return_step'] ?? '')) ?? ExpenseDraftStep::AMOUNT,
-            'amount'
+            'amount',
         );
         $this->draftCard->reanchor($context, new ExpenseDraftSession($draft, $interaction));
     }
@@ -126,7 +125,7 @@ final readonly class ExpenseStoreReturn
     {
         $this->telegramClient->sendMessage(
             $context->chatId,
-            $this->translator->trans('expense.add.callback.stale', [], null, $context->language)
+            $this->translator->trans('expense.add.callback.stale', [], null, $context->language),
         );
     }
 }

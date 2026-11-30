@@ -10,7 +10,7 @@ readonly class CatalogName
 {
     final protected function __construct(
         private string $value,
-        private string $dedupeKey
+        private string $dedupeKey,
     ) {}
 
     public function getValue(): string

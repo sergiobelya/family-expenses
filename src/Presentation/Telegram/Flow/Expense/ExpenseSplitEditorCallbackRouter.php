@@ -16,13 +16,12 @@ final readonly class ExpenseSplitEditorCallbackRouter
         private ExpenseSplitCalculator $calculator,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         $callback = $this->callbackData->parse($update->callbackData ?? '');
         if ($callback === null) {
@@ -41,7 +40,7 @@ final readonly class ExpenseSplitEditorCallbackRouter
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         $categoryId = $this->callbackData->categoryIdFromAction($action);
         if ($categoryId !== null) {
@@ -51,7 +50,7 @@ final readonly class ExpenseSplitEditorCallbackRouter
             return $this->callbackHandler->openPicker(
                 $context,
                 $draftSession,
-                $action === CallbackActions::EXPENSE_SPLIT_ADD_REMAINING_ACTION
+                $action === CallbackActions::EXPENSE_SPLIT_ADD_REMAINING_ACTION,
             );
         }
         if ($action === CallbackActions::EXPENSE_SPLIT_BACK_ACTION) {
@@ -68,7 +67,7 @@ final readonly class ExpenseSplitEditorCallbackRouter
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_SPLIT_SEARCH_ACTION) {
             return $this->callbackHandler->openSearch($context, $draftSession);
@@ -86,7 +85,7 @@ final readonly class ExpenseSplitEditorCallbackRouter
             return $this->callbackHandler->createCategory(
                 $context,
                 $draftSession,
-                $draftSession->interaction->categoryFlow->searchQuery
+                $draftSession->interaction->categoryFlow->searchQuery,
             );
         }
 
@@ -97,7 +96,7 @@ final readonly class ExpenseSplitEditorCallbackRouter
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         if (str_starts_with($action, CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX)) {
             return $this->callbackHandler->showPage($context, $draftSession, $action);
@@ -116,7 +115,7 @@ final readonly class ExpenseSplitEditorCallbackRouter
     private function answer(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ?string $messageKey = null
+        ?string $messageKey = null,
     ): void {
         if ($update->callbackQueryId === null) {
             return;
