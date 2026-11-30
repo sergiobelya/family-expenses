@@ -342,7 +342,9 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         if ($data === CallbackActions::CATALOG_WARNING_CANCEL) {
             $state = $this->stateRepository->get($context->telegramUserId);
             $type = (string) ($state?->data['type'] ?? 'store');
-            $id = isset($state?->data['id']) ? $this->utils->parseUuid((string) $state->data['id']) : null;
+            $id = $state !== null && isset($state->data['id'])
+                ? $this->utils->parseUuid((string) $state->data['id'])
+                : null;
             if (($state?->data['operation'] ?? null) === 'rename' && $id !== null) {
                 $this->getScreen($type)->renderDetails($context, $id);
             } else {
@@ -448,7 +450,11 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
 
     private function stateUuid(?UserInteractionState $state, string $key): ?Uuid
     {
-        return isset($state?->data[$key]) ? $this->parseUuid((string) $state->data[$key]) : null;
+        if ($state === null || !isset($state->data[$key])) {
+            return null;
+        }
+
+        return $this->parseUuid((string) $state->data[$key]);
     }
 
     private function parseUuid(string $value): ?Uuid

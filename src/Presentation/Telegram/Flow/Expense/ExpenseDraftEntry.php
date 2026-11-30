@@ -90,60 +90,93 @@ final readonly class ExpenseDraftEntry
         ExpenseEntryIntent $intent,
         ?ExpenseDraftSession $session,
     ): void {
-        $draft = $session?->draft;
-        if ($draft !== null && $draft->isExpired()) {
-            $this->draftService->removeDraft(
-                $context->user->getId(),
-                $context->activeFamily->getId(),
-                $draft->persistenceRevision,
-            );
-            $draft = null;
-
-            if ($intent === ExpenseEntryIntent::CONTINUE) {
-                $this->screen->showExpired($context, null, null, null);
-                return;
-            }
-        }
-
-        if ($intent === ExpenseEntryIntent::CONTINUE && $draft !== null && $draft->status->isTerminal()) {
-            if ($draft->status === ExpenseDraftStatus::SAVED && $this->isCommitted($context, $session)) {
-                $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
-                $this->persistSession($context, $session);
-                return;
-            }
-            $this->screen->showExpired($context, null, null, null, 'expense.add.callback.stale');
+        if ($session === null) {
+            $this->handleMissingSession($context, $intent);
             return;
         }
 
-        if ($draft !== null && in_array($draft->status, [ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN], true)) {
-            $this->reconcileSaveStatus($context, $session);
+        if ($session->draft->isExpired()) {
+            $this->handleExpiredSession($context, $intent, $session);
             return;
         }
 
-        if ($draft !== null && in_array($draft->status, [ExpenseDraftStatus::ACTIVE, ExpenseDraftStatus::PAUSED], true)) {
-            if ($draft->status === ExpenseDraftStatus::PAUSED) {
-                $this->draftService->resumeDraft(
-                    $draft,
-                    $context->user->getId(),
-                    $context->activeFamily->getId(),
-                );
-                $session->interaction->synchronizeWithDraft($draft->updatedAt);
-                $session->interaction->invalidateCallbacks();
-                $this->interactionStateRepository->saveInteractionState(
-                    $draft,
-                    $session->interaction,
-                );
-            }
-            $this->draftCard->reanchor($context, $session);
-            return;
-        }
+        $this->handleExistingSession($context, $intent, $session);
+    }
 
-        if ($intent === ExpenseEntryIntent::CONTINUE && $draft === null) {
+    private function handleMissingSession(TelegramFamilyMemberContext $context, ExpenseEntryIntent $intent): void
+    {
+        if ($intent === ExpenseEntryIntent::CONTINUE) {
             $this->screen->showExpired($context, null, null, null);
             return;
         }
 
         $this->startDraft($context);
+    }
+
+    private function handleExpiredSession(
+        TelegramFamilyMemberContext $context,
+        ExpenseEntryIntent $intent,
+        ExpenseDraftSession $session,
+    ): void {
+        $this->draftService->removeDraft(
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+            $session->draft->persistenceRevision,
+        );
+        $this->handleMissingSession($context, $intent);
+    }
+
+    private function handleExistingSession(
+        TelegramFamilyMemberContext $context,
+        ExpenseEntryIntent $intent,
+        ExpenseDraftSession $session,
+    ): void {
+        $draft = $session->draft;
+        if ($intent === ExpenseEntryIntent::CONTINUE && $draft->status->isTerminal()) {
+            $this->handleTerminalDraft($context, $session);
+            return;
+        }
+
+        if (in_array($draft->status, [ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN], true)) {
+            $this->reconcileSaveStatus($context, $session);
+            return;
+        }
+
+        if (in_array($draft->status, [ExpenseDraftStatus::ACTIVE, ExpenseDraftStatus::PAUSED], true)) {
+            $this->resumeSession($context, $session);
+            return;
+        }
+
+        $this->handleMissingSession($context, $intent);
+    }
+
+    private function handleTerminalDraft(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+    ): void {
+        if ($session->draft->status === ExpenseDraftStatus::SAVED && $this->isCommitted($context, $session)) {
+            $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
+            $this->persistSession($context, $session);
+            return;
+        }
+
+        $this->screen->showExpired($context, null, null, null, 'expense.add.callback.stale');
+    }
+
+    private function resumeSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
+    {
+        if ($session->draft->status === ExpenseDraftStatus::PAUSED) {
+            $this->draftService->resumeDraft(
+                $session->draft,
+                $context->user->getId(),
+                $context->activeFamily->getId(),
+            );
+            $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
+            $session->interaction->invalidateCallbacks();
+            $this->interactionStateRepository->saveInteractionState($session->draft, $session->interaction);
+        }
+
+        $this->draftCard->reanchor($context, $session);
     }
 
     private function recoverInteractionState(

@@ -235,7 +235,11 @@ final class StoreEntryScreen implements CatalogEntryScreen
         }
         $this->utils->setState($this->utils->newState($context, 'store_name', $data));
         $prompt = $this->utils->namePrompt($value);
-        if (is_string($expenseReturnContext['pause_message'] ?? null)) {
+        if (
+            $expenseReturnContext !== null
+            && isset($expenseReturnContext['pause_message'])
+            && is_string($expenseReturnContext['pause_message'])
+        ) {
             $prompt = $expenseReturnContext['pause_message'] . "\n\n" . $prompt;
         }
         $this->utils->render($context, $prompt, $this->utils->formKeyboard($this->getListCallback()));
