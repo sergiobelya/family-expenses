@@ -67,7 +67,7 @@ final readonly class ExpenseCategoryPickerKeyboard
     }
 
     /**
-     * @return list<array{text: string, callback: string}>
+     * @return list<array{text: string, callback: string, row?: int}>
      */
     public function searchPromptButtons(
         TelegramFamilyMemberContext $context,
@@ -204,7 +204,7 @@ final readonly class ExpenseCategoryPickerKeyboard
     }
 
     /**
-     * @return list<array{text: string, callback: string}>
+     * @return list<array{text: string, callback: string, row?: int}>
      */
     private function pageButtons(
         TelegramFamilyMemberContext $context,

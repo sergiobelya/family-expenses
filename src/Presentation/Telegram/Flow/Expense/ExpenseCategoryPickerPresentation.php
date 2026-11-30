@@ -89,7 +89,7 @@ final readonly class ExpenseCategoryPickerPresentation
     }
 
     /**
-     * @return list<array{text: string, callback: string}>
+     * @return list<array{text: string, callback: string, row?: int}>
      */
     public function searchPromptButtons(
         TelegramFamilyMemberContext $context,
