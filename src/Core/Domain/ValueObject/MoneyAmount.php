@@ -4,9 +4,7 @@ namespace App\Core\Domain\ValueObject;
 
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
-use Money\Exception as MoneyException;
 use Money\Money;
-use Throwable;
 
 final readonly class MoneyAmount
 {
@@ -77,7 +75,7 @@ final readonly class MoneyAmount
             /** @var numeric-string $minorUnits */
             $minorUnits = bcmul($amount, $multiplier, 0);
             $money = new Money($minorUnits, $currency->toMoneyCurrency());
-        } catch (MoneyException|\ValueError) {
+        } catch (\InvalidArgumentException|\ValueError) {
             throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
         }
         return new self($money);
