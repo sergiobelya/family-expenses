@@ -20,12 +20,13 @@ final readonly class CoreExceptionMapper implements ExceptionMapperInterface
         return $exception instanceof InvalidValueException;
     }
 
-    /**
-     * @param InvalidValueException $exception
-     */
     #[\Override]
     public function map(Throwable $exception): TranslatableMessage
     {
+        if (!$exception instanceof InvalidValueException) {
+            throw new \LogicException('CoreExceptionMapper received an unsupported exception.');
+        }
+
         return match ($exception->errorType) {
             ErrorType::FAMILY_NAME_TOO_SHORT => new TranslatableMessage('settings.name_too_short'),
             ErrorType::FAMILY_NAME_TOO_LONG => new TranslatableMessage('settings.name_too_long'),
