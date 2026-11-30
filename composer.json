@@ -6,7 +6,7 @@
     "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.4",
+        "php": "^8.5",
         "ext-bcmath": "*",
         "ext-ctype": "*",
         "ext-iconv": "*",
@@ -44,7 +44,8 @@
         "roave/security-advisories": "dev-latest",
         "symfony/browser-kit": "^7.4",
         "symfony/css-selector": "^7.4",
-        "symfony/phpunit-bridge": "^7.4"
+        "symfony/phpunit-bridge": "^7.4",
+        "vimeo/psalm": "^7.24"
     },
     "config": {
         "allow-plugins": {
@@ -65,6 +66,7 @@
     },
     "scripts": {
         "analyse": "phpstan analyse --memory-limit 256M --no-progress",
+        "analyse:psalm": "psalm --no-cache",
         "lint:style:fixer": "php-cs-fixer check --diff --no-interaction",
         "test": "phpunit",
         "auto-scripts": {
