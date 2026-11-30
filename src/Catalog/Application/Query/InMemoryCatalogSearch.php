@@ -20,6 +20,7 @@ final readonly class InMemoryCatalogSearch implements CatalogSearchInterface
     /**
      * @return Store[]
      */
+    #[\Override]
     public function stores(FamilyId $familyId, string $query): array
     {
         try {
@@ -60,6 +61,7 @@ final readonly class InMemoryCatalogSearch implements CatalogSearchInterface
     /**
      * @return Category[]
      */
+    #[\Override]
     public function categories(FamilyId $familyId, string $query): array
     {
         try {

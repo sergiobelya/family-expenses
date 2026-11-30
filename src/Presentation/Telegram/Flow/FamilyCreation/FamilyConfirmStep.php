@@ -27,6 +27,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,

@@ -24,6 +24,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         private ExpenseSaveScreen $saveScreen,
     ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array(
@@ -33,6 +34,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         );
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ExpenseDraftSession
     {
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::DATE && $draftSession->interaction->awaitingInput === 'date' && $update->text !== null) {
@@ -60,6 +62,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         return $draftSession;
     }
 
+    #[\Override]
     public function render(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession, ?int $messageId, ?string $errorKey = null): int
     {
         return $draftSession->interaction->currentStep === ExpenseDraftStep::DATE

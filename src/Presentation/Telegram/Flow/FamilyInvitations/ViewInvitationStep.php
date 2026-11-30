@@ -23,6 +23,7 @@ final readonly class ViewInvitationStep implements FamilyInvitationsStepInterfac
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,

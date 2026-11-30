@@ -17,6 +17,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($context instanceof TelegramFamilyMemberContext) {
@@ -34,6 +35,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {

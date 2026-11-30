@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\CategoryId;
 
 final class CategoryIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return CategoryId::class;

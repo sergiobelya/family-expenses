@@ -19,12 +19,14 @@ class AggregateRootTest extends TestCase
         };
 
         $event1 = new class implements DomainEventInterface {
+            #[\Override]
             public function getOccurredAt(): DateTimeImmutable
             {
                 return new DateTimeImmutable();
             }
         };
         $event2 = new class implements DomainEventInterface {
+            #[\Override]
             public function getOccurredAt(): DateTimeImmutable
             {
                 return new DateTimeImmutable();

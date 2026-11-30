@@ -31,6 +31,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         private TelegramApiClientInterface $telegramClient,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if (
@@ -56,6 +57,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
             && !str_starts_with($update->text, '/');
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {

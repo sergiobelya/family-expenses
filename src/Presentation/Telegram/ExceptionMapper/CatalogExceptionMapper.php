@@ -13,6 +13,7 @@ use Throwable;
  */
 final readonly class CatalogExceptionMapper implements ExceptionMapperInterface
 {
+    #[\Override]
     public function supports(Throwable $exception): bool
     {
         return $exception instanceof CatalogEntryNotFoundException
@@ -20,6 +21,7 @@ final readonly class CatalogExceptionMapper implements ExceptionMapperInterface
             || $exception instanceof CatalogEntryReferencedException;
     }
 
+    #[\Override]
     public function map(Throwable $exception): TranslatableMessage
     {
         return match (true) {

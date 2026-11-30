@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\TelegramUpdateInboxId;
 
 final class TelegramUpdateInboxIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return TelegramUpdateInboxId::class;

@@ -21,11 +21,13 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
         private TelegramApiClientInterface $telegramClient,
     ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::CATEGORY, ExpenseDraftStep::CATEGORY_SEARCH], true);
     }
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
@@ -43,6 +45,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
         return $draftSession;
     }
 
+    #[\Override]
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,

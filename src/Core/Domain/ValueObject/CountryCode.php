@@ -20,6 +20,7 @@ final readonly class CountryCode implements Stringable
         return new self($normalized);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->value;

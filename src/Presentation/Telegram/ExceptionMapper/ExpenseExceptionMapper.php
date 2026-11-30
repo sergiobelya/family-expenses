@@ -15,6 +15,7 @@ use Throwable;
  */
 final readonly class ExpenseExceptionMapper implements ExceptionMapperInterface
 {
+    #[\Override]
     public function supports(Throwable $exception): bool
     {
         return $exception instanceof ExpenseNotFoundException
@@ -24,6 +25,7 @@ final readonly class ExpenseExceptionMapper implements ExceptionMapperInterface
             || $exception instanceof AllocationReconciliationException;
     }
 
+    #[\Override]
     public function map(Throwable $exception): TranslatableMessage
     {
         return match (true) {

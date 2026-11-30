@@ -11,6 +11,7 @@ interface FamilyMemberRepositoryInterface extends FamilyMembershipInterface
 {
     public function save(FamilyMember $member): void;
 
+    #[\Override]
     public function isMember(FamilyId $familyId, UserId $userId): bool;
 
     public function findByFamilyAndUser(FamilyId $familyId, UserId $userId): ?FamilyMember;

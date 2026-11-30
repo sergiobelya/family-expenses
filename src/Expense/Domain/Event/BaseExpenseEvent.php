@@ -29,41 +29,49 @@ abstract readonly class BaseExpenseEvent implements AuditableEventInterface
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
+    #[\Override]
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
     }
 
+    #[\Override]
     public function getFamilyId(): ?FamilyId
     {
         return $this->familyId;
     }
 
+    #[\Override]
     public function getActorUserId(): UserId
     {
         return $this->actorUserId;
     }
 
+    #[\Override]
     public function getEntityType(): string
     {
         return 'expense';
     }
 
+    #[\Override]
     public function getEntityId(): string
     {
         return (string) $this->expenseId;
     }
 
+    #[\Override]
     public function getAction(): string
     {
         return $this->action;
     }
 
+    #[\Override]
     public function getBeforeData(): ?array
     {
         return $this->beforeData;
     }
 
+    #[\Override]
     public function getAfterData(): ?array
     {
         return $this->afterData;

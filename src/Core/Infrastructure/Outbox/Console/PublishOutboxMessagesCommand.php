@@ -27,6 +27,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -38,11 +39,13 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
     }
 
     /** @return list<int> */
+    #[\Override]
     public function getSubscribedSignals(): array
     {
         return [SIGINT, SIGTERM];
     }
 
+    #[\Override]
     public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
     {
         $this->shouldStop = true;
@@ -50,6 +53,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
         return false;
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

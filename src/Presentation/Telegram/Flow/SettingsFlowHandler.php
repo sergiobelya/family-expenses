@@ -31,6 +31,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         private ExpenseDraftService $expenseDraftService,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text === $this->translator->trans('main_menu.settings') || $update->text === '/settings') {
@@ -49,6 +50,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         return str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_LANG_SET_PREFIX);
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {

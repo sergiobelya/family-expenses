@@ -335,16 +335,19 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $step = new class implements AddExpenseStepInterface {
             public bool $rendered = false;
 
+            #[\Override]
             public function supports(ExpenseDraftSession $draftSession): bool
             {
                 return $draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT;
             }
 
+            #[\Override]
             public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ExpenseDraftSession
             {
                 return $draftSession;
             }
 
+            #[\Override]
             public function render(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession, ?int $messageId, ?string $errorKey = null): int
             {
                 $this->rendered = true;

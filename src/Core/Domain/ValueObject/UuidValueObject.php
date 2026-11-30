@@ -34,6 +34,7 @@ abstract readonly class UuidValueObject implements Stringable
         return static::class === $other::class && $this->uuid->equals($other->uuid);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return (string) $this->uuid;

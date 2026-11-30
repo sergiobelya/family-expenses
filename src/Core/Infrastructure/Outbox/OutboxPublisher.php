@@ -26,12 +26,14 @@ final class OutboxPublisher implements OutboxPublisherInterface
         $this->logger = $logger ?? new NullLogger();
     }
 
+    #[\Override]
     public function publish(OutboxMessage $message): void
     {
         $this->dispatch($message);
         $this->markAsPublished($message);
     }
 
+    #[\Override]
     public function retryFailed(OutboxMessage $message): bool
     {
         if ($message->getStatus() !== OutboxMessageStatus::FAILED) {
@@ -82,6 +84,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
         ]);
     }
 
+    #[\Override]
     public function publishBatch(int $limit = 100): int
     {
         $pendingMessages = $this->outboxRepository->findPending($limit);

@@ -19,6 +19,7 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
         private TelegramApiClientInterface $telegramClient,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         return str_starts_with(
@@ -27,6 +28,7 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
         );
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->callbackQueryId !== null) {

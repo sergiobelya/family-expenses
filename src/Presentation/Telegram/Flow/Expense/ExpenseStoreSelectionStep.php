@@ -30,11 +30,13 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::STORE, ExpenseDraftStep::STORE_SEARCH], true);
     }
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
@@ -52,6 +54,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         return $this->search($context, $draftSession, $update->text);
     }
 
+    #[\Override]
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,

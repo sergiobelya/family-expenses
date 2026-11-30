@@ -15,6 +15,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
         private EntityManagerInterface $entityManager,
     ) {}
 
+    #[\Override]
     public function countByInvitationId(FamilyId $familyId, InvitationId $invitationId): int
     {
         return (int) $this->entityManager->getConnection()->fetchOne(
@@ -31,6 +32,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
         );
     }
 
+    #[\Override]
     public function hasUserUsedInvitation(FamilyId $familyId, InvitationId $invitationId, UserId $userId): bool
     {
         return $this->entityManager->getConnection()->fetchOne(
@@ -50,6 +52,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
         ) !== false;
     }
 
+    #[\Override]
     public function insertIfUnderLimit(FamilyId $familyId, InvitationUse $use): bool
     {
         $connection = $this->entityManager->getConnection();

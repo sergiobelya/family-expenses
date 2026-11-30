@@ -68,6 +68,7 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         );
     }
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->callbackData === CallbackActions::FAMILY_CREATE_START || $update->callbackData === CallbackActions::FAMILY_CREATE_CANCEL) {
@@ -86,6 +87,7 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {

@@ -33,42 +33,52 @@ class DomainEventsFlushListenerTest extends TestCase
                 private Uuid $familyId,
                 private Uuid $actorId,
             ) {}
+            #[\Override]
             public function getEventName(): string
             {
                 return 'family.created';
             }
+            #[\Override]
             public function getOccurredAt(): DateTimeImmutable
             {
                 return new DateTimeImmutable();
             }
+            #[\Override]
             public function toPayload(): array
             {
                 return ['name' => 'Smiths'];
             }
+            #[\Override]
             public function getFamilyId(): FamilyId
             {
                 return new FamilyId($this->familyId);
             }
+            #[\Override]
             public function getActorUserId(): UserId
             {
                 return new UserId($this->actorId);
             }
+            #[\Override]
             public function getEntityType(): string
             {
                 return 'family';
             }
+            #[\Override]
             public function getEntityId(): string
             {
                 return (string) $this->familyId;
             }
+            #[\Override]
             public function getAction(): string
             {
                 return 'create_family';
             }
+            #[\Override]
             public function getBeforeData(): ?array
             {
                 return null;
             }
+            #[\Override]
             public function getAfterData(): array
             {
                 return ['name' => 'Smiths'];
@@ -120,34 +130,42 @@ class DomainEventsFlushListenerTest extends TestCase
 
         $event = new class ($familyId) implements AuditableEventInterface {
             public function __construct(private Uuid $familyId) {}
+            #[\Override]
             public function getOccurredAt(): DateTimeImmutable
             {
                 return new DateTimeImmutable();
             }
+            #[\Override]
             public function getFamilyId(): FamilyId
             {
                 return new FamilyId($this->familyId);
             }
+            #[\Override]
             public function getActorUserId(): ?UserId
             {
                 return null;
             }
+            #[\Override]
             public function getEntityType(): string
             {
                 return 'family';
             }
+            #[\Override]
             public function getEntityId(): string
             {
                 return (string) $this->familyId;
             }
+            #[\Override]
             public function getAction(): string
             {
                 return 'family.settings_updated';
             }
+            #[\Override]
             public function getBeforeData(): array
             {
                 return ['name' => 'Old'];
             }
+            #[\Override]
             public function getAfterData(): array
             {
                 return ['name' => 'New'];

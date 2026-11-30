@@ -24,6 +24,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         $this->logger = $logger ?? new NullLogger();
     }
 
+    #[\Override]
     public function sendMessage(
         int|string $chatId,
         string $text,
@@ -43,6 +44,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return $this->request('sendMessage', $payload);
     }
 
+    #[\Override]
     public function getUpdates(?int $offset, int $timeout = 30): array
     {
         $payload = ['timeout' => $timeout];
@@ -76,6 +78,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return $normalizedUpdates;
     }
 
+    #[\Override]
     public function editMessageText(
         int|string $chatId,
         int $messageId,
@@ -97,6 +100,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return $this->request('editMessageText', $payload);
     }
 
+    #[\Override]
     public function answerCallbackQuery(
         string $callbackQueryId,
         ?string $text = null,
@@ -116,6 +120,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return (bool) ($response['result'] ?? false);
     }
 
+    #[\Override]
     public function deleteMessage(int|string $chatId, int $messageId): bool
     {
         $payload = [

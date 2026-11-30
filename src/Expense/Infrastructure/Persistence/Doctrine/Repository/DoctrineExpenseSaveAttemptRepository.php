@@ -17,11 +17,13 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
         private EntityManagerInterface $entityManager,
     ) {}
 
+    #[\Override]
     public function save(ExpenseSaveAttempt $attempt): void
     {
         $this->entityManager->persist($attempt);
     }
 
+    #[\Override]
     public function findById(ExpenseSaveAttemptId $id, FamilyId $familyId): ?ExpenseSaveAttempt
     {
         return $this->entityManager->createQueryBuilder()
@@ -36,6 +38,7 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
             ->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findByIdempotencyKey(string $idempotencyKey, FamilyId $familyId): ?ExpenseSaveAttempt
     {
         return $this->entityManager->createQueryBuilder()
@@ -50,6 +53,7 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
             ->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findByIdempotencyKeyForUpdate(string $idempotencyKey, FamilyId $familyId): ?ExpenseSaveAttempt
     {
         return $this->entityManager->createQueryBuilder()
@@ -65,6 +69,7 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
             ->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findLastPendingByUserAndFamily(UserId $userId, FamilyId $familyId): ?ExpenseSaveAttempt
     {
         return $this->entityManager->createQueryBuilder()
@@ -82,6 +87,7 @@ final readonly class DoctrineExpenseSaveAttemptRepository implements ExpenseSave
             ->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findLatestByUserAndFamily(UserId $userId, FamilyId $familyId): ?ExpenseSaveAttempt
     {
         return $this->entityManager->createQueryBuilder()

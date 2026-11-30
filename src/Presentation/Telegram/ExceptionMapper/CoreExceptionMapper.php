@@ -14,6 +14,7 @@ use Throwable;
  */
 final readonly class CoreExceptionMapper implements ExceptionMapperInterface
 {
+    #[\Override]
     public function supports(Throwable $exception): bool
     {
         return $exception instanceof InvalidValueException;
@@ -22,6 +23,7 @@ final readonly class CoreExceptionMapper implements ExceptionMapperInterface
     /**
      * @param InvalidValueException $exception
      */
+    #[\Override]
     public function map(Throwable $exception): TranslatableMessage
     {
         return match ($exception->errorType) {

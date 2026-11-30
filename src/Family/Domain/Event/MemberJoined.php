@@ -24,41 +24,49 @@ final readonly class MemberJoined implements AuditableEventInterface
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
+    #[\Override]
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
     }
 
+    #[\Override]
     public function getFamilyId(): FamilyId
     {
         return $this->familyId;
     }
 
+    #[\Override]
     public function getActorUserId(): UserId
     {
         return $this->userId;
     }
 
+    #[\Override]
     public function getEntityType(): string
     {
         return 'family_member';
     }
 
+    #[\Override]
     public function getEntityId(): string
     {
         return (string) $this->memberId;
     }
 
+    #[\Override]
     public function getAction(): string
     {
         return 'family.joined';
     }
 
+    #[\Override]
     public function getBeforeData(): ?array
     {
         return null;
     }
 
+    #[\Override]
     public function getAfterData(): array
     {
         return [

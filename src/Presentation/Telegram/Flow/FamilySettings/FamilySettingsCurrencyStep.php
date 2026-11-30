@@ -21,6 +21,7 @@ final class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
         private FamilySettingsRenderer $familySettingsRenderer,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,

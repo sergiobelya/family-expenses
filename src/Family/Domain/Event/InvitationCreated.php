@@ -24,41 +24,49 @@ final readonly class InvitationCreated implements AuditableEventInterface
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
+    #[\Override]
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
     }
 
+    #[\Override]
     public function getFamilyId(): FamilyId
     {
         return $this->familyId;
     }
 
+    #[\Override]
     public function getActorUserId(): UserId
     {
         return $this->createdByUserId;
     }
 
+    #[\Override]
     public function getEntityType(): string
     {
         return 'invitation';
     }
 
+    #[\Override]
     public function getEntityId(): string
     {
         return (string) $this->invitationId;
     }
 
+    #[\Override]
     public function getAction(): string
     {
         return 'invitation.created';
     }
 
+    #[\Override]
     public function getBeforeData(): ?array
     {
         return null;
     }
 
+    #[\Override]
     public function getAfterData(): array
     {
         return [

@@ -11,6 +11,7 @@ class MoneyAmountFormatterTest extends TestCase
 {
     private MoneyAmountFormatter $formatter;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->formatter = new MoneyAmountFormatter();

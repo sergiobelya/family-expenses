@@ -22,6 +22,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         private ExpenseDraftService $expenseDraftService,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text === '/start' || $update->text === '/menu') {
@@ -45,6 +46,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {

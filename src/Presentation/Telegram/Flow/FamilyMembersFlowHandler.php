@@ -20,6 +20,7 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text === $this->translator->trans('main_menu.members')) {
@@ -33,6 +34,7 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {

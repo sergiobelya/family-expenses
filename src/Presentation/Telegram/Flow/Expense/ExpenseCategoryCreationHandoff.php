@@ -18,6 +18,7 @@ final readonly class ExpenseCategoryCreationHandoff implements ExpenseCategoryCr
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function start(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,

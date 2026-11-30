@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\ExpenseId;
 
 final class ExpenseIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return ExpenseId::class;

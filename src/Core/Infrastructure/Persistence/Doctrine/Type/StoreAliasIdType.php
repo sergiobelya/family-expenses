@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\StoreAliasId;
 
 final class StoreAliasIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return StoreAliasId::class;

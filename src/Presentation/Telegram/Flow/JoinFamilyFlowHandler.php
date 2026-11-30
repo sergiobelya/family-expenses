@@ -36,6 +36,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text !== null && preg_match('#^/start\s+invite_([a-zA-Z0-9_\-]+)$#', trim($update->text))) {
@@ -49,6 +50,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {

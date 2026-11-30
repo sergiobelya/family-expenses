@@ -23,6 +23,7 @@ final readonly class CreateInvitationStep implements FamilyInvitationsStepInterf
         private string $botUsername,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,

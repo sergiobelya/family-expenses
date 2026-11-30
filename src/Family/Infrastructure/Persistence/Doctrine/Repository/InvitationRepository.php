@@ -19,16 +19,19 @@ final readonly class InvitationRepository implements InvitationRepositoryInterfa
         $this->repository = $this->entityManager->getRepository(Invitation::class);
     }
 
+    #[\Override]
     public function save(Invitation $invitation): void
     {
         $this->entityManager->persist($invitation);
     }
 
+    #[\Override]
     public function findById(FamilyId $familyId, InvitationId $id): ?Invitation
     {
         return $this->repository->findOneBy(['familyId' => $familyId, 'id' => $id]);
     }
 
+    #[\Override]
     public function findByTokenHash(string $tokenHash): ?Invitation
     {
         return $this->repository->findOneBy(['tokenHash' => $tokenHash]);
@@ -37,6 +40,7 @@ final readonly class InvitationRepository implements InvitationRepositoryInterfa
     /**
      * @return Invitation[]
      */
+    #[\Override]
     public function findByFamilyId(FamilyId $familyId): array
     {
         return $this->repository->findBy(['familyId' => $familyId], ['createdAt' => 'DESC']);

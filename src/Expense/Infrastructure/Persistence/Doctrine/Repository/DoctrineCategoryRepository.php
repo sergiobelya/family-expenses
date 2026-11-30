@@ -14,6 +14,7 @@ final readonly class DoctrineCategoryRepository implements CategoryRepositoryInt
         private EntityManagerInterface $entityManager,
     ) {}
 
+    #[\Override]
     public function findById(CategoryId $id, FamilyId $familyId): ?ExpenseCategory
     {
         return $this->entityManager->createQueryBuilder()

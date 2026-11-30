@@ -23,6 +23,7 @@ final readonly class FamilyName implements Stringable
         return new self($normalized);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->value;

@@ -34,6 +34,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         private ExpenseSaveScreen $saveScreen,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if (str_starts_with($update->callbackData ?? '', CallbackActions::EXPENSE_PREFIX)) {
@@ -69,6 +70,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             && !$draft->isExpired();
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {

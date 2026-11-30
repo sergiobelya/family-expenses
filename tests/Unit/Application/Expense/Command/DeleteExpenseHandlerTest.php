@@ -39,6 +39,7 @@ final class DeleteExpenseHandlerTest extends TestCase
     private UserId $otherUserId;
     private Expense $expense;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);

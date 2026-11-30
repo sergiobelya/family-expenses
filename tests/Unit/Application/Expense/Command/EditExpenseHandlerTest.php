@@ -50,6 +50,7 @@ final class EditExpenseHandlerTest extends TestCase
     private ExpenseCategory $category;
     private Expense $expense;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);

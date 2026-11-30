@@ -29,6 +29,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
         $this->categories = $entityManager->getRepository(Category::class);
     }
 
+    #[\Override]
     public function lockFamily(FamilyId $familyId): void
     {
         $found = $this->entityManager->getConnection()->fetchOne(
@@ -40,41 +41,49 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
         }
     }
 
+    #[\Override]
     public function saveStore(Store $store): void
     {
         $this->entityManager->persist($store);
     }
 
+    #[\Override]
     public function saveCategory(Category $category): void
     {
         $this->entityManager->persist($category);
     }
 
+    #[\Override]
     public function removeStore(Store $store): void
     {
         $this->entityManager->remove($store);
     }
 
+    #[\Override]
     public function removeCategory(Category $category): void
     {
         $this->entityManager->remove($category);
     }
 
+    #[\Override]
     public function findStore(FamilyId $familyId, StoreId $storeId): ?Store
     {
         return $this->stores->findOneBy(['familyId' => $familyId, 'id' => $storeId]);
     }
 
+    #[\Override]
     public function findStoreWithAliases(FamilyId $familyId, StoreId $storeId): ?Store
     {
         return $this->stores->findOneBy(['familyId' => $familyId, 'id' => $storeId]);
     }
 
+    #[\Override]
     public function findCategory(FamilyId $familyId, CategoryId $categoryId): ?Category
     {
         return $this->categories->findOneBy(['familyId' => $familyId, 'id' => $categoryId]);
     }
 
+    #[\Override]
     public function findStoreByDedupeKey(FamilyId $familyId, string $dedupeKey, ?StoreId $excludeStoreId = null): ?Store
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
@@ -92,6 +101,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
         return $queryBuilder->getQuery()->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findCategoryByDedupeKey(
         FamilyId $familyId,
         string $dedupeKey,
@@ -112,6 +122,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
         return $queryBuilder->getQuery()->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findStoreAliasByDedupeKey(
         FamilyId $familyId,
         string $dedupeKey,
@@ -134,16 +145,19 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
         return $queryBuilder->getQuery()->getOneOrNullResult();
     }
 
+    #[\Override]
     public function findStores(FamilyId $familyId): array
     {
         return $this->stores->findBy(['familyId' => $familyId], ['name' => 'ASC', 'id' => 'ASC']);
     }
 
+    #[\Override]
     public function findCategories(FamilyId $familyId): array
     {
         return $this->categories->findBy(['familyId' => $familyId], ['name' => 'ASC', 'id' => 'ASC']);
     }
 
+    #[\Override]
     public function findStoreAliases(FamilyId $familyId, StoreId $storeId): array
     {
         return $this->entityManager->createQueryBuilder()
@@ -159,6 +173,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->getResult();
     }
 
+    #[\Override]
     public function findStoreAlias(FamilyId $familyId, StoreId $storeId, StoreAliasId $aliasId): ?StoreAlias
     {
         return $this->entityManager->createQueryBuilder()
@@ -174,6 +189,7 @@ final readonly class DoctrineCatalogRepository implements CatalogRepositoryInter
             ->getOneOrNullResult();
     }
 
+    #[\Override]
     public function isCategoryUsedAsStoreDefault(FamilyId $familyId, CategoryId $categoryId): bool
     {
         return (int) $this->entityManager->createQueryBuilder()

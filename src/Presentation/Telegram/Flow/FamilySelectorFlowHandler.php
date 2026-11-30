@@ -29,6 +29,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         private ExpenseDraftEntry $expenseDraftEntry,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text === '/switch' || $update->text === $this->translator->trans('main_menu.switch_family')) {
@@ -60,6 +61,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {

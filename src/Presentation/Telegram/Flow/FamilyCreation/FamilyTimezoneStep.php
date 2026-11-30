@@ -20,6 +20,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,

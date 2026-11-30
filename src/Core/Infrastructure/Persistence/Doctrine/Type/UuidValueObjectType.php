@@ -15,6 +15,7 @@ abstract class UuidValueObjectType extends Type
      */
     abstract protected function getValueObjectClass(): string;
 
+    #[\Override]
     public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
         if ($value === null) {
@@ -31,6 +32,7 @@ abstract class UuidValueObjectType extends Type
         return (string) $value;
     }
 
+    #[\Override]
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): ?UuidValueObject
     {
         $class = $this->getValueObjectClass();
@@ -45,6 +47,7 @@ abstract class UuidValueObjectType extends Type
         return $class::fromString((string) $value);
     }
 
+    #[\Override]
     public function getSQLDeclaration(array $column, AbstractPlatform $platform): string
     {
         return $platform->getGuidTypeDeclarationSQL($column);

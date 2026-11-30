@@ -34,6 +34,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         );
     }
 
+    #[\Override]
     public function renderList(TelegramFamilyMemberContext $context, int $page, ?string $notice = null): void
     {
         $familyId = $context->activeFamily->getId();
@@ -121,6 +122,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         return $builder->toArray();
     }
 
+    #[\Override]
     public function renderDetails(TelegramFamilyMemberContext $context, Uuid $id, ?string $notice = null): void
     {
         $familyId = $context->activeFamily->getId();
@@ -163,6 +165,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         $this->utils->render($context, $text, $builder->toArray());
     }
 
+    #[\Override]
     public function renderDeleteConfirmation(TelegramFamilyMemberContext $context, Uuid $id): void
     {
         $entry = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($id));
@@ -184,6 +187,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         );
     }
 
+    #[\Override]
     public function deleteEntry(TelegramFamilyMemberContext $context, Uuid $id): void
     {
         $familyId = $context->activeFamily->getId();
@@ -197,6 +201,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     }
 
     /** @param array<string, mixed>|null $expenseReturnContext */
+    #[\Override]
     public function startNameInput(
         TelegramFamilyMemberContext $context,
         string $operation,
@@ -236,6 +241,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         $this->utils->render($context, $prompt, $this->utils->formKeyboard($this->getListCallback()));
     }
 
+    #[\Override]
     public function processNameInput(
         TelegramFamilyMemberContext $context,
         array $data,
@@ -252,6 +258,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         );
     }
 
+    #[\Override]
     public function startSearch(TelegramFamilyMemberContext $context): void
     {
         $this->utils->setState($this->utils->newState($context, 'search', [
@@ -264,6 +271,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         );
     }
 
+    #[\Override]
     public function searchAndRender(TelegramFamilyMemberContext $context, string $query): void
     {
         $results = $this->search->stores($context->activeFamily->getId(), $query);
@@ -296,6 +304,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         $this->utils->render($context, $text, $builder->toArray());
     }
 
+    #[\Override]
     public function getListCallback(): string
     {
         return CallbackActions::CATALOG_PREFIX . 'list:store';

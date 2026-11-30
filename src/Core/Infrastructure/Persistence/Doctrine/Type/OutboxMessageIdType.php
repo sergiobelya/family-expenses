@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\OutboxMessageId;
 
 final class OutboxMessageIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return OutboxMessageId::class;

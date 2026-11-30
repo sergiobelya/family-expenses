@@ -30,6 +30,7 @@ final class PollTelegramUpdatesCommand extends Command
         parent::__construct();
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $offset = $this->inboxRepository->getNextUpdateOffset();

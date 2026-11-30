@@ -14,6 +14,7 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
         private ExpenseDraftScreen $draftScreen,
     ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array($draftSession->interaction->currentStep, [
@@ -24,6 +25,7 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
         ], true);
     }
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
@@ -41,6 +43,7 @@ final readonly class ExpenseSplitEditorStep implements AddExpenseStepInterface
         return $draftSession;
     }
 
+    #[\Override]
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,

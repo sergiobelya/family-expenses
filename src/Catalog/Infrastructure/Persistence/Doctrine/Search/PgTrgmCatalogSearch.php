@@ -23,6 +23,7 @@ final readonly class PgTrgmCatalogSearch implements CatalogSearchInterface
     /**
      * @return Store[]
      */
+    #[\Override]
     public function stores(FamilyId $familyId, string $query): array
     {
         $normalized = $this->normalizeQuery($query);
@@ -82,6 +83,7 @@ final readonly class PgTrgmCatalogSearch implements CatalogSearchInterface
     /**
      * @return Category[]
      */
+    #[\Override]
     public function categories(FamilyId $familyId, string $query): array
     {
         $normalized = $this->normalizeQuery($query);

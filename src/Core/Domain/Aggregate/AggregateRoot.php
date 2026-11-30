@@ -20,6 +20,7 @@ abstract class AggregateRoot implements ContainsDomainEventsInterface
     /**
      * @return Generator<DomainEventInterface>
      */
+    #[\Override]
     public function releaseEvents(): Generator
     {
         while ($event = array_shift($this->recordedEvents)) {

@@ -32,6 +32,7 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
         private string $botUsername,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->callbackData === CallbackActions::FAMILY_INVITE_CREATE
@@ -48,6 +49,7 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {

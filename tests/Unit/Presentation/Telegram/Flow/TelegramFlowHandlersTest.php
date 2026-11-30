@@ -71,11 +71,14 @@ class TelegramFlowHandlersTest extends TestCase
         return new class ($translator) implements TranslatorInterface, LocaleAwareInterface {
             public function __construct(private TranslatorInterface&MockObject $mock) {}
             /** @param array<string|int, mixed> $parameters */
+            #[\Override]
             public function trans(string $id, array $parameters = [], ?string $domain = null, ?string $locale = null): string
             {
                 return $this->mock->trans($id, $parameters, $domain, $locale);
             }
+            #[\Override]
             public function setLocale(string $locale): void {}
+            #[\Override]
             public function getLocale(): string
             {
                 return 'en';

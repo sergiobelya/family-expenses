@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\StoreId;
 
 final class StoreIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return StoreId::class;

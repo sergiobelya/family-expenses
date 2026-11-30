@@ -69,6 +69,7 @@ LUA;
         private ExpenseDraftSerializer $serializer,
     ) {}
 
+    #[\Override]
     public function find(UserId $userId, FamilyId $familyId): ?ExpenseDraft
     {
         $key = self::PREFIX . $userId->toRfc4122() . ':' . $familyId->toRfc4122();
@@ -85,6 +86,7 @@ LUA;
         return $this->serializer->deserializeDraft($decoded);
     }
 
+    #[\Override]
     public function findInteractionState(UserId $userId, FamilyId $familyId): ?ExpenseDraftInteractionState
     {
         $payload = $this->readPayload($userId, $familyId);
@@ -95,12 +97,14 @@ LUA;
         return $this->serializer->deserializeInteractionState($payload);
     }
 
+    #[\Override]
     public function save(ExpenseDraft $draft): void
     {
         $interaction = $this->findInteractionState($draft->userId, $draft->familyId);
         $this->write($draft, $interaction, true, false);
     }
 
+    #[\Override]
     public function saveInteractionState(ExpenseDraft $draft, ExpenseDraftInteractionState $state): void
     {
         $userId = $draft->userId;
@@ -181,6 +185,7 @@ LUA;
         return (int) $result === 1;
     }
 
+    #[\Override]
     public function remove(UserId $userId, FamilyId $familyId, ?int $expectedRevision = null): void
     {
         $key = $this->key($userId, $familyId);

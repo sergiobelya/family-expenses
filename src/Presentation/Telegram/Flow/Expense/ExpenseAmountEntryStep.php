@@ -28,11 +28,13 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         private MoneyAmountFormatter $amountFormatter,
     ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return $draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT || $this->currencySelectionFlow->supports($draftSession);
     }
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
@@ -45,6 +47,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         return $this->handleTextInput($update, $context, $draftSession);
     }
 
+    #[\Override]
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,

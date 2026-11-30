@@ -7,6 +7,7 @@ use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 
 final class ExpenseSaveAttemptIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return ExpenseSaveAttemptId::class;

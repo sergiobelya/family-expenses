@@ -9,6 +9,7 @@ use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
 final readonly class OutboxEnvelopeSerializer implements SerializerInterface
 {
+    #[\Override]
     public function encode(Envelope $envelope): array
     {
         $message = $envelope->getMessage();
@@ -24,6 +25,7 @@ final readonly class OutboxEnvelopeSerializer implements SerializerInterface
         ];
     }
 
+    #[\Override]
     public function decode(array $encodedEnvelope): Envelope
     {
         if (

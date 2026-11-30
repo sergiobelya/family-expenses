@@ -14,6 +14,7 @@ final readonly class DoctrineStoreRepository implements StoreRepositoryInterface
         private EntityManagerInterface $entityManager,
     ) {}
 
+    #[\Override]
     public function findById(StoreId $id, FamilyId $familyId): ?ExpenseStore
     {
         return $this->entityManager->createQueryBuilder()
@@ -29,6 +30,7 @@ final readonly class DoctrineStoreRepository implements StoreRepositoryInterface
     }
 
     /** @return list<StoreId> */
+    #[\Override]
     public function findIdsByLastPurchase(FamilyId $familyId): array
     {
         $rows = $this->entityManager->getConnection()->executeQuery(
