@@ -12,7 +12,7 @@ final class InvalidValueException extends InvalidArgumentException
     public function __construct(
         public readonly ErrorType $errorType,
         public readonly array $properties = [],
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         parent::__construct('An invalid value was provided for a domain field: ' . $this->errorType->value, 0, $previous);
     }

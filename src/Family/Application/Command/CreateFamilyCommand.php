@@ -13,7 +13,6 @@ final readonly class CreateFamilyCommand
         public string $defaultExpenseCurrency,
         public string $reportingCurrency,
         public string $defaultExchangeRateProvider = 'nbp',
-        public ?string $countryCode = null
-    ) {
-    }
+        public ?string $countryCode = null,
+    ) {}
 }

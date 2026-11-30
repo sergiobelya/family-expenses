@@ -16,7 +16,7 @@ final class OutboxEnvelopeSerializerTest extends TestCase
             messageId: 'message-123',
             eventType: 'family.settings_updated',
             payload: ['family_id' => 'family-123', 'name' => 'Сім’я'],
-            occurredAt: new DateTimeImmutable('2026-11-06T16:00:00+00:00')
+            occurredAt: new DateTimeImmutable('2026-11-06T16:00:00+00:00'),
         );
         $serializer = new OutboxEnvelopeSerializer();
 

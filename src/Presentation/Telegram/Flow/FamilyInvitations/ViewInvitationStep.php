@@ -20,12 +20,13 @@ final readonly class ViewInvitationStep implements FamilyInvitationsStepInterfac
         private ListInvitationScreen $listInvitationScreen,
         private GetInvitationStatusLabel $getStatusLabel,
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
-        TelegramFamilyMemberContext $context
+        TelegramFamilyMemberContext $context,
     ): void {
         $activeFamily = $context->activeFamily;
 
@@ -56,7 +57,7 @@ final readonly class ViewInvitationStep implements FamilyInvitationsStepInterfac
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $details,
-            replyMarkup: $builder->toArray()
+            replyMarkup: $builder->toArray(),
         );
     }
 }

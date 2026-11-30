@@ -19,7 +19,7 @@ final readonly class TelegramWebhookController
         private TelegramUpdateProcessor $updateProcessor,
         private LoggerInterface $logger,
         #[Autowire('%app.telegram_webhook_secret%')]
-        private ?string $expectedSecret = null
+        private ?string $expectedSecret = null,
     ) {}
 
     public function __invoke(Request $request): Response

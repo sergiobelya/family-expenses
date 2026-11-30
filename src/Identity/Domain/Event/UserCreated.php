@@ -15,46 +15,54 @@ final readonly class UserCreated implements AuditableEventInterface
         public UserId $userId,
         public int $telegramUserId,
         public string $language,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
+    #[\Override]
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
     }
 
+    #[\Override]
     public function getFamilyId(): null
     {
         return null;
     }
 
+    #[\Override]
     public function getActorUserId(): UserId
     {
         return $this->userId;
     }
 
+    #[\Override]
     public function getEntityType(): string
     {
         return 'user';
     }
 
+    #[\Override]
     public function getEntityId(): string
     {
         return (string) $this->userId;
     }
 
+    #[\Override]
     public function getAction(): string
     {
         return 'user.created';
     }
 
+    #[\Override]
     public function getBeforeData(): ?array
     {
         return null;
     }
 
+    #[\Override]
     public function getAfterData(): array
     {
         return [

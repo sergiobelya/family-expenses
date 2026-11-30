@@ -13,8 +13,7 @@ final readonly class GetExpenseStoreHandler
     public function __construct(
         private StoreRepositoryInterface $storeRepository,
         private ExpenseAuthorizationService $authorization,
-    ) {
-    }
+    ) {}
 
     public function __invoke(GetExpenseStoreQuery $query): ?ExpenseStore
     {

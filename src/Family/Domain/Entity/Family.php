@@ -34,7 +34,7 @@ final class Family extends AggregateRoot
         string $defaultExchangeRateProvider = 'nbp',
         ?CountryCode $countryCode = null,
         ?FamilyId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id ?? FamilyId::generate();
         $this->name = FamilyName::fromString($name);
@@ -56,7 +56,7 @@ final class Family extends AggregateRoot
         ?CountryCode $countryCode = null,
         ?UserId $creatorUserId = null,
         ?FamilyId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $family = new self(
             name: $name,
@@ -66,7 +66,7 @@ final class Family extends AggregateRoot
             defaultExchangeRateProvider: $defaultExchangeRateProvider,
             countryCode: $countryCode,
             id: $id,
-            now: $now
+            now: $now,
         );
 
         $family->recordEvent(new FamilyCreated(
@@ -78,7 +78,7 @@ final class Family extends AggregateRoot
             defaultExchangeRateProvider: $family->getDefaultExchangeRateProvider(),
             countryCode: $family->getCountryCode() !== null ? (string) $family->getCountryCode() : null,
             creatorUserId: $creatorUserId,
-            occurredAt: $family->getCreatedAt()
+            occurredAt: $family->getCreatedAt(),
         ));
 
         return $family;
@@ -137,7 +137,7 @@ final class Family extends AggregateRoot
         string $defaultExchangeRateProvider = 'nbp',
         ?CountryCode $countryCode = null,
         ?UserId $actorUserId = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): void {
         $beforeData = [
             'name' => (string) $this->name,
@@ -170,7 +170,7 @@ final class Family extends AggregateRoot
             beforeData: $beforeData,
             afterData: $afterData,
             actorUserId: $actorUserId,
-            occurredAt: $this->updatedAt
+            occurredAt: $this->updatedAt,
         ));
     }
 

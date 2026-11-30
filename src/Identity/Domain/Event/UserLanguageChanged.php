@@ -15,46 +15,54 @@ final readonly class UserLanguageChanged implements AuditableEventInterface
         public UserId $userId,
         public string $oldLanguage,
         public string $newLanguage,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
+    #[\Override]
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
     }
 
+    #[\Override]
     public function getFamilyId(): null
     {
         return null;
     }
 
+    #[\Override]
     public function getActorUserId(): UserId
     {
         return $this->userId;
     }
 
+    #[\Override]
     public function getEntityType(): string
     {
         return 'user';
     }
 
+    #[\Override]
     public function getEntityId(): string
     {
         return (string) $this->userId;
     }
 
+    #[\Override]
     public function getAction(): string
     {
         return 'user.language_changed';
     }
 
+    #[\Override]
     public function getBeforeData(): array
     {
         return ['language' => $this->oldLanguage];
     }
 
+    #[\Override]
     public function getAfterData(): array
     {
         return ['language' => $this->newLanguage];

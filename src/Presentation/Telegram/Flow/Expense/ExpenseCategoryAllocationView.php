@@ -7,6 +7,5 @@ final readonly class ExpenseCategoryAllocationView
     public function __construct(
         public string $categoryName,
         public string $amount,
-    ) {
-    }
+    ) {}
 }

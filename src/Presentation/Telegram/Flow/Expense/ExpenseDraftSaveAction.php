@@ -38,8 +38,7 @@ final readonly class ExpenseDraftSaveAction
         private CoreExceptionMapper $exceptionMapper,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
-    ) {
-    }
+    ) {}
 
     public function save(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
@@ -85,16 +84,20 @@ final readonly class ExpenseDraftSaveAction
         }
     }
 
-    /** @return list<AllocationItem> */
+    /**
+     * @return list<AllocationItem>
+     */
     private function allocationItems(ExpenseDraftSession $session): array
     {
         return array_map(
-            static fn (ExpenseAllocationData $item): AllocationItem => new AllocationItem($item->categoryId, $item->amount),
+            static fn(ExpenseAllocationData $item): AllocationItem => new AllocationItem($item->categoryId, $item->amount),
             $session->draft->categoryAllocations,
         );
     }
 
-    /** @param list<AllocationItem> $allocations */
+    /**
+     * @param list<AllocationItem> $allocations
+     */
     private function prepareSaveAttempt(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
@@ -116,7 +119,9 @@ final readonly class ExpenseDraftSaveAction
         ));
     }
 
-    /** @param list<AllocationItem> $allocations */
+    /**
+     * @param list<AllocationItem> $allocations
+     */
     private function dispatchAddExpense(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
@@ -125,8 +130,7 @@ final readonly class ExpenseDraftSaveAction
         string $currency,
         DateTimeImmutable $purchaseDate,
         array $allocations,
-    ): void
-    {
+    ): void {
         $this->messageBus->dispatchCommand(new AddExpenseCommand(
             familyId: $context->activeFamily->getId(),
             userId: $context->user->getId(),
@@ -185,7 +189,9 @@ final readonly class ExpenseDraftSaveAction
         }
         try {
             $this->messageBus->dispatchCommand(new FailExpenseSaveAttemptCommand(
-                $context->user->getId(), $context->activeFamily->getId(), $session->draft->idempotencyKey,
+                $context->user->getId(),
+                $context->activeFamily->getId(),
+                $session->draft->idempotencyKey,
             ));
         } catch (Throwable) {
             $this->logUnknownOutcome($context, $session);
@@ -272,7 +278,9 @@ final readonly class ExpenseDraftSaveAction
         }
         try {
             $this->messageBus->dispatchCommand(new FailExpenseSaveAttemptCommand(
-                $context->user->getId(), $context->activeFamily->getId(), $session->draft->idempotencyKey,
+                $context->user->getId(),
+                $context->activeFamily->getId(),
+                $session->draft->idempotencyKey,
             ));
         } catch (Throwable) {
             $session->draft->setStatus(ExpenseDraftStatus::SAVE_UNKNOWN);
@@ -287,8 +295,7 @@ final readonly class ExpenseDraftSaveAction
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         ?Throwable $exception = null,
-    ): void
-    {
+    ): void {
         $logContext = [
             'user_id' => $context->user->getId()->toRfc4122(),
             'family_id' => $context->activeFamily->getId()->toRfc4122(),

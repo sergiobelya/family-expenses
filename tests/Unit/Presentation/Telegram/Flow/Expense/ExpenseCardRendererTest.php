@@ -47,7 +47,7 @@ final class ExpenseCardRendererTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup
+                ?array $replyMarkup,
             ) use (&$editCalls): array {
                 $editCalls[] = [$chatId, $messageId, $text, $replyMarkup];
 
@@ -61,7 +61,7 @@ final class ExpenseCardRendererTest extends TestCase
             ->willReturn(['result' => ['message_id' => 42]]);
 
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $renderer = new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter());
 
         self::assertSame(42, $renderer->render(111, 41, 'updated card', []));
@@ -88,7 +88,7 @@ final class ExpenseCardRendererTest extends TestCase
             ->method('sendMessage')
             ->willReturn(['result' => ['message_id' => 42]]);
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $formatter = new MoneyAmountFormatter();
         $callbackData = new ExpenseDraftCallbackData();
         $screen = new ExpenseDraftScreen(

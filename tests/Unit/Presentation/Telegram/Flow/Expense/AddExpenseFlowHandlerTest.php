@@ -71,7 +71,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('saveInteractionState')
             ->willReturnCallback(static function (
                 ExpenseDraft $draft,
-                ExpenseDraftInteractionState $state
+                ExpenseDraftInteractionState $state,
             ) use (&$savedInteraction): void {
                 $savedInteraction = $state;
             });
@@ -85,7 +85,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $repository,
             $telegram,
             $this->createTranslator(),
-            interactionRepository: $interactionRepository
+            interactionRepository: $interactionRepository,
         );
         $handler->handle($this->message('/add'), $context);
 
@@ -161,7 +161,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $draft = ExpenseDraft::createNew(
             $context->user->getId(),
             $context->activeFamily->getId(),
-            new \DateTimeImmutable()
+            new \DateTimeImmutable(),
         );
         $categoryId = CategoryId::generate();
         $draft->setStore(StoreId::generate());
@@ -182,7 +182,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $step = $this->createMock(AddExpenseStepInterface::class);
         $step->expects(self::once())
             ->method('supports')
-            ->with(self::callback(static fn (ExpenseDraftSession $session): bool => $session->interaction->currentStep === ExpenseDraftStep::SPLIT))
+            ->with(self::callback(static fn(ExpenseDraftSession $session): bool => $session->interaction->currentStep === ExpenseDraftStep::SPLIT))
             ->willReturn(true);
         $step->expects(self::once())
             ->method('render')
@@ -190,7 +190,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 $context,
                 ExpenseDraftSession $session,
                 $messageId,
-                $errorKey = null
+                $errorKey = null,
             ): int {
                 self::assertSame(ExpenseDraftStep::SPLIT, $session->interaction->currentStep);
 
@@ -201,7 +201,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $this->createMock(TelegramApiClientInterface::class),
             $this->createTranslator(),
             [$step],
-            interactionRepository: $interactionRepository
+            interactionRepository: $interactionRepository,
         );
 
         $handler->handle($this->message('main_menu.continue_expense'), $context);
@@ -231,7 +231,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 $repository,
                 $telegram,
                 $this->createTranslator(),
-                session: $draft
+                session: $draft,
             );
             $handler->handle($this->message('main_menu.continue_expense'), $context);
 
@@ -277,7 +277,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $repository,
             $telegram,
             $this->createTranslator(),
-            session: $terminalDraft
+            session: $terminalDraft,
         );
         $handler->handle($this->message('main_menu.continue_expense'), $context);
         self::assertNotNull($restartCallback);
@@ -313,7 +313,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $repository,
             $telegram,
             $this->createTranslator(),
-            session: $draft
+            session: $draft,
         );
         $handler->handle($this->message('main_menu.continue_expense'), $context);
 
@@ -335,16 +335,19 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $step = new class implements AddExpenseStepInterface {
             public bool $rendered = false;
 
+            #[\Override]
             public function supports(ExpenseDraftSession $draftSession): bool
             {
                 return $draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT;
             }
 
+            #[\Override]
             public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ExpenseDraftSession
             {
                 return $draftSession;
             }
 
+            #[\Override]
             public function render(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession, ?int $messageId, ?string $errorKey = null): int
             {
                 $this->rendered = true;
@@ -389,7 +392,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $repository,
             $telegram,
             $this->createTranslator(),
-            session: $draft
+            session: $draft,
         );
         $handler->handle($this->callbackUpdate('exp:t:wrong-token:0:store'), $context);
 
@@ -422,7 +425,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $repository,
             $telegram,
             $this->createTranslator(),
-            session: $draft
+            session: $draft,
         );
         $handler->handle($this->callbackUpdate('exp:t:wrong-token:0:store'), $context);
 
@@ -446,7 +449,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('saveInteractionState')
             ->willReturnCallback(static function (
                 ExpenseDraft $draft,
-                ExpenseDraftInteractionState $state
+                ExpenseDraftInteractionState $state,
             ) use (&$savedInteraction): void {
                 $savedInteraction = $state;
             });
@@ -464,13 +467,13 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $callback = $callbackData->forValues(
             $draft->draft->idempotencyKey,
             $oldRevision,
-            CallbackActions::EXPENSE_SHOW_CARD_ACTION
+            CallbackActions::EXPENSE_SHOW_CARD_ACTION,
         );
         $handler = $this->createHandler(
             $repository,
             $telegram,
             $this->createTranslator(),
-            interactionRepository: $interactionRepository
+            interactionRepository: $interactionRepository,
         );
 
         $handler->handle($this->callbackUpdate($callback, 41), $context);
@@ -503,7 +506,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $repository,
             $telegram,
             $this->createTranslator(),
-            session: $draft
+            session: $draft,
         );
         $handler->handle($this->message('hello'), $context);
 
@@ -554,14 +557,14 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $interactionRepository->method('findInteractionState')->willReturn(
                 $session === null
                     ? ExpenseDraftInteractionState::createNew(123456, 111, ExpenseDraftStep::STORE)
-                    : $session->interaction
+                    : $session->interaction,
             );
         }
         $callbackData = new ExpenseDraftCallbackData();
         $draftService = new ExpenseDraftService(
             $repository,
             $this->createMock(ExpenseAuthorizationService::class),
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter()),
@@ -569,7 +572,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $telegram,
             $translator,
             $this->createMock(MessageBusDispatcherInterface::class),
-            new MoneyAmountFormatter()
+            new MoneyAmountFormatter(),
         );
         $stepRouter = new AddExpenseStepRouter($steps);
         $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegram, $translator);
@@ -585,7 +588,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $draftService,
             $interactionRepository,
             new MainMenuKeyboard($translator),
-            $saveScreen
+            $saveScreen,
         );
     }
 
@@ -596,7 +599,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString($timezone),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
 
         return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
@@ -605,7 +608,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
     private function createTranslator(): TranslatorInterface
     {
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
 
         return $translator;
     }

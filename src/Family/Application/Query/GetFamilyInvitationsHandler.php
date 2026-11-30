@@ -13,9 +13,8 @@ readonly class GetFamilyInvitationsHandler
 {
     public function __construct(
         private FamilyMemberRepositoryInterface $familyMemberRepository,
-        private InvitationRepositoryInterface $invitationRepository
-    ) {
-    }
+        private InvitationRepositoryInterface $invitationRepository,
+    ) {}
 
     /**
      * @return Invitation[]

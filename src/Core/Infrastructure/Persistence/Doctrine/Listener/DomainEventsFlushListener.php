@@ -25,9 +25,8 @@ final class DomainEventsFlushListener
 
     public function __construct(
         #[Target('event.bus')]
-        private readonly ?MessageBusInterface $eventBus = null
-    ) {
-    }
+        private readonly ?MessageBusInterface $eventBus = null,
+    ) {}
 
     public function onFlush(OnFlushEventArgs $args): void
     {
@@ -37,7 +36,7 @@ final class DomainEventsFlushListener
         $entities = array_merge(
             $uow->getScheduledEntityInsertions(),
             $uow->getScheduledEntityUpdates(),
-            $uow->getScheduledEntityDeletions()
+            $uow->getScheduledEntityDeletions(),
         );
 
         foreach ($entities as $entity) {
@@ -55,7 +54,7 @@ final class DomainEventsFlushListener
                         actorUserId: $event->getActorUserId()?->toUuid(),
                         beforeData: $event->getBeforeData(),
                         afterData: $event->getAfterData(),
-                        now: $event->getOccurredAt()
+                        now: $event->getOccurredAt(),
                     );
                     $em->persist($auditLog);
                     $uow->computeChangeSet($em->getClassMetadata(AuditLog::class), $auditLog);
@@ -66,7 +65,7 @@ final class DomainEventsFlushListener
                         eventType: $event->getEventName(),
                         payload: $event->toPayload(),
                         status: OutboxMessageStatus::PENDING,
-                        now: $event->getOccurredAt()
+                        now: $event->getOccurredAt(),
                     );
                     $em->persist($outboxMessage);
                     $uow->computeChangeSet($em->getClassMetadata(OutboxMessage::class), $outboxMessage);

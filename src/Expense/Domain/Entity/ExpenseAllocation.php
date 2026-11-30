@@ -19,7 +19,7 @@ final class ExpenseAllocation
     public function __construct(
         ExpenseCategory $category,
         MoneyAmount $amount,
-        ?AllocationId $id = null
+        ?AllocationId $id = null,
     ) {
         $this->id = $id ?? AllocationId::generate();
         $this->category = $category;
@@ -57,7 +57,7 @@ final class ExpenseAllocation
     {
         return MoneyAmount::fromInt(
             (int) $this->amount,
-            CurrencyCode::fromString($this->currency)
+            CurrencyCode::fromString($this->currency),
         );
     }
 }

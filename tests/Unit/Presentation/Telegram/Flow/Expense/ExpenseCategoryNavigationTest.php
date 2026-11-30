@@ -69,17 +69,17 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $categoryStep->handle(
             $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_CATEGORY_SPLIT_ACTION)),
             $context,
-            $draft
+            $draft,
         );
         $splitStep->handle(
             $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_SPLIT_BACK_ACTION)),
             $context,
-            $draft
+            $draft,
         );
         $categoryStep->handle(
             $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_CATEGORY_BACK_ACTION)),
             $context,
-            $draft
+            $draft,
         );
 
         self::assertSame(ExpenseDraftStep::REVIEW, $draft->interaction->currentStep);
@@ -97,7 +97,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup
+                ?array $replyMarkup,
             ) use (&$keyboard): array {
                 $keyboard = $replyMarkup;
 
@@ -124,7 +124,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             $categories[] = Category::create(
                 $context->activeFamily->getId(),
                 'Category ' . $index,
-                $context->user->getId()
+                $context->user->getId(),
             );
         }
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -136,7 +136,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup
+                ?array $replyMarkup,
             ) use (&$keyboard): array {
                 $keyboard = $replyMarkup;
 
@@ -149,15 +149,15 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $categoryStep->handle(
             new TelegramUpdate(2, 111, 100, null, null, null, 'en', 52, 'category', null, null, null),
             $context,
-            $draft
+            $draft,
         );
         $categoryStep->handle(
             $this->callbackUpdate($callbackData->forDraftSession(
                 $draft,
-                CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX . '1'
+                CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX . '1',
             )),
             $context,
-            $draft
+            $draft,
         );
 
         self::assertSame(1, $draft->interaction->categoryFlow->page);
@@ -173,7 +173,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             $categories[] = Category::create(
                 $context->activeFamily->getId(),
                 'Category ' . $index,
-                $context->user->getId()
+                $context->user->getId(),
             );
         }
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -184,7 +184,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup
+                ?array $replyMarkup,
             ) use (&$keyboard): array {
                 $keyboard = $replyMarkup;
 
@@ -199,6 +199,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
 
         self::assertNotNull($keyboard);
         $rows = $keyboard['inline_keyboard'];
+        self::assertIsArray($rows);
         self::assertCount(8, $rows);
         foreach (array_slice($rows, 0, 4) as $row) {
             self::assertCount(2, $row);
@@ -228,7 +229,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             new CurrencyCatalog(),
             $formatter,
             $amountParser,
-            $translator
+            $translator,
         );
         $pickerScreen = new ExpenseCategoryPickerScreen(
             $dispatcher,
@@ -236,9 +237,9 @@ final class ExpenseCategoryNavigationTest extends TestCase
                 new ExpenseCategoryPickerKeyboard($callbackData, $translator),
                 $draftScreen,
                 $formatter,
-                $translator
+                $translator,
             ),
-            $draftScreen
+            $draftScreen,
         );
         $calculator = new ExpenseSplitCalculator(new ExpenseAllocationTotalsCalculator());
         $splitScreen = new ExpenseSplitEditorScreen(
@@ -257,7 +258,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             $this->createMock(ExpenseCategoryCreationInterface::class),
             $draftScreen,
             $callbackData,
-            $telegram
+            $telegram,
         );
         $callbackHandler = new ExpenseSplitEditorCallbackHandler(
             $splitScreen,
@@ -269,16 +270,16 @@ final class ExpenseCategoryNavigationTest extends TestCase
                 $calculator,
                 new ExpenseAllocationValidator(),
                 new ExpenseAllocationCountValidator(),
-                new CoreExceptionMapper()
+                new CoreExceptionMapper(),
             ),
             $telegram,
-            $translator
+            $translator,
         );
         $splitStep = new ExpenseSplitEditorStep(
             new ExpenseSplitEditorCallbackRouter($callbackHandler, $callbackData, $calculator, $telegram, $translator),
             new ExpenseSplitEditorInputHandler($amountParser, new CoreExceptionMapper(), $callbackHandler, $splitScreen, $calculator, $translator),
             $splitScreen,
-            $draftScreen
+            $draftScreen,
         );
 
         return [$categoryStep, $splitStep, $callbackData];
@@ -291,9 +292,9 @@ final class ExpenseCategoryNavigationTest extends TestCase
     {
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): mixed => $query instanceof ListCategoriesQuery || $query instanceof SearchCategoriesQuery
+            static fn(object $query): mixed => $query instanceof ListCategoriesQuery || $query instanceof SearchCategoriesQuery
                 ? $categories
-                : null
+                : null,
         );
 
         return $dispatcher;
@@ -307,7 +308,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             'Test family',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
 
         return new TelegramFamilyMemberContext($userContext, $family);

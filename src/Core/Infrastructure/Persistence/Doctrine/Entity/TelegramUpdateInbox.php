@@ -17,7 +17,7 @@ final class TelegramUpdateInbox
     public function __construct(
         int $updateId,
         ?Uuid $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id === null ? TelegramUpdateInboxId::generate() : TelegramUpdateInboxId::fromString((string) $id);
         $this->updateId = $updateId;

@@ -19,18 +19,19 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
         private ExpenseDraftScreen $draftScreen,
         private ExpenseDraftCallbackData $callbackData,
         private TelegramApiClientInterface $telegramClient,
-    ) {
-    }
+    ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::CATEGORY, ExpenseDraftStep::CATEGORY_SEARCH], true);
     }
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         if ($update->callbackData !== null) {
             return $this->handleCallback($update, $context, $draftSession);
@@ -44,11 +45,12 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
         return $draftSession;
     }
 
+    #[\Override]
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         return $this->pickerScreen->render($context, $draftSession, $messageId, $errorKey);
     }
@@ -56,7 +58,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function handleSearchInput(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $text
+        string $text,
     ): ExpenseDraftSession {
         $query = trim($text);
         $draftSession->interaction->setCategoryFlowState($query === '' ? null : $query, 0);
@@ -64,7 +66,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
             $context,
             $draftSession,
             $draftSession->interaction->cardMessageId,
-            $query === '' ? 'expense.add.category.search.empty' : null
+            $query === '' ? 'expense.add.category.search.empty' : null,
         );
 
         return $draftSession;
@@ -73,7 +75,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function handleCallback(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
@@ -93,7 +95,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function handleAction(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_CONTINUE_ACTION) {
             return $this->continueDefault($context, $draftSession);
@@ -110,7 +112,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function handleCategoryAction(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_SPLIT_ACTION) {
             return $this->startSplit($context, $draftSession);
@@ -124,7 +126,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function handleCreationAction(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_CREATE_ACTION) {
             $this->creationHandoff->start($context, $draftSession);
@@ -140,7 +142,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function selectCategory(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        CategoryId $categoryId
+        CategoryId $categoryId,
     ): ExpenseDraftSession {
         if (!array_key_exists($categoryId->toRfc4122(), $this->draftScreen->categoryNames($context))) {
             $this->pickerScreen->render($context, $draftSession, $draftSession->interaction->cardMessageId, 'expense.add.category.unavailable_generic');
@@ -163,7 +165,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     private function continueDefault(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         if ($draft->draft->defaultCategoryId === null) {
             $this->pickerScreen->render($context, $draft, $draft->interaction->cardMessageId, 'expense.add.category.unavailable_generic');
@@ -175,7 +177,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     private function openSearch(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         $draft->interaction->setCategoryFlowState(null, 0);
         $draft->interaction->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search');
@@ -186,7 +188,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     private function showCategoryList(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         $draft->interaction->setCategoryFlowState(null, 0);
         $draft->interaction->setStep(ExpenseDraftStep::CATEGORY);
@@ -197,7 +199,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     private function startSplit(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         if ($draft->draft->categoryAllocations === []) {
             $draft->draft->setCategoryAllocations([], false);
@@ -211,7 +213,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
     private function back(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draft
+        ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         if ($draft->interaction->returnStep === 'review') {
             $draft->interaction->setStep(ExpenseDraftStep::REVIEW);
@@ -227,7 +229,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     private function showPage(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         $page = substr($action, strlen(CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX));
         if (!ctype_digit($page)) {
@@ -238,7 +240,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
             (int) $page,
             $draftSession->interaction->categoryFlow->targetCategoryId,
             $draftSession->interaction->categoryFlow->targetRow,
-            $draftSession->interaction->categoryFlow->useRemaining
+            $draftSession->interaction->categoryFlow->useRemaining,
         );
         $this->pickerScreen->render($context, $draftSession, $draftSession->interaction->cardMessageId);
 

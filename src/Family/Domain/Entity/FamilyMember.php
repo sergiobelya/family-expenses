@@ -26,7 +26,7 @@ final class FamilyMember extends AggregateRoot
         UserId $userId,
         FamilyMemberStatus $status = FamilyMemberStatus::ACTIVE,
         ?FamilyMemberId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ) {
         $this->id = $id ?? FamilyMemberId::generate();
         $this->familyId = $familyId;
@@ -42,7 +42,7 @@ final class FamilyMember extends AggregateRoot
         ?InvitationId $invitationId = null,
         FamilyMemberStatus $status = FamilyMemberStatus::ACTIVE,
         ?FamilyMemberId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $member = new self($familyId, $userId, $status, $id, $now);
         $member->recordEvent(new MemberJoined(
@@ -50,7 +50,7 @@ final class FamilyMember extends AggregateRoot
             familyId: $familyId,
             userId: $userId,
             invitationId: $invitationId,
-            occurredAt: $member->getJoinedAt()
+            occurredAt: $member->getJoinedAt(),
         ));
 
         return $member;

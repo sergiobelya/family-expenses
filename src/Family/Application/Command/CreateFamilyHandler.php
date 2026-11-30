@@ -16,9 +16,8 @@ final readonly class CreateFamilyHandler
 {
     public function __construct(
         private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository
-    ) {
-    }
+        private FamilyMemberRepositoryInterface $familyMemberRepository,
+    ) {}
 
     public function __invoke(CreateFamilyCommand $command): Family
     {
@@ -29,13 +28,13 @@ final readonly class CreateFamilyHandler
             reportingCurrency: CurrencyCode::fromString($command->reportingCurrency),
             defaultExchangeRateProvider: $command->defaultExchangeRateProvider,
             countryCode: $command->countryCode !== null ? CountryCode::fromString($command->countryCode) : null,
-            creatorUserId: $command->userId
+            creatorUserId: $command->userId,
         );
         $this->familyRepository->save($family);
 
         $member = FamilyMember::join(
             familyId: $family->getId(),
-            userId: $command->userId
+            userId: $command->userId,
         );
         $this->familyMemberRepository->save($member);
 

@@ -17,6 +17,7 @@ use Throwable;
  */
 final readonly class FamilyExceptionMapper implements ExceptionMapperInterface
 {
+    #[\Override]
     public function supports(Throwable $exception): bool
     {
         return $exception instanceof FamilyNotFoundException
@@ -28,6 +29,7 @@ final readonly class FamilyExceptionMapper implements ExceptionMapperInterface
             || $exception instanceof NotFamilyMemberException;
     }
 
+    #[\Override]
     public function map(Throwable $exception): TranslatableMessage
     {
         return match (true) {

@@ -9,7 +9,6 @@ final readonly class ListCategoriesQuery
 {
     public function __construct(
         public FamilyId $familyId,
-        public UserId $requestedByUserId
-    ) {
-    }
+        public UserId $requestedByUserId,
+    ) {}
 }

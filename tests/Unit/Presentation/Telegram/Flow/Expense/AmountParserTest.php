@@ -15,6 +15,7 @@ class AmountParserTest extends TestCase
 {
     private AmountParser $parser;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->parser = new AmountParser(new ExpenseAmountValidator());

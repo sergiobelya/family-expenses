@@ -58,7 +58,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-                ?array $replyMarkup = null
+                ?array $replyMarkup = null,
             ) use (&$markup): array {
                 $markup = $replyMarkup;
 
@@ -92,7 +92,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-                ?array $replyMarkup = null
+                ?array $replyMarkup = null,
             ) use (&$markup, &$text): array {
                 $markup = $replyMarkup;
                 $text = $cardText;
@@ -102,7 +102,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $step = $this->createStep($telegram, $callbackData);
         $callback = $callbackData->forDraftSession(
             $draft,
-            CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX . 'ISK'
+            CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX . 'ISK',
         );
 
         $step->handle($this->callbackUpdate($callback), $context, $draft);
@@ -132,7 +132,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -160,7 +160,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
                 $markup = $replyMarkup;
 
                 return ['ok' => true, 'result' => ['message_id' => $messageId]];
-            }
+            },
         );
         $step = $this->createStep($telegram, $callbackData, $this->createTranslator('uk'));
         $callback = $callbackData->forDraftSession($draft, CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION);
@@ -184,7 +184,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -210,7 +210,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -238,7 +238,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -254,7 +254,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
         });
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): array => $query instanceof ListCategoriesQuery ? [$category] : []
+            static fn(object $query): array => $query instanceof ListCategoriesQuery ? [$category] : [],
         );
         $step = $this->createStep($telegram, translator: $translator, dispatcher: $dispatcher);
 
@@ -274,7 +274,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -295,7 +295,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): array => $query instanceof ListCategoriesQuery ? [$category] : []
+            static fn(object $query): array => $query instanceof ListCategoriesQuery ? [$category] : [],
         );
         $draft = $this->createDraft($context);
         $draft->draft->setAmount('100', 'PLN');
@@ -323,7 +323,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
         ];
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): array => $query instanceof ListCategoriesQuery ? $categories : []
+            static fn(object $query): array => $query instanceof ListCategoriesQuery ? $categories : [],
         );
         $draft = $this->createDraft($context);
         $draft->draft->setAmount('100', 'PLN');
@@ -339,7 +339,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
-                string $cardText
+                string $cardText,
             ) use (&$text): array {
                 $text = $cardText;
 
@@ -361,11 +361,11 @@ final class ExpenseAmountEntryStepTest extends TestCase
         TelegramApiClientInterface $telegram,
         ?ExpenseDraftCallbackData $callbackData = null,
         ?TranslatorInterface $translator = null,
-        ?MessageBusDispatcherInterface $dispatcher = null
+        ?MessageBusDispatcherInterface $dispatcher = null,
     ): ExpenseAmountEntryStep {
         if ($translator === null) {
             $translator = $this->createMock(TranslatorInterface::class);
-            $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+            $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         }
         if ($dispatcher === null) {
             $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
@@ -381,7 +381,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             $telegram,
             $translator,
             $dispatcher,
-            $formatter
+            $formatter,
         );
 
         $screen = new ExpenseAmountScreen(
@@ -391,14 +391,14 @@ final class ExpenseAmountEntryStepTest extends TestCase
             new CurrencyCatalog(),
             $formatter,
             $amountParser,
-            $translator
+            $translator,
         );
         $currencySelectionFlow = new ExpenseCurrencySelectionFlow($screen, $formatter, $telegram, $translator);
         $categoryPickerPresentation = new ExpenseCategoryPickerPresentation(
             new ExpenseCategoryPickerKeyboard($callbackData, $translator),
             $draftScreen,
             $formatter,
-            $translator
+            $translator,
         );
         $categoryPickerScreen = new ExpenseCategoryPickerScreen($dispatcher, $categoryPickerPresentation, $draftScreen);
         $splitCalculator = new ExpenseSplitCalculator(new ExpenseAllocationTotalsCalculator());
@@ -424,7 +424,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             $translator,
             $categoryPickerScreen,
             $splitScreen,
-            $formatter
+            $formatter,
         );
     }
 
@@ -459,7 +459,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             'Test family',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
 
         return new TelegramFamilyMemberContext($userContext, $family);

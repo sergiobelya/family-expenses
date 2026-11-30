@@ -16,15 +16,14 @@ final readonly class ExpenseCurrencySelectionFlow
         private MoneyAmountFormatter $amountFormatter,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array(
             $draftSession->interaction->currentStep,
             [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_SEARCH],
-            true
+            true,
         );
     }
 
@@ -32,7 +31,7 @@ final readonly class ExpenseCurrencySelectionFlow
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         return match ($draftSession->interaction->currentStep) {
             ExpenseDraftStep::CURRENCY_LIST => $this->screen->renderCurrencyList($context, $draftSession, $messageId, $errorKey),
@@ -44,7 +43,7 @@ final readonly class ExpenseCurrencySelectionFlow
     public function handleTextInput(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $text
+        ?string $text,
     ): bool {
         if (!in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_SEARCH], true) || $text === null) {
             return false;
@@ -54,7 +53,7 @@ final readonly class ExpenseCurrencySelectionFlow
             $draftSession->interaction->setStep(
                 ExpenseDraftStep::CURRENCY_SEARCH,
                 'currency_search',
-                $draftSession->interaction->returnStep
+                $draftSession->interaction->returnStep,
             );
         }
 
@@ -70,7 +69,7 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): bool {
         if ($this->handleCurrencySelectionCallback($callbackQueryId, $action, $context, $draftSession)) {
             return true;
@@ -87,7 +86,7 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): bool {
         foreach ([
             CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX,
@@ -107,7 +106,7 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): bool {
         if ($action === CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION) {
             $this->showCurrencyList($callbackQueryId, $context, $draftSession);
@@ -134,7 +133,7 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): bool {
         if ($action === CallbackActions::EXPENSE_CURRENCY_SEARCH_BACK_ACTION) {
             $this->showCurrencyList($callbackQueryId, $context, $draftSession);
@@ -154,7 +153,7 @@ final readonly class ExpenseCurrencySelectionFlow
     private function showCurrencyList(
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): void {
         $this->answerCallback($callbackQueryId);
         $returnStep = $draftSession->interaction->returnStep;
@@ -168,7 +167,7 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): void {
         $this->answerCallback($callbackQueryId);
         $page = substr($action, strlen(CallbackActions::EXPENSE_CURRENCY_PAGE_ACTION_PREFIX));
@@ -181,7 +180,7 @@ final readonly class ExpenseCurrencySelectionFlow
     private function openCurrencySearch(
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): void {
         $this->answerCallback($callbackQueryId);
         $returnStep = $draftSession->interaction->returnStep;
@@ -193,7 +192,7 @@ final readonly class ExpenseCurrencySelectionFlow
     private function returnToAmount(
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): void {
         $this->answerCallback($callbackQueryId);
         $returnStep = $draftSession->interaction->returnStep;
@@ -202,7 +201,7 @@ final readonly class ExpenseCurrencySelectionFlow
         $draftSession->interaction->setStep(
             ExpenseDraftStep::AMOUNT,
             $draftSession->draft->amount === null ? 'amount' : null,
-            $returnStep
+            $returnStep,
         );
         $this->renderAmount($context, $draftSession);
     }
@@ -211,7 +210,7 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $code
+        string $code,
     ): void {
         try {
             $currency = CurrencyCode::fromString($code);
@@ -235,7 +234,7 @@ final readonly class ExpenseCurrencySelectionFlow
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         CurrencyCode $currency,
-        string $selectedCurrency
+        string $selectedCurrency,
     ): ?string {
         $returnStep = $draftSession->interaction->returnStep;
         $draftSession->draft->setCurrency((string) $currency);
@@ -244,7 +243,7 @@ final readonly class ExpenseCurrencySelectionFlow
         $draftSession->interaction->setStep(
             ExpenseDraftStep::AMOUNT,
             $draftSession->draft->amount === null ? 'amount' : null,
-            $returnStep
+            $returnStep,
         );
 
         if ($draftSession->draft->amount === null || $selectedCurrency === (string) $currency) {
@@ -256,7 +255,7 @@ final readonly class ExpenseCurrencySelectionFlow
             '%{amount}' => $this->amountFormatter->formatNumber(
                 $draftSession->draft->amount,
                 (string) $currency,
-                $context->language
+                $context->language,
             ),
         ], null, $context->language);
     }
@@ -270,13 +269,13 @@ final readonly class ExpenseCurrencySelectionFlow
     private function renderCurrencySearch(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): void {
         $messageId = $this->screen->renderCurrencySearch(
             $context,
             $draftSession,
             $draftSession->interaction->cardMessageId,
-            $errorKey
+            $errorKey,
         );
         $draftSession->interaction->setCardMessage($messageId);
     }
@@ -284,13 +283,13 @@ final readonly class ExpenseCurrencySelectionFlow
     private function renderAmount(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $notice = null
+        ?string $notice = null,
     ): void {
         $messageId = $this->screen->renderAmount(
             $context,
             $draftSession,
             $draftSession->interaction->cardMessageId,
-            notice: $notice
+            notice: $notice,
         );
         $draftSession->interaction->setCardMessage($messageId);
     }

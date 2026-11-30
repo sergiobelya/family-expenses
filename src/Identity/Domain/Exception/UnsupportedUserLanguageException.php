@@ -9,7 +9,7 @@ final class UnsupportedUserLanguageException extends DomainException
 {
     public function __construct(
         public readonly string $language,
-        ?Throwable $previous = null
+        ?Throwable $previous = null,
     ) {
         parent::__construct('User language is not supported.', 0, $previous);
     }

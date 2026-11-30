@@ -18,16 +18,19 @@ final readonly class UserRepository implements UserRepositoryInterface
         $this->repository = $this->entityManager->getRepository(User::class);
     }
 
+    #[\Override]
     public function save(User $user): void
     {
         $this->entityManager->persist($user);
     }
 
+    #[\Override]
     public function findById(UserId $id): ?User
     {
         return $this->repository->find($id);
     }
 
+    #[\Override]
     public function findByTelegramUserId(int $telegramUserId): ?User
     {
         return $this->repository->findOneBy(['telegramUserId' => $telegramUserId]);

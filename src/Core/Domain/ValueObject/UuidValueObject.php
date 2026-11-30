@@ -7,9 +7,7 @@ use Symfony\Component\Uid\Uuid;
 
 abstract readonly class UuidValueObject implements Stringable
 {
-    final public function __construct(protected Uuid $uuid)
-    {
-    }
+    final public function __construct(protected Uuid $uuid) {}
 
     public static function fromString(string $value): static
     {
@@ -36,6 +34,7 @@ abstract readonly class UuidValueObject implements Stringable
         return static::class === $other::class && $this->uuid->equals($other->uuid);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return (string) $this->uuid;

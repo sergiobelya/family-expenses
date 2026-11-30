@@ -38,7 +38,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         $user = new User(123456);
         $context = new TelegramUserContext($user, 'en', 123456, 111);
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
 
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
         $telegramClient->expects(self::once())->method('answerCallbackQuery')->with('family-callback');
@@ -48,7 +48,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
                 $messages[] = ['text' => $text, 'reply_markup' => $replyMarkup];
 
                 return ['result' => ['message_id' => 40 + count($messages)]];
-            }
+            },
         );
 
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
@@ -69,7 +69,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         $expenseDraftEntry = $this->createExpenseDraftEntry(
             $telegramClient,
             $draftService,
-            $translator
+            $translator,
         );
         $handler = new FamilySelectorFlowHandler(
             $telegramClient,
@@ -95,7 +95,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         $user = new User(123456);
         $context = new TelegramUserContext($user, 'en', 123456, 111);
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
 
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
         $telegramClient->expects(self::once())->method('answerCallbackQuery')->with('family-callback');
@@ -105,7 +105,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
                 $messages[] = ['text' => $text, 'reply_markup' => $replyMarkup];
 
                 return ['result' => ['message_id' => 40 + count($messages)]];
-            }
+            },
         );
 
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
@@ -126,7 +126,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         $expenseDraftEntry = $this->createExpenseDraftEntry(
             $telegramClient,
             $draftService,
-            $translator
+            $translator,
         );
         $handler = new FamilySelectorFlowHandler(
             $telegramClient,
@@ -157,7 +157,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
     private function createExpenseDraftEntry(
         TelegramApiClientInterface $telegramClient,
         ExpenseDraftService $draftService,
-        TranslatorInterface $translator
+        TranslatorInterface $translator,
     ): ExpenseDraftEntry {
         $callbackData = new ExpenseDraftCallbackData();
         $screen = new ExpenseDraftScreen(
@@ -166,7 +166,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
             $telegramClient,
             $translator,
             $this->createMock(MessageBusDispatcherInterface::class),
-            new MoneyAmountFormatter()
+            new MoneyAmountFormatter(),
         );
         $stepRouter = new AddExpenseStepRouter([]);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
@@ -181,7 +181,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         return new ExpenseDraftService(
             $draftRepository,
             $this->createMock(ExpenseAuthorizationService::class),
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
     }
 

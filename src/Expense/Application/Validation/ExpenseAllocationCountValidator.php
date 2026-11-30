@@ -11,8 +11,7 @@ final readonly class ExpenseAllocationCountValidator
     public function __construct(
         #[Autowire('%app.expense.allocations.max_rows%')]
         private int $maxRows = 20,
-    ) {
-    }
+    ) {}
 
     public function canAdd(int $currentRows): bool
     {

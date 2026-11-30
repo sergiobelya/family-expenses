@@ -21,8 +21,7 @@ final readonly class PrepareExpenseSaveAttemptCommand
         public array $allocations,
         public DateTimeImmutable $purchaseDate,
         public string $idempotencyKey,
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{store_id: string, amount: string, currency: string, allocations: list<array{category_id: string, amount: string}>, purchase_date: string}

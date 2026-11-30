@@ -13,7 +13,6 @@ final readonly class RemoveStoreAliasCommand
         public FamilyId $familyId,
         public StoreId $storeId,
         public StoreAliasId $aliasId,
-        public UserId $deletedByUserId
-    ) {
-    }
+        public UserId $deletedByUserId,
+    ) {}
 }

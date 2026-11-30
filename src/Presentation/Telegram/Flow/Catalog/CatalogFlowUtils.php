@@ -24,8 +24,7 @@ final readonly class CatalogFlowUtils
         private UserInteractionStateRepository $stateRepository,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     /**
      * @param array<string, mixed> $markup
@@ -36,17 +35,19 @@ final readonly class CatalogFlowUtils
         string $textOrKey,
         array $markup,
         ?UserInteractionState $previousState = null,
-        array $params = []
+        array $params = [],
     ): void {
         $text = str_starts_with($textOrKey, 'catalog.') ? $this->trans($textOrKey, $params) : $textOrKey;
         $state = $previousState ?? $this->stateRepository->get($context->telegramUserId);
-        $messageId = isset($state?->data['message_id']) ? (int) $state->data['message_id'] : null;
+        $messageId = $state !== null && isset($state->data['message_id'])
+            ? (int) $state->data['message_id']
+            : null;
         if ($messageId !== null) {
             $response = $this->telegramClient->editMessageText(
                 $context->chatId,
                 $messageId,
                 $text,
-                $markup
+                $markup,
             );
             if (!($response['ok'] ?? false)) {
                 $response = $this->telegramClient->sendMessage($context->chatId, $text, $markup);
@@ -59,7 +60,7 @@ final readonly class CatalogFlowUtils
                         $context->chatId,
                         $messageId,
                         $text,
-                        ['inline_keyboard' => []]
+                        ['inline_keyboard' => []],
                     );
                 }
                 $messageId = null;
@@ -95,7 +96,7 @@ final readonly class CatalogFlowUtils
     public function newState(TelegramFamilyMemberContext $context, string $step, array $data): UserInteractionState
     {
         $old = $this->getState($context);
-        if (!array_key_exists('message_id', $data) && isset($old?->data['message_id'])) {
+        if (!array_key_exists('message_id', $data) && $old !== null && isset($old->data['message_id'])) {
             $data['message_id'] = $old->data['message_id'];
         }
 

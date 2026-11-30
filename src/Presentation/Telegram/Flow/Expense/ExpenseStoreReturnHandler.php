@@ -16,14 +16,15 @@ final readonly class ExpenseStoreReturnHandler implements FamilyContextFlowHandl
         private ExpenseStoreReturn $storeReturn,
         private UserInteractionStateRepository $stateRepository,
         private TelegramApiClientInterface $telegramClient,
-    ) {
-    }
+    ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         return $update->callbackData === CallbackActions::CATALOG_RETURN_PREFIX . 'expense';
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->callbackQueryId !== null) {
@@ -37,7 +38,7 @@ final readonly class ExpenseStoreReturnHandler implements FamilyContextFlowHandl
         $this->storeReturn->handle(
             $context,
             is_array($returnContext) ? $returnContext : null,
-            is_string($storeId) ? $storeId : null
+            is_string($storeId) ? $storeId : null,
         );
         if (
             is_array($returnContext)

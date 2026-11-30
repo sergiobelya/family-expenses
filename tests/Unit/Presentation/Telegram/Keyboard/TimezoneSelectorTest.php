@@ -19,7 +19,7 @@ final class TimezoneSelectorTest extends TestCase
             page: 0,
             backLabel: 'Back',
             backCallback: 'settings:family:view',
-            preferredTimezone: 'Europe/Warsaw'
+            preferredTimezone: 'Europe/Warsaw',
         );
 
         $rows = $selection['keyboard']['inline_keyboard'];
@@ -40,7 +40,7 @@ final class TimezoneSelectorTest extends TestCase
             query: 'America/',
             page: 0,
             backLabel: 'Back',
-            backCallback: 'settings:family:view'
+            backCallback: 'settings:family:view',
         );
 
         $rows = $selection['keyboard']['inline_keyboard'];

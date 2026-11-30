@@ -14,9 +14,8 @@ final readonly class GetFamilySettingsHandler
 {
     public function __construct(
         private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository
-    ) {
-    }
+        private FamilyMemberRepositoryInterface $familyMemberRepository,
+    ) {}
 
     public function __invoke(GetFamilySettingsQuery $query): Family
     {

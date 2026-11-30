@@ -11,8 +11,7 @@ final readonly class ExpenseDraftSession
     public function __construct(
         public ExpenseDraft $draft,
         public ExpenseDraftInteractionState $interaction,
-    ) {
-    }
+    ) {}
 
     public static function createNew(
         TelegramFamilyMemberContext $context,
@@ -23,13 +22,13 @@ final readonly class ExpenseDraftSession
         $draft = ExpenseDraft::createNew(
             $context->user->getId(),
             $context->activeFamily->getId(),
-            $now
+            $now,
         );
         $interaction = ExpenseDraftInteractionState::createNew(
             $context->telegramUserId,
             $context->chatId,
             $initialStep,
-            $now
+            $now,
         );
         $interaction->synchronizeWithDraft($draft->updatedAt);
 

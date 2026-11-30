@@ -15,9 +15,8 @@ final readonly class RenameStoreHandler
 {
     public function __construct(
         private StoreCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(RenameStoreCommand $command): Store
     {
@@ -32,7 +31,7 @@ final readonly class RenameStoreHandler
         $conflict = $this->catalog->findStoreByDedupeKey(
             $familyId,
             $name->getDedupeKey(),
-            $store->getId()
+            $store->getId(),
         );
         if ($conflict !== null) {
             throw new CatalogNameConflictException('store', (string) $conflict->getName());

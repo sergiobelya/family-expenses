@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\FamilyMemberId;
 
 final class FamilyMemberIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return FamilyMemberId::class;

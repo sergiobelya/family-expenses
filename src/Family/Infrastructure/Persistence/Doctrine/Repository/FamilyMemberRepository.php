@@ -20,16 +20,19 @@ final readonly class FamilyMemberRepository implements FamilyMemberRepositoryInt
         $this->repository = $this->entityManager->getRepository(FamilyMember::class);
     }
 
+    #[\Override]
     public function save(FamilyMember $member): void
     {
         $this->entityManager->persist($member);
     }
 
+    #[\Override]
     public function isMember(FamilyId $familyId, UserId $userId): bool
     {
         return $this->findByFamilyAndUser($familyId, $userId) !== null;
     }
 
+    #[\Override]
     public function findByFamilyAndUser(FamilyId $familyId, UserId $userId): ?FamilyMember
     {
         return $this->repository->findOneBy([
@@ -42,6 +45,7 @@ final readonly class FamilyMemberRepository implements FamilyMemberRepositoryInt
     /**
      * @return FamilyMember[]
      */
+    #[\Override]
     public function findByFamilyId(FamilyId $familyId): array
     {
         return $this->repository->findBy(['familyId' => $familyId, 'status' => FamilyMemberStatus::ACTIVE]);
@@ -50,6 +54,7 @@ final readonly class FamilyMemberRepository implements FamilyMemberRepositoryInt
     /**
      * @return FamilyMember[]
      */
+    #[\Override]
     public function findByUserId(UserId $userId): array
     {
         return $this->repository->findBy(['userId' => $userId, 'status' => FamilyMemberStatus::ACTIVE]);

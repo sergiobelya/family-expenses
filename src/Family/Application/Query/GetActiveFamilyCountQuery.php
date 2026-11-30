@@ -6,7 +6,5 @@ use App\Core\Domain\ValueObject\UserId;
 
 final readonly class GetActiveFamilyCountQuery
 {
-    public function __construct(public UserId $userId)
-    {
-    }
+    public function __construct(public UserId $userId) {}
 }

@@ -12,10 +12,10 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class InvitationUseRepository implements InvitationUseRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
+    #[\Override]
     public function countByInvitationId(FamilyId $familyId, InvitationId $invitationId): int
     {
         return (int) $this->entityManager->getConnection()->fetchOne(
@@ -28,10 +28,11 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
             [
                 'familyId' => (string) $familyId,
                 'invitationId' => (string) $invitationId,
-            ]
+            ],
         );
     }
 
+    #[\Override]
     public function hasUserUsedInvitation(FamilyId $familyId, InvitationId $invitationId, UserId $userId): bool
     {
         return $this->entityManager->getConnection()->fetchOne(
@@ -47,10 +48,11 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
                 'familyId' => (string) $familyId,
                 'invitationId' => (string) $invitationId,
                 'userId' => (string) $userId,
-            ]
+            ],
         ) !== false;
     }
 
+    #[\Override]
     public function insertIfUnderLimit(FamilyId $familyId, InvitationUse $use): bool
     {
         $connection = $this->entityManager->getConnection();
@@ -77,7 +79,7 @@ final readonly class InvitationUseRepository implements InvitationUseRepositoryI
                 'joinedUserId' => (string) $use->getJoinedUserId(),
                 'usedAt' => $use->getUsedAt()->format(\DateTimeInterface::ATOM),
                 'familyId' => (string) $familyId,
-            ]
+            ],
         );
 
         return $affected > 0;

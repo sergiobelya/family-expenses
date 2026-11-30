@@ -14,9 +14,10 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($context instanceof TelegramFamilyMemberContext) {
@@ -34,6 +35,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {
@@ -53,7 +55,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $message,
-            replyMarkup: $keyboard
+            replyMarkup: $keyboard,
         );
     }
 }

@@ -13,8 +13,7 @@ final readonly class GetStoreIdsByLastPurchaseHandler
     public function __construct(
         private StoreRepositoryInterface $storeRepository,
         private ExpenseAuthorizationService $authorization,
-    ) {
-    }
+    ) {}
 
     /** @return list<StoreId> */
     public function __invoke(GetStoreIdsByLastPurchaseQuery $query): array

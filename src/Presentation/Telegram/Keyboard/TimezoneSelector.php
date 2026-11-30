@@ -9,7 +9,7 @@ final readonly class TimezoneSelector
     public function __construct(
         private TimezoneOptions $timezoneOptions,
         private InlineOptionSelector $optionSelector,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
     public function contains(string $timezone): bool
@@ -31,7 +31,7 @@ final readonly class TimezoneSelector
         int $page,
         string $backLabel,
         string $backCallback,
-        ?string $preferredTimezone = null
+        ?string $preferredTimezone = null,
     ): array {
         $timezones = $query === ''
             ? $this->timezoneOptions->recommended($preferredTimezone)
@@ -53,7 +53,7 @@ final readonly class TimezoneSelector
                 previousLabel: $this->translator->trans('selector.previous'),
                 nextLabel: $this->translator->trans('selector.next'),
                 backLabel: $backLabel,
-                backCallback: $backCallback
+                backCallback: $backCallback,
             ),
         ];
     }

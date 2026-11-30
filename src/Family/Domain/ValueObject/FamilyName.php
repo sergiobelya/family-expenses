@@ -8,9 +8,7 @@ use Stringable;
 
 final readonly class FamilyName implements Stringable
 {
-    private function __construct(private string $value)
-    {
-    }
+    private function __construct(private string $value) {}
 
     public static function fromString(string $value): self
     {
@@ -25,6 +23,7 @@ final readonly class FamilyName implements Stringable
         return new self($normalized);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->value;

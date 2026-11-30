@@ -15,25 +15,30 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramUserContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         $data = $state->data;
 
-        if (!str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX)) {
+        if (
+            $callbackData === null
+            || !str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX)
+        ) {
             return null;
         }
 
-        $provider = substr($update->callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX));
+        $provider = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX));
         if (!ExchangeRateProviderOptions::contains($provider)) {
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
-                text: $this->translator->trans('family.create.unsupported_provider')
+                text: $this->translator->trans('family.create.unsupported_provider'),
             );
             return null;
         }
@@ -58,7 +63,7 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('family.create.step_provider'),
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 }

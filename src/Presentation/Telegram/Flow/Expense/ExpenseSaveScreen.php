@@ -16,8 +16,7 @@ final readonly class ExpenseSaveScreen
         private MoneyAmountFormatter $amountFormatter,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function showSaveUnknown(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): int
     {
@@ -30,7 +29,7 @@ final readonly class ExpenseSaveScreen
                 ['text' => $this->trans('expense.add.save.retry', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_RETRY_ACTION)],
                 ['text' => $this->trans('expense.add.save.review_draft', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION)],
                 ['text' => $this->trans('common.cancel', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_CANCEL)],
-            ]
+            ],
         );
     }
 
@@ -44,7 +43,7 @@ final readonly class ExpenseSaveScreen
             buttons: [
                 ['text' => $this->trans('expense.add.save.retry', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_RETRY_ACTION)],
                 ['text' => $this->trans('common.cancel', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_CANCEL)],
-            ]
+            ],
         );
     }
 
@@ -58,7 +57,7 @@ final readonly class ExpenseSaveScreen
             buttons: [
                 ['text' => $this->trans('expense.add.cancel.yes', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_CANCEL_YES)],
                 ['text' => $this->trans('expense.add.cancel.no', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_CANCEL_NO)],
-            ]
+            ],
         );
     }
 
@@ -97,7 +96,7 @@ final readonly class ExpenseSaveScreen
                 'text' => $this->trans('expense.add.success.open_expense', $context),
                 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_OPEN_EXPENSE),
                 'row' => 1,
-            ]]
+            ]],
         );
     }
 
@@ -107,7 +106,7 @@ final readonly class ExpenseSaveScreen
             $context->chatId,
             $session->interaction->cardMessageId,
             $this->trans('expense.add.cancel.done', $context),
-            []
+            [],
         );
     }
 

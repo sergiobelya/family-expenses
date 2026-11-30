@@ -29,9 +29,8 @@ readonly class JoinFamilyByInvitationHandler
         private FamilyMemberRepositoryInterface $familyMemberRepository,
         private InvitationRepositoryInterface $invitationRepository,
         private InvitationUseRepositoryInterface $invitationUseRepository,
-        private InvitationTokenGenerator $tokenGenerator
-    ) {
-    }
+        private InvitationTokenGenerator $tokenGenerator,
+    ) {}
 
     /**
      * @return array{family: Family, already_member: bool}
@@ -69,7 +68,7 @@ readonly class JoinFamilyByInvitationHandler
         $invitationUse = new InvitationUse(
             invitationId: $invitation->getId(),
             joinedUserId: $command->userId,
-            now: $now
+            now: $now,
         );
 
         $inserted = $this->invitationUseRepository->insertIfUnderLimit($invitation->getFamilyId(), $invitationUse);
@@ -77,7 +76,7 @@ readonly class JoinFamilyByInvitationHandler
         if (!$inserted) {
             $currentUses = $this->invitationUseRepository->countByInvitationId(
                 $invitation->getFamilyId(),
-                $invitation->getId()
+                $invitation->getId(),
             );
             if (!$invitation->canBeUsed($currentUses, $now)) {
                 throw InvitationLimitExceededException::create();
@@ -91,7 +90,7 @@ readonly class JoinFamilyByInvitationHandler
                 userId: $command->userId,
                 invitationId: $invitation->getId(),
                 status: FamilyMemberStatus::ACTIVE,
-                now: $now
+                now: $now,
             );
             $this->familyMemberRepository->save($member);
         } catch (UniqueConstraintViolationException $e) {

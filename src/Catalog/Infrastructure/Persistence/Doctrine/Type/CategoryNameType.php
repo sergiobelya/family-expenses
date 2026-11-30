@@ -6,6 +6,7 @@ use App\Catalog\Domain\ValueObject\CategoryName;
 
 final class CategoryNameType extends CatalogNameType
 {
+    #[\Override]
     protected function getNameClass(): string
     {
         return CategoryName::class;

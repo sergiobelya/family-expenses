@@ -12,8 +12,7 @@ final readonly class ExpenseAmountValidator
     public function __construct(
         #[Autowire('%app.expense.amount.max%')]
         private int $maxAmount = 100_000_000,
-    ) {
-    }
+    ) {}
 
     /**
      * @throws InvalidValueException if the amount exceeds the configured maximum
@@ -25,7 +24,7 @@ final readonly class ExpenseAmountValidator
         if ($amount->greaterThan($maximum)) {
             throw new InvalidValueException(
                 ErrorType::MONEY_AMOUNT_TOO_LARGE,
-                ['maxAmount' => $this->maxAmount]
+                ['maxAmount' => $this->maxAmount],
             );
         }
     }

@@ -35,7 +35,7 @@ final class UuidValueObjectTest extends TestCase
         self::assertTrue($familyId->equals($convertedFamilyId));
         self::assertSame(
             (string) $familyId,
-            $type->convertToDatabaseValue(Uuid::fromString((string) $familyId), $platform)
+            $type->convertToDatabaseValue(Uuid::fromString((string) $familyId), $platform),
         );
 
         $this->expectException(InvalidArgumentException::class);

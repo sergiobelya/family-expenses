@@ -20,7 +20,7 @@ final class DoctrineStoreRepositoryTest extends TestCase
         $result = $this->createMock(Result::class);
         $result->expects(self::once())
             ->method('fetchAllAssociative')
-            ->willReturn(array_map(static fn (string $id): array => ['id' => $id], $storeIds));
+            ->willReturn(array_map(static fn(string $id): array => ['id' => $id], $storeIds));
 
         $sql = null;
         $connection = $this->createMock(Connection::class);
@@ -32,7 +32,7 @@ final class DoctrineStoreRepositoryTest extends TestCase
 
                     return true;
                 }),
-                ['familyId' => (string) $familyId]
+                ['familyId' => (string) $familyId],
             )
             ->willReturn($result);
 
@@ -41,7 +41,7 @@ final class DoctrineStoreRepositoryTest extends TestCase
 
         $orderedStoreIds = (new DoctrineStoreRepository($entityManager))->findIdsByLastPurchase($familyId);
 
-        self::assertSame($storeIds, array_map(static fn (StoreId $id): string => (string) $id, $orderedStoreIds));
+        self::assertSame($storeIds, array_map(static fn(StoreId $id): string => (string) $id, $orderedStoreIds));
         self::assertIsString($sql);
         self::assertStringContainsString('MAX(e.purchase_date) DESC NULLS LAST', $sql);
         self::assertStringContainsString('LOWER(s.name) ASC, s.name ASC, s.id ASC', $sql);

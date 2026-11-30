@@ -21,8 +21,7 @@ final readonly class AddExpenseCommand
         public array $allocations,
         public DateTimeImmutable $purchaseDate,
         public ?string $idempotencyKey = null,
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{

@@ -14,11 +14,13 @@ abstract class CatalogNameType extends Type
      */
     abstract protected function getNameClass(): string;
 
+    #[\Override]
     public function getSQLDeclaration(array $column, AbstractPlatform $platform): string
     {
         return $platform->getStringTypeDeclarationSQL($column);
     }
 
+    #[\Override]
     public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
         $class = $this->getNameClass();
@@ -32,6 +34,7 @@ abstract class CatalogNameType extends Type
         return $value->getValue();
     }
 
+    #[\Override]
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): ?CatalogName
     {
         $class = $this->getNameClass();

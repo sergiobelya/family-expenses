@@ -23,9 +23,10 @@ final readonly class CreateInvitationStep implements FamilyInvitationsStepInterf
         private string $botUsername,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
-        TelegramFamilyMemberContext $context
+        TelegramFamilyMemberContext $context,
     ): void {
         $activeFamily = $context->activeFamily;
 
@@ -33,7 +34,7 @@ final readonly class CreateInvitationStep implements FamilyInvitationsStepInterf
             familyId: $activeFamily->getId(),
             maxUses: 1,
             expiresInHours: 48,
-            userId: $context->user->getId()
+            userId: $context->user->getId(),
         ));
 
         $plainToken = $result['raw_token'];
@@ -56,7 +57,7 @@ final readonly class CreateInvitationStep implements FamilyInvitationsStepInterf
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $msg,
-            replyMarkup: $kb
+            replyMarkup: $kb,
         );
     }
 }

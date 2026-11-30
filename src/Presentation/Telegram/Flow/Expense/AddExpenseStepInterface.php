@@ -22,13 +22,13 @@ interface AddExpenseStepInterface
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession;
 
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int;
 }

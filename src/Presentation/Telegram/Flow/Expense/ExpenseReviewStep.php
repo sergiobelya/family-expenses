@@ -22,9 +22,9 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         private ExpenseCategoryPickerScreen $categoryScreen,
         private ExpenseDraftSaveAction $saveAction,
         private ExpenseSaveScreen $saveScreen,
-    ) {
-    }
+    ) {}
 
+    #[\Override]
     public function supports(ExpenseDraftSession $draftSession): bool
     {
         return in_array(
@@ -34,6 +34,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         );
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): ExpenseDraftSession
     {
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::DATE && $draftSession->interaction->awaitingInput === 'date' && $update->text !== null) {
@@ -61,6 +62,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         return $draftSession;
     }
 
+    #[\Override]
     public function render(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession, ?int $messageId, ?string $errorKey = null): int
     {
         return $draftSession->interaction->currentStep === ExpenseDraftStep::DATE
@@ -128,7 +130,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
 
     private function selectCalendarDate(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $value): void
     {
-        $timezone = new DateTimeZone((string) $context->activeFamily->getTimezone());
+        $timezone = $context->activeFamily->getTimezone()->toDateTimeZone();
         $date = DateTimeImmutable::createFromFormat('!Ymd', $value, $timezone);
         if ($date === false || $date->format('Ymd') !== $value || $date > new DateTimeImmutable('today', $timezone) || $date < new DateTimeImmutable('2020-01-01', $timezone)) {
             return;
@@ -141,7 +143,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
 
     private function selectShortcutDate(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
     {
-        $timezone = new DateTimeZone((string) $context->activeFamily->getTimezone());
+        $timezone = $context->activeFamily->getTimezone()->toDateTimeZone();
         $date = match ($action) {
             CallbackActions::EXPENSE_DATE_TODAY => new DateTimeImmutable('today', $timezone),
             CallbackActions::EXPENSE_DATE_YESTERDAY => new DateTimeImmutable('yesterday', $timezone),
@@ -156,7 +158,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
 
     private function handleDateText(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $text): ExpenseDraftSession
     {
-        $result = $this->dateParser->parse($text, new DateTimeZone((string) $context->activeFamily->getTimezone()));
+        $result = $this->dateParser->parse($text, $context->activeFamily->getTimezone()->toDateTimeZone());
         if (isset($result['error'])) {
             $this->screen->renderDatePrompt($context, $session, $session->interaction->cardMessageId, 'expense.add.' . $result['error']);
             return $session;

@@ -23,46 +23,54 @@ final readonly class FamilyCreated implements AuditableEventInterface
         public string $defaultExchangeRateProvider,
         public ?string $countryCode,
         public ?UserId $creatorUserId = null,
-        ?DateTimeImmutable $occurredAt = null
+        ?DateTimeImmutable $occurredAt = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
+    #[\Override]
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
     }
 
+    #[\Override]
     public function getFamilyId(): FamilyId
     {
         return $this->familyId;
     }
 
+    #[\Override]
     public function getActorUserId(): ?UserId
     {
         return $this->creatorUserId;
     }
 
+    #[\Override]
     public function getEntityType(): string
     {
         return 'family';
     }
 
+    #[\Override]
     public function getEntityId(): string
     {
         return (string) $this->familyId;
     }
 
+    #[\Override]
     public function getAction(): string
     {
         return 'family.created';
     }
 
+    #[\Override]
     public function getBeforeData(): ?array
     {
         return null;
     }
 
+    #[\Override]
     public function getAfterData(): array
     {
         return [

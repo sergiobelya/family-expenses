@@ -17,7 +17,7 @@ interface TelegramApiClientInterface
         int|string $chatId,
         string $text,
         ?array $replyMarkup = null,
-        string $parseMode = 'HTML'
+        string $parseMode = 'HTML',
     ): array;
 
     /**
@@ -29,13 +29,13 @@ interface TelegramApiClientInterface
         int $messageId,
         string $text,
         ?array $replyMarkup = null,
-        string $parseMode = 'HTML'
+        string $parseMode = 'HTML',
     ): array;
 
     public function answerCallbackQuery(
         string $callbackQueryId,
         ?string $text = null,
-        bool $showAlert = false
+        bool $showAlert = false,
     ): bool;
 
     public function deleteMessage(int|string $chatId, int $messageId): bool;

@@ -8,7 +8,7 @@ final class CategoryNotFoundException extends RuntimeException
 {
     public function __construct(
         public readonly string $categoryId,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         parent::__construct('Category was not found in this family.', 0, $previous);
     }

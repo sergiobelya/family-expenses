@@ -20,7 +20,7 @@ class OutboxEnvelopeTest extends TestCase
             eventType: 'family.created',
             payload: $payload,
             occurredAt: $occurredAt,
-            version: '1.0'
+            version: '1.0',
         );
 
         $this->assertSame((string) $id, $envelope->messageId);

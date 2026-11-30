@@ -22,8 +22,7 @@ final class ExpenseDraftInteractionState
         public DateTimeImmutable $updatedAt,
         public ?DateTimeImmutable $draftUpdatedAt = null,
         public ?int $persistenceRevision = null,
-    ) {
-    }
+    ) {}
 
     public static function createNew(
         int $telegramUserId,
@@ -117,7 +116,7 @@ final class ExpenseDraftInteractionState
             max(0, $page),
             $targetCategoryId,
             $targetRow,
-            $useRemaining
+            $useRemaining,
         );
         if ($this->categoryFlow->equals($nextState)) {
             return;

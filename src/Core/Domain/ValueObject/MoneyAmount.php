@@ -4,9 +4,7 @@ namespace App\Core\Domain\ValueObject;
 
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
-use Money\Exception as MoneyException;
 use Money\Money;
-use Throwable;
 
 final readonly class MoneyAmount
 {
@@ -65,11 +63,15 @@ final readonly class MoneyAmount
      * Create from a decimal string (e.g. "100.50" = 100.50 in major units).
      * The value is converted to minor units (cents) internally.
      *
-     * @param numeric-string $amount
-     * @throws InvalidValueException if the amount is zero, negative, or not a valid number
+     * @param string $amount
+     * @throws InvalidValueException if the amount is zero, negative, or not a valid decimal string
      */
     public static function fromDecimal(string $amount, CurrencyCode $currency): self
     {
+        if (!is_numeric($amount)) {
+            throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
+        }
+
         try {
             $exponent = self::MINOR_UNIT_EXPONENT[$currency->value] ?? 2;
             /** @var numeric-string $multiplier */
@@ -77,7 +79,7 @@ final readonly class MoneyAmount
             /** @var numeric-string $minorUnits */
             $minorUnits = bcmul($amount, $multiplier, 0);
             $money = new Money($minorUnits, $currency->toMoneyCurrency());
-        } catch (MoneyException|\ValueError) {
+        } catch (\InvalidArgumentException|\ValueError) {
             throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
         }
         return new self($money);
@@ -92,7 +94,7 @@ final readonly class MoneyAmount
      */
     public static function fromDecimalWithValidation(
         string $amount,
-        CurrencyCode $currency
+        CurrencyCode $currency,
     ): self {
         $maxPrecision = self::getMaxPrecision($currency->value);
 
@@ -105,7 +107,7 @@ final readonly class MoneyAmount
                     $maxPrecision === 0
                         ? ErrorType::MONEY_AMOUNT_TOO_PRECISE_ZERO
                         : ErrorType::MONEY_AMOUNT_TOO_PRECISE,
-                    ['maxPrecision' => $maxPrecision]
+                    ['maxPrecision' => $maxPrecision],
                 );
             }
         }

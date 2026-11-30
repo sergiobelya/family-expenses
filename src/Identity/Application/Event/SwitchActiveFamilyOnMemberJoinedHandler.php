@@ -10,9 +10,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class SwitchActiveFamilyOnMemberJoinedHandler
 {
     public function __construct(
-        private UserRepositoryInterface $userRepository
-    ) {
-    }
+        private UserRepositoryInterface $userRepository,
+    ) {}
 
     public function __invoke(MemberJoined $event): void
     {

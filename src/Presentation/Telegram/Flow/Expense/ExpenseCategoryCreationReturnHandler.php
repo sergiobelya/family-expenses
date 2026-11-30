@@ -17,17 +17,18 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
         private ExpenseCategoryCreationReturn $categoryReturn,
         private UserInteractionStateRepository $stateRepository,
         private TelegramApiClientInterface $telegramClient,
-    ) {
-    }
+    ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         return str_starts_with(
             $update->callbackData ?? '',
-            CallbackActions::CATALOG_RETURN_CATEGORY_PREFIX
+            CallbackActions::CATALOG_RETURN_CATEGORY_PREFIX,
         );
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->callbackQueryId !== null) {
@@ -48,7 +49,7 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
         $this->categoryReturn->handle(
             $context,
             $returnContext,
-            $categoryId
+            $categoryId,
         );
 
         $this->clearOwnedReturnState($context, $returnContext);
@@ -56,9 +57,8 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
 
     private function clearOwnedReturnState(
         TelegramFamilyMemberContext $context,
-        ?ExpenseCategoryCreationReturnContext $returnContext
-    ): void
-    {
+        ?ExpenseCategoryCreationReturnContext $returnContext,
+    ): void {
         if ($returnContext?->matches($context)) {
             $this->stateRepository->clear($context->telegramUserId);
         }

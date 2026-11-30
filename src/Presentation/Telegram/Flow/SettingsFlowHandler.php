@@ -31,6 +31,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         private ExpenseDraftService $expenseDraftService,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text === $this->translator->trans('main_menu.settings') || $update->text === '/settings') {
@@ -49,8 +50,10 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         return str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_LANG_SET_PREFIX);
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
+        $callbackData = $update->callbackData;
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
@@ -58,22 +61,22 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         if (
             $update->text === $this->translator->trans('main_menu.settings')
             || $update->text === '/settings'
-            || $update->callbackData === CallbackActions::SETTINGS_MAIN
+            || $callbackData === CallbackActions::SETTINGS_MAIN
         ) {
             $this->settingsMenuRenderer->render($context);
             return;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_LANG_SELECT) {
+        if ($callbackData === CallbackActions::SETTINGS_LANG_SELECT) {
             $this->renderLanguageSelector($context);
             return;
         }
 
-        if (!str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_LANG_SET_PREFIX)) {
+        if ($callbackData === null || !str_starts_with($callbackData, CallbackActions::SETTINGS_LANG_SET_PREFIX)) {
             return;
         }
 
-        $language = substr($update->callbackData, strlen(CallbackActions::SETTINGS_LANG_SET_PREFIX));
+        $language = substr($callbackData, strlen(CallbackActions::SETTINGS_LANG_SET_PREFIX));
         if (!SupportedLanguages::isSupported($language)) {
             return;
         }
@@ -81,7 +84,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->stateRepository->clear($context->telegramUserId);
         $this->messageBusDispatcher->dispatchCommand(new ChangeUserLanguageCommand(
             userId: $context->user->getId(),
-            language: $language
+            language: $language,
         ));
 
         $this->localeAwareTranslator->setLocale($language);
@@ -94,7 +97,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.lang_changed', ['%{language}' => strtoupper($language)]),
-            replyMarkup: $this->mainMenuKeyboard->build(count($families) > 1, $hasActiveDraft)
+            replyMarkup: $this->mainMenuKeyboard->build(count($families) > 1, $hasActiveDraft),
         );
         $this->settingsMenuRenderer->render($context);
     }
@@ -111,7 +114,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.lang_selector_title'),
-            replyMarkup: $builder->toArray()
+            replyMarkup: $builder->toArray(),
         );
     }
 

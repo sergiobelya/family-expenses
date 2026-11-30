@@ -15,13 +15,12 @@ use App\Core\Domain\Exception\InvalidValueException;
  */
 final readonly class InMemoryCatalogSearch implements CatalogSearchInterface
 {
-    public function __construct(private CatalogRepositoryInterface $catalog)
-    {
-    }
+    public function __construct(private CatalogRepositoryInterface $catalog) {}
 
     /**
      * @return Store[]
      */
+    #[\Override]
     public function stores(FamilyId $familyId, string $query): array
     {
         try {
@@ -62,6 +61,7 @@ final readonly class InMemoryCatalogSearch implements CatalogSearchInterface
     /**
      * @return Category[]
      */
+    #[\Override]
     public function categories(FamilyId $familyId, string $query): array
     {
         try {
@@ -72,12 +72,14 @@ final readonly class InMemoryCatalogSearch implements CatalogSearchInterface
 
         $categories = array_filter(
             $this->catalog->findCategories($familyId),
-            fn (Category $category): bool => $this->distance($queryKey, $category->getDedupeKey()) <= 1
+            fn(Category $category): bool => $this->distance($queryKey, $category->getDedupeKey()) <= 1,
         );
 
-        usort($categories, fn (Category $left, Category $right): int =>
-            $this->distance($queryKey, $left->getDedupeKey()) <=> $this->distance($queryKey, $right->getDedupeKey())
-            ?: strcasecmp((string) $left->getName(), (string) $right->getName())
+        usort(
+            $categories,
+            fn(Category $left, Category $right): int
+            => $this->distance($queryKey, $left->getDedupeKey()) <=> $this->distance($queryKey, $right->getDedupeKey())
+            ?: strcasecmp((string) $left->getName(), (string) $right->getName()),
         );
 
         return $categories;
@@ -101,7 +103,7 @@ final readonly class InMemoryCatalogSearch implements CatalogSearchInterface
                 $current[] = min(
                     $current[$j] + 1,
                     $previous[$j + 1] + 1,
-                    $previous[$j] + ($leftChar === $rightChar ? 0 : 1)
+                    $previous[$j] + ($leftChar === $rightChar ? 0 : 1),
                 );
             }
             $previous = $current;

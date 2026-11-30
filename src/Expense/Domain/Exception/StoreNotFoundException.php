@@ -8,7 +8,7 @@ final class StoreNotFoundException extends RuntimeException
 {
     public function __construct(
         public readonly string $storeId,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         parent::__construct('Store was not found in this family.', 0, $previous);
     }

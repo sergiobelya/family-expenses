@@ -18,15 +18,15 @@ class InlineOptionSelectorTest extends TestCase
                 'uk' => 'Українська',
                 'pl' => 'Polski',
                 'ru' => 'Русский',
-            ], 'POLSKI')
+            ], 'POLSKI'),
         );
         self::assertSame(
             ['uk' => 'Українська'],
-            $selector->filterOptions(['uk' => 'Українська'], 'UK')
+            $selector->filterOptions(['uk' => 'Українська'], 'UK'),
         );
         self::assertSame(
             ['paris' => 'Paris'],
-            $selector->filterOptions(['paris' => 'Paris'], 'PÁRIS')
+            $selector->filterOptions(['paris' => 'Paris'], 'PÁRIS'),
         );
     }
 
@@ -49,7 +49,7 @@ class InlineOptionSelectorTest extends TestCase
             previousLabel: 'Previous',
             nextLabel: 'Next',
             backLabel: 'Back',
-            backCallback: 'selector:back'
+            backCallback: 'selector:back',
         );
 
         self::assertSame(1, $selector->normalizePage($options, '', 99));

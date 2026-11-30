@@ -14,9 +14,8 @@ final readonly class CreateCategoryHandler
 {
     public function __construct(
         private CategoryCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(CreateCategoryCommand $command): Category
     {

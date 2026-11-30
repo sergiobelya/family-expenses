@@ -14,8 +14,7 @@ final readonly class ExpenseDraftCard
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private ExpenseSaveScreen $saveScreen,
-    ) {
-    }
+    ) {}
 
     public function reanchor(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
     {
@@ -31,7 +30,7 @@ final readonly class ExpenseDraftCard
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
-        ?string $errorKey = null
+        ?string $errorKey = null,
     ): int {
         $step = $this->stepRouter->resolve($draftSession);
         if ($step !== null) {
@@ -53,7 +52,7 @@ final readonly class ExpenseDraftCard
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
             $draftSession->draft,
-            $draftSession->interaction
+            $draftSession->interaction,
         );
 
         return $renderedMessageId;
@@ -66,7 +65,7 @@ final readonly class ExpenseDraftCard
             $draftSession->interaction->setCardMessage($messageId);
             $this->interactionStateRepository->saveInteractionState(
                 $draftSession->draft,
-                $draftSession->interaction
+                $draftSession->interaction,
             );
         }
     }

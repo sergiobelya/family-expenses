@@ -8,7 +8,6 @@ final readonly class EnsureUserExistsCommand
 {
     public function __construct(
         public int $telegramUserId,
-        public string $language = UserLanguage::ENGLISH->value
-    ) {
-    }
+        public string $language = UserLanguage::ENGLISH->value,
+    ) {}
 }

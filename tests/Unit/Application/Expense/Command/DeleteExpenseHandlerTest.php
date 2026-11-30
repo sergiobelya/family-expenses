@@ -2,8 +2,12 @@
 
 namespace App\Tests\Unit\Application\Expense\Command;
 
+use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\MoneyAmount;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Command\DeleteExpenseCommand;
@@ -35,6 +39,7 @@ final class DeleteExpenseHandlerTest extends TestCase
     private UserId $otherUserId;
     private Expense $expense;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);
@@ -42,7 +47,7 @@ final class DeleteExpenseHandlerTest extends TestCase
 
         $this->handler = new DeleteExpenseHandler(
             $this->expenseRepository,
-            $this->authorization
+            $this->authorization,
         );
 
         $this->familyId = FamilyId::generate();
@@ -50,29 +55,29 @@ final class DeleteExpenseHandlerTest extends TestCase
         $this->otherUserId = UserId::generate();
 
         $store = new ExpenseStore(
-            \App\Core\Domain\ValueObject\StoreId::generate(),
+            StoreId::generate(),
             'Aldi',
-            $this->familyId
+            $this->familyId,
         );
         $category = new ExpenseCategory(
-            \App\Core\Domain\ValueObject\CategoryId::generate(),
+            CategoryId::generate(),
             'Food',
-            $this->familyId
+            $this->familyId,
         );
 
         $this->expense = Expense::create(
             familyId: $this->familyId,
             authorUserId: $this->userId,
             store: $store,
-            amount: \App\Core\Domain\ValueObject\MoneyAmount::fromDecimal('100.00', \App\Core\Domain\ValueObject\CurrencyCode::fromString('PLN')),
+            amount: MoneyAmount::fromDecimal('100.00', CurrencyCode::fromString('PLN')),
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
             allocations: [
                 new ExpenseAllocation(
                     $category,
-                    \App\Core\Domain\ValueObject\MoneyAmount::fromDecimal('100.00', \App\Core\Domain\ValueObject\CurrencyCode::fromString('PLN'))
+                    MoneyAmount::fromDecimal('100.00', CurrencyCode::fromString('PLN')),
                 ),
             ],
-            now: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC'))
+            now: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
         );
     }
 

@@ -22,6 +22,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         private ExpenseDraftService $expenseDraftService,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->text === '/start' || $update->text === '/menu') {
@@ -45,6 +46,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {
@@ -57,7 +59,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         $hasMultipleFamilies = count($memberships) > 1;
         $hasActiveDraft = $this->expenseDraftService->hasActiveDraft(
             $context->user->getId(),
-            $activeFamily->getId()
+            $activeFamily->getId(),
         );
 
         if ($update->text !== null && !in_array($update->text, ['/start', '/menu'], true)) {
@@ -65,7 +67,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $this->translator->trans('main_menu.feature_coming_soon'),
-                replyMarkup: $this->mainMenuKeyboard->build($hasMultipleFamilies, $hasActiveDraft)
+                replyMarkup: $this->mainMenuKeyboard->build($hasMultipleFamilies, $hasActiveDraft),
             );
             return;
         }
@@ -77,7 +79,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $welcomeText,
-            replyMarkup: $this->mainMenuKeyboard->build($hasMultipleFamilies, $hasActiveDraft)
+            replyMarkup: $this->mainMenuKeyboard->build($hasMultipleFamilies, $hasActiveDraft),
         );
     }
 }

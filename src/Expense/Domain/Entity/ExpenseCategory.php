@@ -17,8 +17,7 @@ final readonly class ExpenseCategory
         private CategoryId $id,
         private string $name,
         private FamilyId $familyId,
-    ) {
-    }
+    ) {}
 
     public function getId(): CategoryId
     {

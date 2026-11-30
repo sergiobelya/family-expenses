@@ -12,7 +12,7 @@ final readonly class CategoryRenamed extends CategoryChanged
         \App\Core\Domain\ValueObject\UserId $actorUserId,
         array $beforeData,
         array $afterData,
-        ?\DateTimeImmutable $occurredAt = null
+        ?\DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct(
             action: 'category.renamed',
@@ -21,7 +21,7 @@ final readonly class CategoryRenamed extends CategoryChanged
             actorUserId: $actorUserId,
             beforeData: $beforeData,
             afterData: $afterData,
-            occurredAt: $occurredAt
+            occurredAt: $occurredAt,
         );
     }
 }

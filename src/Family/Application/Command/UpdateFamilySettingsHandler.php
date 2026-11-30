@@ -17,9 +17,8 @@ readonly class UpdateFamilySettingsHandler
 {
     public function __construct(
         private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository
-    ) {
-    }
+        private FamilyMemberRepositoryInterface $familyMemberRepository,
+    ) {}
 
     public function __invoke(UpdateFamilySettingsCommand $command): Family
     {
@@ -41,7 +40,7 @@ readonly class UpdateFamilySettingsHandler
             reportingCurrency: $command->reportingCurrency !== null ? CurrencyCode::fromString($command->reportingCurrency) : $family->getReportingCurrency(),
             defaultExchangeRateProvider: $command->defaultExchangeRateProvider ?? $family->getDefaultExchangeRateProvider(),
             countryCode: $command->countryCode !== null ? CountryCode::fromString($command->countryCode) : $family->getCountryCode(),
-            actorUserId: $userId
+            actorUserId: $userId,
         );
 
         $this->familyRepository->save($family);

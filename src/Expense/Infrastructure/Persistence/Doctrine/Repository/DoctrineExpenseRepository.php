@@ -11,15 +11,16 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
+    #[\Override]
     public function save(Expense $expense): void
     {
         $this->entityManager->persist($expense);
     }
 
+    #[\Override]
     public function findByIdAndFamily(ExpenseId $id, FamilyId $familyId): ?Expense
     {
         return $this->entityManager->createQueryBuilder()
@@ -28,8 +29,8 @@ final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInter
             ->where('e.id = :id')
             ->andWhere('e.familyId = :familyId')
             ->andWhere('e.deletedAt IS NULL')
-            ->setParameter('id', $id)
-            ->setParameter('familyId', $familyId)
+            ->setParameter('id', $id, 'expense_id')
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -38,6 +39,7 @@ final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInter
     /**
      * @return Expense[]
      */
+    #[\Override]
     public function findByFamilyId(FamilyId $familyId): array
     {
         return $this->entityManager->createQueryBuilder()
@@ -45,7 +47,7 @@ final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInter
             ->from(Expense::class, 'e')
             ->where('e.familyId = :familyId')
             ->andWhere('e.deletedAt IS NULL')
-            ->setParameter('familyId', $familyId)
+            ->setParameter('familyId', $familyId, 'family_id')
             ->orderBy('e.purchaseDate', 'DESC')
             ->getQuery()
             ->getResult();

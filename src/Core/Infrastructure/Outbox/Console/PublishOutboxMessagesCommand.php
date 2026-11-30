@@ -14,7 +14,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:outbox:publish',
-    description: 'Publishes pending transactional outbox messages to the message broker'
+    description: 'Publishes pending transactional outbox messages to the message broker',
 )]
 final class PublishOutboxMessagesCommand extends Command implements SignalableCommandInterface
 {
@@ -22,11 +22,12 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
 
     public function __construct(
         private OutboxPublisherInterface $outboxPublisher,
-        private OutboxRepository $outboxRepository
+        private OutboxRepository $outboxRepository,
     ) {
         parent::__construct();
     }
 
+    #[\Override]
     protected function configure(): void
     {
         $this
@@ -37,12 +38,17 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
             ->addOption('time-limit', 't', InputOption::VALUE_REQUIRED, 'Maximum execution time in seconds before exiting (0 = unlimited)', 0);
     }
 
-    /** @return list<int> */
+    /**
+     * @return int[]
+     * @psalm-return list<\SIG*>
+     */
+    #[\Override]
     public function getSubscribedSignals(): array
     {
         return [SIGINT, SIGTERM];
     }
 
+    #[\Override]
     public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
     {
         $this->shouldStop = true;
@@ -50,11 +56,12 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
         return false;
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
         $batchSize = max(1, (int) $input->getOption('batch-size'));
-        $continuous = (bool) $input->getOption('continuous');
+        $continuous = $input->getOption('continuous');
         $sleepSeconds = max(0.1, (float) $input->getOption('sleep'));
         $maxMessages = max(0, (int) $input->getOption('max-messages'));
         $timeLimit = max(0, (int) $input->getOption('time-limit'));
@@ -68,7 +75,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
             $continuous ? 'continuous' : 'single-run',
             $batchSize,
             $maxMessages > 0 ? (string) $maxMessages : 'unlimited',
-            $timeLimit > 0 ? $timeLimit . 's' : 'unlimited'
+            $timeLimit > 0 ? $timeLimit . 's' : 'unlimited',
         ));
 
         do {
@@ -99,7 +106,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
                 $io->text(sprintf('[%s] Published %d message(s). Total published: %d', date('Y-m-d H:i:s'), $published, $totalPublished));
             } elseif ($continuous) {
                 // Sleep using usleep
-                usleep((int) ($sleepSeconds * 1_000_000));
+                usleep((int) ($sleepSeconds * 1_000_000.0));
             }
 
         } while ($continuous);
@@ -108,7 +115,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
         $io->success(sprintf(
             'Outbox publishing completed. Total published in session: %d. Pending remaining in queue: %d.',
             $totalPublished,
-            $pendingLeft
+            $pendingLeft,
         ));
 
         return Command::SUCCESS;

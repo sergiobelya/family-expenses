@@ -16,12 +16,12 @@ final readonly class MessageBusDispatcher implements MessageBusDispatcherInterfa
     public function __construct(
         private MessageBusInterface $commandBus,
         private MessageBusInterface $queryBus,
-    ) {
-    }
+    ) {}
 
     /**
      * Dispatch a command and return the handler result.
      */
+    #[\Override]
     public function dispatchCommand(object $command): mixed
     {
         $envelope = $this->commandBus->dispatch($command);
@@ -32,6 +32,7 @@ final readonly class MessageBusDispatcher implements MessageBusDispatcherInterfa
     /**
      * Dispatch a query and return the handler result.
      */
+    #[\Override]
     public function dispatchQuery(object $query): mixed
     {
         $envelope = $this->queryBus->dispatch($query);

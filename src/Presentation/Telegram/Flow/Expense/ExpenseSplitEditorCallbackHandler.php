@@ -20,13 +20,12 @@ final readonly class ExpenseSplitEditorCallbackHandler
         private ExpenseSplitAllocationValidation $allocationValidation,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function selectCategory(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        CategoryId $categoryId
+        CategoryId $categoryId,
     ): ExpenseDraftSession {
         if (!array_key_exists($categoryId->toRfc4122(), $this->draftScreen->categoryNames($context))) {
             return $this->renderError($context, $draftSession, 'expense.add.category.unavailable_generic');
@@ -54,7 +53,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         CategoryId $categoryId,
-        int $row
+        int $row,
     ): ExpenseDraftSession {
         $draftSession->interaction->setCategoryFlowState(null, 0, $categoryId, $row);
         $draftSession->interaction->setStep(ExpenseDraftStep::SPLIT_AMOUNT, 'split_amount', 'split_edit');
@@ -66,7 +65,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     private function renderError(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $errorKey
+        string $errorKey,
     ): ExpenseDraftSession {
         $this->screen->render($context, $draftSession, $draftSession->interaction->cardMessageId, $errorKey);
 
@@ -76,7 +75,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function saveTargetAmount(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $amount
+        string $amount,
     ): ExpenseDraftSession {
         $categoryId = $draftSession->interaction->categoryFlow->targetCategoryId;
         $row = $draftSession->interaction->categoryFlow->targetRow;
@@ -102,7 +101,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function finish(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         $errorKey = $this->allocationValidation->errorKey($context, $draftSession);
         if ($errorKey !== null) {
@@ -120,7 +119,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function openPicker(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        bool $useRemaining
+        bool $useRemaining,
     ): ExpenseDraftSession {
         if (!$this->allocationValidation->canAddRow($draftSession)) {
             $this->screen->renderEditor($context, $draftSession, $draftSession->interaction->cardMessageId);
@@ -135,7 +134,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
 
     public function openSearch(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         $draftSession->interaction->setCategoryFlowState(null, 0, useRemaining: $draftSession->interaction->categoryFlow->useRemaining);
         $draftSession->interaction->setStep(ExpenseDraftStep::SPLIT_SEARCH, 'split_search');
@@ -146,7 +145,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
 
     public function backToPicker(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         $useRemaining = $draftSession->interaction->categoryFlow->useRemaining;
         $draftSession->interaction->setCategoryFlowState(null, 0, useRemaining: $useRemaining);
@@ -158,7 +157,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
 
     public function backToEditor(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         $draftSession->interaction->setCategoryFlowState(null, 0);
         $draftSession->interaction->setStep(ExpenseDraftStep::SPLIT);
@@ -169,7 +168,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
 
     public function backToCategory(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         $draftSession->interaction->setCategoryFlowState(null, 0);
         $draftSession->interaction->setStep(ExpenseDraftStep::CATEGORY, returnStep: $draftSession->interaction->returnStep);
@@ -180,7 +179,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
 
     public function useRemaining(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
         $totals = $this->calculator->totals($context, $draftSession);
         if (bccomp($totals->remaining, '0', $totals->precision) <= 0) {
@@ -194,7 +193,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function removeRow(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         $row = $this->calculator->actionIndex($action, CallbackActions::EXPENSE_SPLIT_REMOVE_ACTION_PREFIX);
         if ($row === null || !isset($draftSession->draft->categoryAllocations[$row])) {
@@ -213,7 +212,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function editRow(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         $row = $this->calculator->actionIndex($action, CallbackActions::EXPENSE_SPLIT_EDIT_ACTION_PREFIX);
         if ($row === null || !isset($draftSession->draft->categoryAllocations[$row])) {
@@ -230,7 +229,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function showPage(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        string $action
+        string $action,
     ): ExpenseDraftSession {
         $page = substr($action, strlen(CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX));
         if (ctype_digit($page)) {
@@ -239,7 +238,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
                 (int) $page,
                 $draftSession->interaction->categoryFlow->targetCategoryId,
                 $draftSession->interaction->categoryFlow->targetRow,
-                $draftSession->interaction->categoryFlow->useRemaining
+                $draftSession->interaction->categoryFlow->useRemaining,
             );
             $this->screen->render($context, $draftSession, $draftSession->interaction->cardMessageId);
         }
@@ -250,7 +249,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     public function createCategory(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
-        ?string $prefill = null
+        ?string $prefill = null,
     ): ExpenseDraftSession {
         $this->creationHandoff->start($context, $draftSession, $prefill);
 
@@ -260,7 +259,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
     private function answer(
         TelegramUpdate $update,
         ?string $messageKey = null,
-        ?TelegramFamilyMemberContext $context = null
+        ?TelegramFamilyMemberContext $context = null,
     ): void {
         if ($update->callbackQueryId === null) {
             return;

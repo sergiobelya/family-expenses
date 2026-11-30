@@ -17,18 +17,19 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
     public function __construct(
         string $botToken,
         HttpClientInterface $httpClient,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
     ) {
         $this->botToken = $botToken;
         $this->httpClient = $httpClient;
         $this->logger = $logger ?? new NullLogger();
     }
 
+    #[\Override]
     public function sendMessage(
         int|string $chatId,
         string $text,
         ?array $replyMarkup = null,
-        string $parseMode = 'HTML'
+        string $parseMode = 'HTML',
     ): array {
         $payload = [
             'chat_id' => $chatId,
@@ -43,6 +44,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return $this->request('sendMessage', $payload);
     }
 
+    #[\Override]
     public function getUpdates(?int $offset, int $timeout = 30): array
     {
         $payload = ['timeout' => $timeout];
@@ -54,7 +56,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         if (!($response['ok'] ?? false) || !is_array($response['result'] ?? null)) {
             throw new RuntimeException(sprintf(
                 'Telegram getUpdates failed: %s',
-                $response['description'] ?? 'invalid API response'
+                $response['description'] ?? 'invalid API response',
             ));
         }
 
@@ -76,12 +78,13 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return $normalizedUpdates;
     }
 
+    #[\Override]
     public function editMessageText(
         int|string $chatId,
         int $messageId,
         string $text,
         ?array $replyMarkup = null,
-        string $parseMode = 'HTML'
+        string $parseMode = 'HTML',
     ): array {
         $payload = [
             'chat_id' => $chatId,
@@ -97,10 +100,11 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return $this->request('editMessageText', $payload);
     }
 
+    #[\Override]
     public function answerCallbackQuery(
         string $callbackQueryId,
         ?string $text = null,
-        bool $showAlert = false
+        bool $showAlert = false,
     ): bool {
         $payload = [
             'callback_query_id' => $callbackQueryId,
@@ -116,6 +120,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         return (bool) ($response['result'] ?? false);
     }
 
+    #[\Override]
     public function deleteMessage(int|string $chatId, int $messageId): bool
     {
         $payload = [

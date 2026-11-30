@@ -29,9 +29,9 @@ final class CreateStoreHandlerTest extends TestCase
         $catalog->method('findStoreByDedupeKey')->with(new FamilyId($familyId), 'biedronka')->willReturn(null);
         $catalog->method('findStoreAliasByDedupeKey')->with(new FamilyId($familyId), 'biedronka')->willReturn(null);
         $catalog->expects(self::once())->method('saveStore')->with(self::callback(
-            static fn (Store $store): bool => $store->getFamilyId()->equals(new FamilyId($familyId))
+            static fn(Store $store): bool => $store->getFamilyId()->equals(new FamilyId($familyId))
                 && (string) $store->getName() === 'Biedronka'
-                && $store->getDedupeKey() === 'biedronka'
+                && $store->getDedupeKey() === 'biedronka',
         ));
 
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
@@ -52,7 +52,7 @@ final class CreateStoreHandlerTest extends TestCase
         $alias = StoreAlias::create(
             new FamilyId($familyId),
             $existingStore,
-            StoreName::fromString('Biedronka')
+            StoreName::fromString('Biedronka'),
         );
         $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $catalog->method('findStoreByDedupeKey')->willReturn(null);

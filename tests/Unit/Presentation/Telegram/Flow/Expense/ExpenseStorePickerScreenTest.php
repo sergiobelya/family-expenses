@@ -33,26 +33,26 @@ final class ExpenseStorePickerScreenTest extends TestCase
         $alpha = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Alpha'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $charlie = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Charlie'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $zebra = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Zebra'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $bravo = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Bravo'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $dispatcher = $this->createDispatcher(
             [$charlie, $zebra, $alpha, $bravo],
-            [$bravo->getId(), $zebra->getId()]
+            [$bravo->getId(), $zebra->getId()],
         );
         $markup = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -63,7 +63,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                     $markup = $keyboard;
 
                     return is_array($keyboard);
-                }
+                },
             ))
             ->willReturn(['result' => ['message_id' => 70]]);
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
@@ -73,7 +73,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
         self::assertIsArray($markup);
         $storeButtons = array_filter(
             array_merge(...$markup['inline_keyboard']),
-            static fn (array $button): bool => str_contains($button['callback_data'], ':s:')
+            static fn(array $button): bool => str_contains($button['callback_data'], ':s:'),
         );
         self::assertSame(['Bravo', 'Zebra', 'Alpha', 'Charlie'], array_column($storeButtons, 'text'));
     }
@@ -86,7 +86,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             $stores[] = Store::create(
                 $context->activeFamily->getId(),
                 StoreName::fromString('Store ' . $index),
-                $context->user->getId()
+                $context->user->getId(),
             );
         }
 
@@ -104,7 +104,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                 static function (?array $keyboard) use (&$markup): bool {
                     $markup = $keyboard;
                     return is_array($keyboard);
-                }
+                },
             ))
             ->willReturn(['result' => ['message_id' => 70]]);
         $pageParameters = null;
@@ -118,14 +118,14 @@ final class ExpenseStorePickerScreenTest extends TestCase
                 $pageParameters = $parameters;
 
                 return sprintf('Page %s/%s', $parameters['%{current}'], $parameters['%{total}']);
-            }
+            },
         );
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
 
         $screen = $this->createScreen(
             $telegram,
             $dispatcher,
-            $translator
+            $translator,
         );
         $screen->renderList($context, $draft, null);
 
@@ -134,8 +134,8 @@ final class ExpenseStorePickerScreenTest extends TestCase
         $buttons = array_merge(...$markup['inline_keyboard']);
         $storeButtons = array_filter(
             $buttons,
-            static fn (array $button): bool => str_starts_with($button['callback_data'], 'exp:t:')
-                && str_contains($button['callback_data'], ':s:')
+            static fn(array $button): bool => str_starts_with($button['callback_data'], 'exp:t:')
+                && str_contains($button['callback_data'], ':s:'),
         );
         self::assertCount(8, $storeButtons);
         foreach ($buttons as $button) {
@@ -153,7 +153,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
         $store = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Store'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $dispatcher = $this->createDispatcher([$store]);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -180,12 +180,12 @@ final class ExpenseStorePickerScreenTest extends TestCase
         $alpha = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Alpha'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $recent = Store::create(
             $context->activeFamily->getId(),
             StoreName::fromString('Zebra'),
-            $context->user->getId()
+            $context->user->getId(),
         );
         $queryOrder = [];
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
@@ -199,7 +199,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                     $query instanceof GetActiveFamilyCountQuery => 0,
                     default => null,
                 };
-            }
+            },
         );
         $markup = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -210,7 +210,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
                     $markup = $keyboard;
 
                     return is_array($keyboard);
-                }
+                },
             ))
             ->willReturn(['result' => ['message_id' => 70]]);
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::STORE);
@@ -229,11 +229,11 @@ final class ExpenseStorePickerScreenTest extends TestCase
     private function createScreen(
         TelegramApiClientInterface $telegram,
         ?MessageBusDispatcherInterface $dispatcher = null,
-        ?TranslatorInterface $translator = null
+        ?TranslatorInterface $translator = null,
     ): ExpenseStorePickerScreen {
         if ($translator === null) {
             $translator = $this->createMock(TranslatorInterface::class);
-            $translator->method('trans')->willReturnCallback(static fn (string $key): string => $key);
+            $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         }
         $dispatcher ??= $this->createDispatcher();
 
@@ -241,7 +241,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter()),
             new ExpenseDraftCallbackData(),
             $dispatcher,
-            $translator
+            $translator,
         );
     }
 
@@ -253,12 +253,12 @@ final class ExpenseStorePickerScreenTest extends TestCase
     {
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
-            static fn (object $query): mixed => match (true) {
+            static fn(object $query): mixed => match (true) {
                 $query instanceof ListStoresQuery => $stores,
                 $query instanceof GetStoreIdsByLastPurchaseQuery => $storeIdsByLastPurchase,
                 $query instanceof GetActiveFamilyCountQuery => 0,
                 default => null,
-            }
+            },
         );
 
         return $dispatcher;
@@ -270,7 +270,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
-            CurrencyCode::fromString('PLN')
+            CurrencyCode::fromString('PLN'),
         );
     }
 
@@ -280,7 +280,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
 
         return new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123456, 111),
-            $this->createFamily()
+            $this->createFamily(),
         );
     }
 }

@@ -9,7 +9,7 @@ final class UserNotFoundException extends RuntimeException
 {
     public function __construct(
         public readonly string $userId,
-        ?Throwable $previous = null
+        ?Throwable $previous = null,
     ) {
         parent::__construct('User was not found.', 0, $previous);
     }

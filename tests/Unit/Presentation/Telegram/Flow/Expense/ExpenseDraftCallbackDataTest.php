@@ -29,8 +29,8 @@ final class ExpenseDraftCallbackDataTest extends TestCase
                 'Test',
                 Timezone::fromString('UTC'),
                 CurrencyCode::fromString('PLN'),
-                CurrencyCode::fromString('PLN')
-            )
+                CurrencyCode::fromString('PLN'),
+            ),
         );
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::CATEGORY);
         $draft->interaction->setCardMessage(789);
@@ -60,8 +60,8 @@ final class ExpenseDraftCallbackDataTest extends TestCase
                 'Test',
                 Timezone::fromString('UTC'),
                 CurrencyCode::fromString('PLN'),
-                CurrencyCode::fromString('PLN')
-            )
+                CurrencyCode::fromString('PLN'),
+            ),
         );
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::CATEGORY);
         $callbackData = new ExpenseDraftCallbackData();

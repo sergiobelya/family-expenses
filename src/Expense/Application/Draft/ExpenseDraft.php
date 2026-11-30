@@ -38,8 +38,7 @@ final class ExpenseDraft
         public DateTimeImmutable $updatedAt,
         public DateTimeImmutable $expiresAt,
         public ?int $persistenceRevision = null,
-    ) {
-    }
+    ) {}
 
     public static function createNew(
         UserId $userId,

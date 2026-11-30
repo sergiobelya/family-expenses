@@ -25,7 +25,7 @@ final class StoreAlias
         private Store $store,
         StoreName $name,
         ?StoreAliasId $id,
-        DateTimeImmutable $now
+        DateTimeImmutable $now,
     ) {
         $this->id = $id ?? StoreAliasId::generate();
         $this->alias = $name;
@@ -38,7 +38,7 @@ final class StoreAlias
         Store $store,
         StoreName $name,
         ?StoreAliasId $id = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
     ): self {
         $now ??= new DateTimeImmutable('now', new \DateTimeZone('UTC'));
         return new self(
@@ -46,7 +46,7 @@ final class StoreAlias
             $store,
             $name,
             $id,
-            $now
+            $now,
         );
     }
 

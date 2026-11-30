@@ -9,7 +9,6 @@ final readonly class ListStoresQuery
 {
     public function __construct(
         public FamilyId $familyId,
-        public UserId $requestedByUserId
-    ) {
-    }
+        public UserId $requestedByUserId,
+    ) {}
 }

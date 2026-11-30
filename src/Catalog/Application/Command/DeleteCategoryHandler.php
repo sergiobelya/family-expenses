@@ -13,9 +13,8 @@ final readonly class DeleteCategoryHandler
 {
     public function __construct(
         private CategoryCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     public function __invoke(DeleteCategoryCommand $command): void
     {

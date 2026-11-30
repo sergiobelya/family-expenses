@@ -8,6 +8,7 @@ use DateTimeZone;
 
 final readonly class Timezone
 {
+    /** @var non-empty-string */
     public string $value;
 
     public function __construct(string $value)
@@ -40,6 +41,9 @@ final readonly class Timezone
         return $this->value === $other->value;
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function __toString(): string
     {
         return $this->value;

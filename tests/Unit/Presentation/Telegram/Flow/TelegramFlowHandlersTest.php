@@ -68,14 +68,21 @@ class TelegramFlowHandlersTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(fn($key, $params = []) => $key);
 
-        return new class($translator) implements TranslatorInterface, LocaleAwareInterface {
+        return new class ($translator) implements TranslatorInterface, LocaleAwareInterface {
             public function __construct(private TranslatorInterface&MockObject $mock) {}
             /** @param array<string|int, mixed> $parameters */
-            public function trans(string $id, array $parameters = [], ?string $domain = null, ?string $locale = null): string {
+            #[\Override]
+            public function trans(string $id, array $parameters = [], ?string $domain = null, ?string $locale = null): string
+            {
                 return $this->mock->trans($id, $parameters, $domain, $locale);
             }
+            #[\Override]
             public function setLocale(string $locale): void {}
-            public function getLocale(): string { return 'en'; }
+            #[\Override]
+            public function getLocale(): string
+            {
+                return 'en';
+            }
         };
     }
 
@@ -85,7 +92,7 @@ class TelegramFlowHandlersTest extends TestCase
         $telegramClient->expects($this->once())->method('sendMessage')->with(
             111,
             $this->stringContains('main_menu.welcome_text'),
-            $this->isType('array')
+            $this->isType('array'),
         );
 
         $translator = $this->createTranslator();
@@ -98,7 +105,7 @@ class TelegramFlowHandlersTest extends TestCase
             $mainMenuKb,
             $memberRepo,
             $translator,
-            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class))
+            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class)),
         );
 
         $user = new User(123456);
@@ -163,7 +170,7 @@ class TelegramFlowHandlersTest extends TestCase
             $mainMenuKb,
             new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
             $translator,
-            $exceptionMapper
+            $exceptionMapper,
         );
 
         $user = new User(123456);
@@ -195,7 +202,7 @@ class TelegramFlowHandlersTest extends TestCase
             $mainMenuKb,
             $translator,
             $this->createDraftService($draftRepository),
-            $this->createExpenseDraftEntry($telegramClient, $draftRepository, $translator)
+            $this->createExpenseDraftEntry($telegramClient, $draftRepository, $translator),
         );
 
         $user = new User(123456);
@@ -230,7 +237,7 @@ class TelegramFlowHandlersTest extends TestCase
             $mainMenuKeyboard,
             $translator,
             $this->createDraftService($draftRepository),
-            $this->createExpenseDraftEntry($telegramClient, $draftRepository, $translator)
+            $this->createExpenseDraftEntry($telegramClient, $draftRepository, $translator),
         );
 
         $user = new User(123456);
@@ -307,7 +314,7 @@ class TelegramFlowHandlersTest extends TestCase
             $invUseRepo,
             new GetInvitationStatusLabel($translator),
             $telegramClient,
-            $translator
+            $translator,
         );
         $handler = new FamilyInvitationsFlowHandler(
             $telegramClient,
@@ -317,7 +324,7 @@ class TelegramFlowHandlersTest extends TestCase
             $listScreen,
             new GetInvitationStatusLabel($translator),
             $translator,
-            'test_bot'
+            'test_bot',
         );
 
         $user = new User(123456);
@@ -351,7 +358,7 @@ class TelegramFlowHandlersTest extends TestCase
             UserId::generate(),
             $tokenGenerator->hashToken('valid_tok'),
             null,
-            1
+            1,
         );
 
         $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
@@ -373,7 +380,7 @@ class TelegramFlowHandlersTest extends TestCase
             $memberRepo,
             $tokenGenerator,
             $mainMenuKb,
-            $translator
+            $translator,
         );
 
         $user = new User(123456);
@@ -407,7 +414,7 @@ class TelegramFlowHandlersTest extends TestCase
             $telegramClient,
             $commandBus,
             $stateRepo,
-            $translator
+            $translator,
         );
 
         $user = new User(123456);
@@ -442,7 +449,7 @@ class TelegramFlowHandlersTest extends TestCase
             $telegramClient,
             $this->createMock(MessageBusDispatcherInterface::class),
             $this->createMock(UserInteractionStateRepository::class),
-            $translator
+            $translator,
         );
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
@@ -461,7 +468,7 @@ class TelegramFlowHandlersTest extends TestCase
         $buttons = $messages[0]['reply_markup']['inline_keyboard'];
         $callbacks = array_map(
             static fn(array $button): string => $button['callback_data'],
-            array_merge(...$buttons)
+            array_merge(...$buttons),
         );
 
         self::assertSame([
@@ -484,7 +491,7 @@ class TelegramFlowHandlersTest extends TestCase
             $telegramClient,
             $this->createMock(MessageBusDispatcherInterface::class),
             $this->createMock(UserInteractionStateRepository::class),
-            $translator
+            $translator,
         );
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
@@ -510,7 +517,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $stateRepo = $this->createMock(UserInteractionStateRepository::class);
         $stateRepo->method('get')->willReturn(
-            new UserInteractionState(123456, 'family_create', 'provider', [])
+            new UserInteractionState(123456, 'family_create', 'provider', []),
         );
         $stateRepo->expects($this->never())->method('set');
 
@@ -524,7 +531,7 @@ class TelegramFlowHandlersTest extends TestCase
             new MainMenuKeyboard($translator),
             new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
             $translator,
-            $exceptionMapper
+            $exceptionMapper,
         );
 
         $context = new TelegramUserContext(new User(123456), 'en', 123456, 111);
@@ -561,7 +568,7 @@ class TelegramFlowHandlersTest extends TestCase
             $this->createTranslator(),
             new SettingsMenuRenderer($telegramClient, $this->createTranslator()),
             new MainMenuKeyboard($this->createTranslator()),
-            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class))
+            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class)),
         );
 
         $user = new User(123456);
@@ -575,6 +582,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $buttons = $messages[0]['reply_markup']['inline_keyboard'];
         $this->assertCount(5, $buttons);
+        $this->assertIsArray($buttons);
         $this->assertSame('settings:lang:set:en', $buttons[0][0]['callback_data']);
         $this->assertSame('settings:lang:set:uk', $buttons[1][0]['callback_data']);
         $this->assertSame('settings:lang:set:pl', $buttons[2][0]['callback_data']);
@@ -599,14 +607,14 @@ class TelegramFlowHandlersTest extends TestCase
         $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBusDispatcher->expects(self::once())
             ->method('dispatchCommand')
-            ->with(self::callback(static fn ($command): bool => $command->language === 'uk'))
+            ->with(self::callback(static fn($command): bool => $command->language === 'uk'))
             ->willReturn(null);
 
         $familyA = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
         $familyB = Family::create('Jones', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
         $messageBusDispatcher->expects(self::once())
             ->method('dispatchQuery')
-            ->with(self::callback(static fn (GetUserFamiliesQuery $query): bool => $query->userId->equals($user->getId())))
+            ->with(self::callback(static fn(GetUserFamiliesQuery $query): bool => $query->userId->equals($user->getId())))
             ->willReturn([$familyA, $familyB]);
 
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
@@ -624,7 +632,7 @@ class TelegramFlowHandlersTest extends TestCase
             $localeAwareTranslator,
             new SettingsMenuRenderer($telegramClient, $translator),
             $mainMenuKeyboard,
-            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class))
+            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class)),
         );
 
         $context = new TelegramUserContext($user, 'en', 123456, 111);
@@ -657,7 +665,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $stateRepo = $this->createMock(UserInteractionStateRepository::class);
         $stateRepo->method('get')->willReturn(
-            new UserInteractionState(123456, 'settings_timezone_selector', 'search', ['query' => '', 'page' => 0])
+            new UserInteractionState(123456, 'settings_timezone_selector', 'search', ['query' => '', 'page' => 0]),
         );
         $stateRepo->expects($this->exactly(2))->method('set');
 
@@ -666,7 +674,7 @@ class TelegramFlowHandlersTest extends TestCase
             $telegramClient,
             $this->createMock(MessageBusDispatcherInterface::class),
             $stateRepo,
-            $translator
+            $translator,
         );
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
@@ -704,7 +712,7 @@ class TelegramFlowHandlersTest extends TestCase
             ->method('get')
             ->willReturnOnConsecutiveCalls(
                 new UserInteractionState(123456, 'family_create', 'timezone', ['name' => 'Smiths']),
-                new UserInteractionState(123456, 'family_create', 'timezone_search', ['name' => 'Smiths', 'query' => '', 'page' => 0])
+                new UserInteractionState(123456, 'family_create', 'timezone_search', ['name' => 'Smiths', 'query' => '', 'page' => 0]),
             );
         $stateRepo->expects($this->exactly(2))->method('set');
 
@@ -718,7 +726,7 @@ class TelegramFlowHandlersTest extends TestCase
             new MainMenuKeyboard($translator),
             new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
             $translator,
-            $exceptionMapper
+            $exceptionMapper,
         );
 
         $context = new TelegramUserContext(new User(123456), 'en', 123456, 111);
@@ -742,7 +750,7 @@ class TelegramFlowHandlersTest extends TestCase
     private function createExpenseDraftEntry(
         TelegramApiClientInterface $telegramClient,
         ExpenseDraftRepositoryInterface $draftRepository,
-        TranslatorInterface $translator
+        TranslatorInterface $translator,
     ): ExpenseDraftEntry {
         $draftService = $this->createDraftService($draftRepository);
         $callbackData = new ExpenseDraftCallbackData();
@@ -752,7 +760,7 @@ class TelegramFlowHandlersTest extends TestCase
             $telegramClient,
             $translator,
             $this->createMock(MessageBusDispatcherInterface::class),
-            new MoneyAmountFormatter()
+            new MoneyAmountFormatter(),
         );
         $stepRouter = new AddExpenseStepRouter([]);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
@@ -767,7 +775,7 @@ class TelegramFlowHandlersTest extends TestCase
         return new ExpenseDraftService(
             $draftRepository,
             $this->createMock(ExpenseAuthorizationService::class),
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class)
+            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
     }
 
@@ -775,7 +783,7 @@ class TelegramFlowHandlersTest extends TestCase
         TelegramApiClientInterface&MockObject $telegramClient,
         MessageBusDispatcherInterface&MockObject $messageBus,
         UserInteractionStateRepository&MockObject $stateRepo,
-        LocaleAwareInterface&TranslatorInterface $translator
+        LocaleAwareInterface&TranslatorInterface $translator,
     ): FamilySettingsFlowHandler {
         $exceptionMapper = new MapExceptionToTranslatableMessage([]);
         $familySettingsRenderer = new FamilySettingsRenderer($telegramClient, $translator);
@@ -788,31 +796,31 @@ class TelegramFlowHandlersTest extends TestCase
                 $stateRepo,
                 $translator,
                 $exceptionMapper,
-                $familySettingsRenderer
+                $familySettingsRenderer,
             ),
             new FamilySettingsTimezoneStep(
                 $telegramClient,
                 $messageBus,
                 $stateRepo,
                 new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
-                $translator
+                $translator,
             ),
             new FamilySettingsCurrencyStep(
                 $telegramClient,
                 $messageBus,
                 $translator,
-                $familySettingsRenderer
+                $familySettingsRenderer,
             ),
             new FamilySettingsProviderStep(
                 $telegramClient,
                 $messageBus,
                 $translator,
-                $familySettingsRenderer
+                $familySettingsRenderer,
             ),
             $stateRepo,
             $translator,
             $familySettingsRenderer,
-            new SettingsMenuRenderer($telegramClient, $translator)
+            new SettingsMenuRenderer($telegramClient, $translator),
         );
     }
 }

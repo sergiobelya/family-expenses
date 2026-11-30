@@ -18,11 +18,13 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
         $this->repository = $this->entityManager->getRepository(Family::class);
     }
 
+    #[\Override]
     public function save(Family $family): void
     {
         $this->entityManager->persist($family);
     }
 
+    #[\Override]
     public function findById(FamilyId $id): ?Family
     {
         return $this->repository->find($id);
@@ -32,6 +34,7 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
      * @param FamilyId[] $ids
      * @return Family[]
      */
+    #[\Override]
     public function findByIds(array $ids): array
     {
         if (empty($ids)) {

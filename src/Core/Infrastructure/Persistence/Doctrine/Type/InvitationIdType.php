@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\InvitationId;
 
 final class InvitationIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return InvitationId::class;

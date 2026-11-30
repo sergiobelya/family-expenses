@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\AuditLogId;
 
 final class AuditLogIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return AuditLogId::class;

@@ -15,7 +15,7 @@ readonly class ResolveActiveFamilyForUser
     public function __construct(
         private UserRepositoryInterface $userRepository,
         private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository
+        private FamilyMemberRepositoryInterface $familyMemberRepository,
     ) {}
 
     public function __invoke(User $user): ?Family
@@ -28,7 +28,7 @@ readonly class ResolveActiveFamilyForUser
             if ($family !== null) {
                 $member = $this->familyMemberRepository->findByFamilyAndUser(
                     $family->getId(),
-                    $user->getId()
+                    $user->getId(),
                 );
                 if ($member !== null && $member->isActive()) {
                     $activeFamily = $family;

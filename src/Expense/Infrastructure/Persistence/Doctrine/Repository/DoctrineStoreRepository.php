@@ -11,10 +11,10 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class DoctrineStoreRepository implements StoreRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
+    #[\Override]
     public function findById(StoreId $id, FamilyId $familyId): ?ExpenseStore
     {
         return $this->entityManager->createQueryBuilder()
@@ -22,14 +22,15 @@ final readonly class DoctrineStoreRepository implements StoreRepositoryInterface
             ->from(ExpenseStore::class, 's')
             ->where('s.id = :id')
             ->andWhere('s.familyId = :familyId')
-            ->setParameter('id', $id)
-            ->setParameter('familyId', $familyId)
+            ->setParameter('id', $id, 'store_id')
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
     }
 
     /** @return list<StoreId> */
+    #[\Override]
     public function findIdsByLastPurchase(FamilyId $familyId): array
     {
         $rows = $this->entityManager->getConnection()->executeQuery(
@@ -44,12 +45,12 @@ final readonly class DoctrineStoreRepository implements StoreRepositoryInterface
                 GROUP BY s.id, s.name, s.family_id
                 ORDER BY MAX(e.purchase_date) DESC NULLS LAST, LOWER(s.name) ASC, s.name ASC, s.id ASC
                 SQL,
-            ['familyId' => (string) $familyId]
+            ['familyId' => (string) $familyId],
         )->fetchAllAssociative();
 
         return array_map(
-            static fn (array $row): StoreId => StoreId::fromString((string) $row['id']),
-            $rows
+            static fn(array $row): StoreId => StoreId::fromString((string) $row['id']),
+            $rows,
         );
     }
 }

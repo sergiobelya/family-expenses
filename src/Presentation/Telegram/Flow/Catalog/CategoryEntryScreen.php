@@ -31,10 +31,11 @@ final class CategoryEntryScreen implements CatalogEntryScreen
             $this->catalog,
             $this->search,
             $this->exceptionToTranslation,
-            $this->getListCallback()
+            $this->getListCallback(),
         );
     }
 
+    #[\Override]
     public function renderList(TelegramFamilyMemberContext $context, int $page, ?string $notice = null): void
     {
         $familyId = $context->activeFamily->getId();
@@ -79,13 +80,13 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $builder = new InlineKeyboardBuilder();
         $builder->button(
             $this->utils->trans('catalog.add'),
-            CallbackActions::CATALOG_PREFIX . 'add:category'
+            CallbackActions::CATALOG_PREFIX . 'add:category',
         )->button($this->utils->trans('catalog.search'), CallbackActions::CATALOG_SEARCH_PREFIX . 'category')->row();
         foreach (array_chunk($entries, 2) as $row) {
             foreach ($row as $entry) {
                 $builder->button(
                     $this->utils->escapeButton((string) $entry->getName()),
-                    CallbackActions::CATALOG_PREFIX . 'select:category:' . $entry->getId()
+                    CallbackActions::CATALOG_PREFIX . 'select:category:' . $entry->getId(),
                 );
             }
             $builder->row();
@@ -103,6 +104,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         return $builder->toArray();
     }
 
+    #[\Override]
     public function renderDetails(TelegramFamilyMemberContext $context, Uuid $id, ?string $notice = null): void
     {
         $entry = $this->catalog->findCategory($context->activeFamily->getId(), new CategoryId($id));
@@ -122,6 +124,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->utils->render($context, $text, $builder->toArray());
     }
 
+    #[\Override]
     public function renderDeleteConfirmation(TelegramFamilyMemberContext $context, Uuid $id): void
     {
         $entry = $this->catalog->findCategory($context->activeFamily->getId(), new CategoryId($id));
@@ -139,10 +142,11 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->utils->render(
             $context,
             $this->utils->trans('catalog.delete_confirmation', ['%{name}' => $this->utils->escape((string) $entry->getName())]),
-            $builder->toArray()
+            $builder->toArray(),
         );
     }
 
+    #[\Override]
     public function deleteEntry(TelegramFamilyMemberContext $context, Uuid $id): void
     {
         $familyId = $context->activeFamily->getId();
@@ -155,13 +159,14 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->renderList($context, 0, 'catalog.category_deleted');
     }
 
+    #[\Override]
     public function startNameInput(
         TelegramFamilyMemberContext $context,
         string $operation,
         ?Uuid $id = null,
         ?string $returnStoreId = null,
         ?string $prefill = null,
-        ?array $expenseReturnContext = null
+        ?array $expenseReturnContext = null,
     ): void {
         $returnContext = $expenseReturnContext === null
             ? null
@@ -176,7 +181,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     public function startExpenseReturnNameInput(
         TelegramFamilyMemberContext $context,
         ?string $prefill,
-        ExpenseCategoryCreationReturnContext $returnContext
+        ExpenseCategoryCreationReturnContext $returnContext,
     ): void {
         $this->showNameInput($context, 'create', null, null, $prefill, $returnContext);
     }
@@ -187,7 +192,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         ?Uuid $id,
         ?string $returnStoreId,
         ?string $prefill,
-        ?ExpenseCategoryCreationReturnContext $expenseReturnContext
+        ?ExpenseCategoryCreationReturnContext $expenseReturnContext,
     ): void {
         $value = $prefill ?? '';
         if ($id !== null) {
@@ -220,11 +225,12 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->utils->render($context, $prompt, $this->utils->formKeyboard($this->getListCallback()));
     }
 
+    #[\Override]
     public function processNameInput(
         TelegramFamilyMemberContext $context,
         array $data,
         string $value,
-        bool $similarityConfirmed = false
+        bool $similarityConfirmed = false,
     ): void {
         $returnStoreId = isset($data['return_store_id']) ? (string) $data['return_store_id'] : null;
         $this->nameInput->process(
@@ -232,12 +238,13 @@ final class CategoryEntryScreen implements CatalogEntryScreen
             $data,
             $value,
             $returnStoreId,
-            fn (TelegramFamilyMemberContext $ctx, int $page, ?string $notice) => $this->renderList($ctx, $page, $notice),
-            fn (TelegramFamilyMemberContext $ctx, Uuid $id, ?string $notice) => $this->renderDetails($ctx, $id, $notice),
-            $similarityConfirmed
+            fn(TelegramFamilyMemberContext $ctx, int $page, ?string $notice) => $this->renderList($ctx, $page, $notice),
+            fn(TelegramFamilyMemberContext $ctx, Uuid $id, ?string $notice) => $this->renderDetails($ctx, $id, $notice),
+            $similarityConfirmed,
         );
     }
 
+    #[\Override]
     public function startSearch(TelegramFamilyMemberContext $context): void
     {
         $this->utils->setState($this->utils->newState($context, 'search', [
@@ -246,10 +253,11 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->utils->render(
             $context,
             $this->utils->trans('catalog.search_prompt'),
-            $this->utils->formKeyboard(CallbackActions::CATALOG_PREFIX . 'list:category')
+            $this->utils->formKeyboard(CallbackActions::CATALOG_PREFIX . 'list:category'),
         );
     }
 
+    #[\Override]
     public function searchAndRender(TelegramFamilyMemberContext $context, string $query): void
     {
         $results = $this->search->categories($context->activeFamily->getId(), $query);
@@ -262,7 +270,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     private function renderSearchResults(
         TelegramFamilyMemberContext $context,
         string $query,
-        array $results
+        array $results,
     ): void {
         $text = '<b>' . $this->utils->trans('catalog.search_results', ['%{query}' => $this->utils->escape($query)]) . '</b>';
         if ($results === []) {
@@ -273,7 +281,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
             foreach ($row as $entry) {
                 $builder->button(
                     $this->utils->escapeButton((string) $entry->getName()),
-                    CallbackActions::CATALOG_PREFIX . 'select:category:' . $entry->getId()
+                    CallbackActions::CATALOG_PREFIX . 'select:category:' . $entry->getId(),
                 );
             }
             $builder->row();
@@ -282,6 +290,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         $this->utils->render($context, $text, $builder->toArray());
     }
 
+    #[\Override]
     public function getListCallback(): string
     {
         return CallbackActions::CATALOG_PREFIX . 'list:category';

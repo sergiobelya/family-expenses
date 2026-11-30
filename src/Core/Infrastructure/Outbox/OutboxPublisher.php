@@ -21,17 +21,19 @@ final class OutboxPublisher implements OutboxPublisherInterface
     public function __construct(
         private OutboxRepository $outboxRepository,
         private MessageBusInterface $messageBus,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
 
+    #[\Override]
     public function publish(OutboxMessage $message): void
     {
         $this->dispatch($message);
         $this->markAsPublished($message);
     }
 
+    #[\Override]
     public function retryFailed(OutboxMessage $message): bool
     {
         if ($message->getStatus() !== OutboxMessageStatus::FAILED) {
@@ -65,7 +67,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
             messageId: $message->getId()->toUuid(),
             eventType: $message->getEventType(),
             payload: $message->getPayload(),
-            occurredAt: $message->getCreatedAt()
+            occurredAt: $message->getCreatedAt(),
         );
 
         $this->messageBus->dispatch($envelope);
@@ -82,6 +84,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
         ]);
     }
 
+    #[\Override]
     public function publishBatch(int $limit = 100): int
     {
         $pendingMessages = $this->outboxRepository->findPending($limit);
@@ -106,7 +109,8 @@ final class OutboxPublisher implements OutboxPublisherInterface
                     continue;
                 }
 
-                $retryDelay = self::INITIAL_RETRY_DELAY_SECONDS * (2 ** ($nextAttemptNumber - 1));
+                $retryMultiplier = (int) (2 ** ($nextAttemptNumber - 1));
+                $retryDelay = self::INITIAL_RETRY_DELAY_SECONDS * $retryMultiplier;
                 $nextAttemptAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
                     ->modify(sprintf('+%d seconds', $retryDelay));
                 $message->scheduleRetry($e->getMessage(), $nextAttemptAt);

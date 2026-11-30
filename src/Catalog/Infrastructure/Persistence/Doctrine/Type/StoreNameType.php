@@ -6,6 +6,7 @@ use App\Catalog\Domain\ValueObject\StoreName;
 
 final class StoreNameType extends CatalogNameType
 {
+    #[\Override]
     protected function getNameClass(): string
     {
         return StoreName::class;

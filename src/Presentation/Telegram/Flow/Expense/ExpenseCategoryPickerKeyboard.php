@@ -12,8 +12,7 @@ final readonly class ExpenseCategoryPickerKeyboard
     public function __construct(
         private ExpenseDraftCallbackData $callbackData,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     /**
      * @param list<Category> $categories
@@ -23,7 +22,7 @@ final readonly class ExpenseCategoryPickerKeyboard
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $page
+        int $page,
     ): array {
         $buttons = $this->categoryButtons($draftSession, array_slice($categories, $page * 8, 8));
         $row = (int) ceil(count($buttons) / 2);
@@ -32,7 +31,7 @@ final readonly class ExpenseCategoryPickerKeyboard
         return array_merge(
             $buttons,
             $controls,
-            $this->pageButtons($context, $draftSession, $page, count($categories), $row + count($controls))
+            $this->pageButtons($context, $draftSession, $page, count($categories), $row + count($controls)),
         );
     }
 
@@ -44,7 +43,7 @@ final readonly class ExpenseCategoryPickerKeyboard
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $page
+        int $page,
     ): array {
         $buttons = $this->categoryButtons($draftSession, array_slice($categories, $page * 8, 8));
         $row = (int) ceil(count($buttons) / 2);
@@ -54,25 +53,25 @@ final readonly class ExpenseCategoryPickerKeyboard
             'expense.add.category.search.create',
             CallbackActions::EXPENSE_CATEGORY_CREATE_QUERY_ACTION,
             ['%{query}' => $draftSession->interaction->categoryFlow->searchQuery ?? ''],
-            $row++
+            $row++,
         );
         $buttons[] = $this->button(
             $context,
             $draftSession,
             'expense.add.category.search.back',
             $this->searchBackAction($draftSession),
-            row: $row++
+            row: $row++,
         );
 
         return array_merge($buttons, $this->pageButtons($context, $draftSession, $page, count($categories), $row));
     }
 
     /**
-     * @return list<array{text: string, callback: string}>
+     * @return list<array{text: string, callback: string, row?: int}>
      */
     public function searchPromptButtons(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession
+        ExpenseDraftSession $draftSession,
     ): array {
         return [$this->button($context, $draftSession, 'expense.add.category.search.back', $this->searchBackAction($draftSession))];
     }
@@ -107,14 +106,14 @@ final readonly class ExpenseCategoryPickerKeyboard
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $firstRow
+        int $firstRow,
     ): array {
         $splitPicker = $this->isSplitPicker($draftSession);
         $buttons = [$this->primaryListButton($context, $draftSession, $categories, $firstRow)];
         if ($categories !== [] && !$splitPicker) {
             $buttons = array_merge(
                 $buttons,
-                $this->categoryActionButtons($context, $draftSession, $categories, $firstRow + 1)
+                $this->categoryActionButtons($context, $draftSession, $categories, $firstRow + 1),
             );
         }
         $backKey = $splitPicker ? 'expense.add.split.back' : ($draftSession->interaction->returnStep === 'review' ? 'expense.add.btn.back_to_review' : 'common.back');
@@ -132,7 +131,7 @@ final readonly class ExpenseCategoryPickerKeyboard
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $row
+        int $row,
     ): array {
         if ($categories === []) {
             return $this->button(
@@ -140,7 +139,7 @@ final readonly class ExpenseCategoryPickerKeyboard
                 $draftSession,
                 'expense.add.category.create_first',
                 CallbackActions::EXPENSE_CATEGORY_CREATE_ACTION,
-                row: $row
+                row: $row,
             );
         }
 
@@ -159,7 +158,7 @@ final readonly class ExpenseCategoryPickerKeyboard
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         array $categories,
-        int $row
+        int $row,
     ): array {
         $buttons = [];
         if ($this->defaultCategory($draftSession, $categories) !== null) {
@@ -168,7 +167,7 @@ final readonly class ExpenseCategoryPickerKeyboard
                 $draftSession,
                 'expense.add.category.continue',
                 CallbackActions::EXPENSE_CATEGORY_CONTINUE_ACTION,
-                row: $row++
+                row: $row++,
             );
         }
         $buttons[] = $this->button(
@@ -176,7 +175,7 @@ final readonly class ExpenseCategoryPickerKeyboard
             $draftSession,
             'expense.add.category.split',
             CallbackActions::EXPENSE_CATEGORY_SPLIT_ACTION,
-            row: $row
+            row: $row,
         );
 
         return $buttons;
@@ -205,14 +204,14 @@ final readonly class ExpenseCategoryPickerKeyboard
     }
 
     /**
-     * @return list<array{text: string, callback: string}>
+     * @return list<array{text: string, callback: string, row?: int}>
      */
     private function pageButtons(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         int $page,
         int $count,
-        int $row
+        int $row,
     ): array {
         $lastPage = max(0, (int) ceil($count / 8) - 1);
         $buttons = [];
@@ -222,7 +221,7 @@ final readonly class ExpenseCategoryPickerKeyboard
                 $draftSession,
                 'expense.add.pagination.previous',
                 CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX . ($page - 1),
-                row: $row
+                row: $row,
             );
         }
         if ($page < $lastPage) {
@@ -231,7 +230,7 @@ final readonly class ExpenseCategoryPickerKeyboard
                 $draftSession,
                 'expense.add.pagination.next',
                 CallbackActions::EXPENSE_CATEGORY_PAGE_ACTION_PREFIX . ($page + 1),
-                row: $row
+                row: $row,
             );
         }
 
@@ -273,7 +272,7 @@ final readonly class ExpenseCategoryPickerKeyboard
         string $key,
         string $action,
         array $parameters = [],
-        ?int $row = null
+        ?int $row = null,
     ): array {
         $button = [
             'text' => $this->truncateButton($this->translator->trans($key, $parameters, null, $context->language)),

@@ -14,11 +14,13 @@ final class FamilyNameType extends Type
         return 'family_name';
     }
 
+    #[\Override]
     public function getSQLDeclaration(array $column, AbstractPlatform $platform): string
     {
         return $platform->getStringTypeDeclarationSQL($column);
     }
 
+    #[\Override]
     public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
         if ($value === null) {
@@ -31,6 +33,7 @@ final class FamilyNameType extends Type
         return (string) $value;
     }
 
+    #[\Override]
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): ?FamilyName
     {
         if ($value === null || $value instanceof FamilyName) {

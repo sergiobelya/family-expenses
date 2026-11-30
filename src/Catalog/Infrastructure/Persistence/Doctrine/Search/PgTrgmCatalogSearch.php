@@ -18,13 +18,12 @@ final readonly class PgTrgmCatalogSearch implements CatalogSearchInterface
 {
     private const float DISTANCE_THRESHOLD = 0.8;
 
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
-    }
+    public function __construct(private EntityManagerInterface $entityManager) {}
 
     /**
      * @return Store[]
      */
+    #[\Override]
     public function stores(FamilyId $familyId, string $query): array
     {
         $normalized = $this->normalizeQuery($query);
@@ -84,6 +83,7 @@ final readonly class PgTrgmCatalogSearch implements CatalogSearchInterface
     /**
      * @return Category[]
      */
+    #[\Override]
     public function categories(FamilyId $familyId, string $query): array
     {
         $normalized = $this->normalizeQuery($query);

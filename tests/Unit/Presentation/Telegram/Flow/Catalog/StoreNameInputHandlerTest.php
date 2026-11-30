@@ -43,12 +43,12 @@ final class StoreNameInputHandlerTest extends TestCase
             'Smiths',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('USD'),
-            CurrencyCode::fromString('USD')
+            CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123456, 111),
-            $family
+            $family,
         );
         $name = 'Apteka Galla';
         $nameValue = CatalogName::fromString($name);
@@ -56,7 +56,7 @@ final class StoreNameInputHandlerTest extends TestCase
         $similarStore = Store::create(
             $family->getId(),
             StoreName::fromString('Apteka Galla Market'),
-            $user->getId()
+            $user->getId(),
         );
         $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $catalog->expects(self::once())
@@ -74,21 +74,21 @@ final class StoreNameInputHandlerTest extends TestCase
         $commandClass = $operation === 'rename' ? RenameStoreCommand::class : CreateStoreCommand::class;
         $commandBus->expects(self::once())
             ->method('dispatchCommand')
-            ->with(self::callback(static fn (object $command): bool => $command instanceof $commandClass
+            ->with(self::callback(static fn(object $command): bool => $command instanceof $commandClass
                 && $command->name === $name))
             ->willReturn($savedStore);
         $utils = new CatalogFlowUtils(
             $this->createMock(TelegramApiClientInterface::class),
             $this->createMock(UserInteractionStateRepository::class),
             $commandBus,
-            $this->createMock(TranslatorInterface::class)
+            $this->createMock(TranslatorInterface::class),
         );
         $handler = new StoreNameInputHandler(
             $utils,
             $catalog,
             $search,
             new MapExceptionToTranslatableMessage([]),
-            'catalog:list:store'
+            'catalog:list:store',
         );
         $data = ['type' => 'store', 'operation' => $operation, 'value' => $name];
         if ($operation === 'rename') {
@@ -104,7 +104,7 @@ final class StoreNameInputHandlerTest extends TestCase
             static function (TelegramFamilyMemberContext $context, Uuid $id) use (&$renderedStoreId): void {
                 $renderedStoreId = $id;
             },
-            true
+            true,
         );
 
         self::assertSame($savedStore->getId()->toUuid(), $renderedStoreId);

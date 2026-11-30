@@ -28,7 +28,7 @@ final readonly class ExpenseAllocationTotalsCalculator
                     CurrencyCode::fromString($currency),
                     $allocations,
                     $precision,
-                    $excludedRow
+                    $excludedRow,
                 );
             } catch (InvalidValueException $exception) {
                 if (!in_array($exception->errorType, [
@@ -98,7 +98,7 @@ final readonly class ExpenseAllocationTotalsCalculator
                 $allocatedAmount,
                 '0',
                 $precision,
-                $excess
+                $excess,
             );
         }
         if ($allocated->equals($total)) {
@@ -112,7 +112,7 @@ final readonly class ExpenseAllocationTotalsCalculator
             $allocatedAmount,
             $remaining,
             $precision,
-            '0'
+            '0',
         );
     }
 

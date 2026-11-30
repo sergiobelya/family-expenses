@@ -11,9 +11,8 @@ final readonly class SearchStoresHandler
 {
     public function __construct(
         private CatalogAccess $access,
-        private CatalogSearchInterface $search
-    ) {
-    }
+        private CatalogSearchInterface $search,
+    ) {}
 
     /** @return Store[] */
     public function __invoke(SearchStoresQuery $query): array

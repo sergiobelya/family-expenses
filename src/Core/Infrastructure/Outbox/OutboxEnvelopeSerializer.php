@@ -9,12 +9,13 @@ use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
 final readonly class OutboxEnvelopeSerializer implements SerializerInterface
 {
+    #[\Override]
     public function encode(Envelope $envelope): array
     {
         $message = $envelope->getMessage();
         if (!$message instanceof OutboxEnvelope) {
             throw new \InvalidArgumentException(
-                'Expected an OutboxEnvelope message; received ' . get_debug_type($message) . '.'
+                'Expected an OutboxEnvelope message; received ' . get_debug_type($message) . '.',
             );
         }
 
@@ -24,6 +25,7 @@ final readonly class OutboxEnvelopeSerializer implements SerializerInterface
         ];
     }
 
+    #[\Override]
     public function decode(array $encodedEnvelope): Envelope
     {
         if (
@@ -61,7 +63,7 @@ final readonly class OutboxEnvelopeSerializer implements SerializerInterface
             eventType: $data['event_type'],
             payload: $data['payload'],
             occurredAt: $occurredAt,
-            version: $data['version']
+            version: $data['version'],
         ));
     }
 }

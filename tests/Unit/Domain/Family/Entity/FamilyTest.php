@@ -16,7 +16,7 @@ class FamilyTest extends TestCase
             name: 'Smith Family',
             timezone: new Timezone('Europe/Warsaw'),
             defaultExpenseCurrency: new CurrencyCode('PLN'),
-            reportingCurrency: new CurrencyCode('PLN')
+            reportingCurrency: new CurrencyCode('PLN'),
         );
 
         $this->assertSame('Smith Family', (string) $family->getName());
@@ -34,7 +34,7 @@ class FamilyTest extends TestCase
             name: '   ',
             timezone: new Timezone('Europe/Warsaw'),
             defaultExpenseCurrency: new CurrencyCode('PLN'),
-            reportingCurrency: new CurrencyCode('PLN')
+            reportingCurrency: new CurrencyCode('PLN'),
         );
     }
 }

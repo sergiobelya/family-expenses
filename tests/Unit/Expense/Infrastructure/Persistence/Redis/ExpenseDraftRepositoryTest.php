@@ -76,7 +76,7 @@ final class ExpenseDraftRepositoryTest extends TestCase
 
         self::assertStringContainsString(
             "redis.call('SET', KEYS[1], ARGV[4])",
-            (string) $redis->commands[1][1]
+            (string) $redis->commands[1][1],
         );
     }
 
@@ -225,6 +225,7 @@ final class RecordingPredisClient implements ClientInterface
     /**
      * @param array<mixed> $arguments
      */
+    #[\Override]
     public function __call($method, $arguments)
     {
         $this->commands[] = [$method, ...$arguments];
@@ -239,24 +240,25 @@ final class RecordingPredisClient implements ClientInterface
         };
     }
 
+    #[\Override]
     public function getCommandFactory(): FactoryInterface
     {
         throw new \LogicException('The command factory is not used by this test fake.');
     }
 
+    #[\Override]
     public function getOptions(): OptionsInterface
     {
         throw new \LogicException('The options are not used by this test fake.');
     }
 
-    public function connect(): void
-    {
-    }
+    #[\Override]
+    public function connect(): void {}
 
-    public function disconnect(): void
-    {
-    }
+    #[\Override]
+    public function disconnect(): void {}
 
+    #[\Override]
     public function getConnection(): ConnectionInterface
     {
         throw new \LogicException('The connection is not used by this test fake.');
@@ -265,11 +267,13 @@ final class RecordingPredisClient implements ClientInterface
     /**
      * @param array<mixed> $arguments
      */
+    #[\Override]
     public function createCommand($method, $arguments = []): CommandInterface
     {
         throw new \LogicException('Commands are not used by this test fake.');
     }
 
+    #[\Override]
     public function executeCommand(CommandInterface $command): mixed
     {
         throw new \LogicException('Command execution is not used by this test fake.');

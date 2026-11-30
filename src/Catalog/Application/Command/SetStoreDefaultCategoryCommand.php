@@ -13,7 +13,6 @@ final readonly class SetStoreDefaultCategoryCommand
         public FamilyId $familyId,
         public StoreId $storeId,
         public ?CategoryId $categoryId,
-        public UserId $updatedByUserId
-    ) {
-    }
+        public UserId $updatedByUserId,
+    ) {}
 }

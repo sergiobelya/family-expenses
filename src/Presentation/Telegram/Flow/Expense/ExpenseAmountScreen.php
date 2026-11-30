@@ -24,8 +24,7 @@ final readonly class ExpenseAmountScreen
         private MoneyAmountFormatter $amountFormatter,
         private AmountParser $amountParser,
         private TranslatorInterface $translator,
-    ) {
-    }
+    ) {}
 
     public function renderAmount(
         TelegramFamilyMemberContext $context,
@@ -74,7 +73,7 @@ final readonly class ExpenseAmountScreen
                 'text' => ($code === $currency ? '✓ ' : '') . $code,
                 'callback' => $this->callbackData->forDraftSession(
                     $session,
-                    CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX . $code
+                    CallbackActions::EXPENSE_AMOUNT_CURRENCY_ACTION_PREFIX . $code,
                 ),
                 'row' => intdiv($index, self::CURRENCIES_PER_ROW),
             ];
@@ -85,7 +84,7 @@ final readonly class ExpenseAmountScreen
             $session,
             $this->trans('expense.add.currency.more', $context),
             CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION,
-            $moreRow
+            $moreRow,
         );
 
         $precisionConflict = $draft->amount !== null
@@ -95,7 +94,7 @@ final readonly class ExpenseAmountScreen
                 $session,
                 $this->trans('expense.add.amount.continue', $context),
                 CallbackActions::EXPENSE_AMOUNT_CONTINUE_ACTION,
-                $moreRow + 1
+                $moreRow + 1,
             );
         }
 
@@ -108,7 +107,7 @@ final readonly class ExpenseAmountScreen
             $session->interaction->returnStep === 'review'
                 ? CallbackActions::EXPENSE_AMOUNT_BACK_REVIEW_ACTION
                 : CallbackActions::EXPENSE_AMOUNT_BACK_ACTION,
-            $moreRow + 2
+            $moreRow + 2,
         );
 
         return $this->renderCard($context, $session, $messageId, $prompt, $errorText, $buttons, $precisionConflict);
@@ -141,7 +140,7 @@ final readonly class ExpenseAmountScreen
                 $draftSession,
                 $this->trans('expense.add.pagination.previous', $context),
                 CallbackActions::EXPENSE_CURRENCY_PAGE_ACTION_PREFIX . ($page - 1),
-                $navigationRow
+                $navigationRow,
             );
         }
         if ($page + 1 < $totalPages) {
@@ -149,7 +148,7 @@ final readonly class ExpenseAmountScreen
                 $draftSession,
                 $this->trans('expense.add.pagination.next', $context),
                 CallbackActions::EXPENSE_CURRENCY_PAGE_ACTION_PREFIX . ($page + 1),
-                $navigationRow
+                $navigationRow,
             );
         }
 
@@ -158,13 +157,13 @@ final readonly class ExpenseAmountScreen
             $draftSession,
             $this->trans('expense.add.currency.search.button', $context),
             CallbackActions::EXPENSE_CURRENCY_SEARCH_ACTION,
-            $actionsRow
+            $actionsRow,
         );
         $buttons[] = $this->button(
             $draftSession,
             $this->trans('common.back', $context),
             CallbackActions::EXPENSE_CURRENCY_BACK_ACTION,
-            $actionsRow
+            $actionsRow,
         );
 
         $prompt = $this->trans('expense.add.currency.more_prompt', $context);
@@ -181,7 +180,7 @@ final readonly class ExpenseAmountScreen
             $messageId,
             $prompt,
             $errorKey === null ? null : $this->trans($errorKey, $context),
-            $buttons
+            $buttons,
         );
     }
 
@@ -220,13 +219,13 @@ final readonly class ExpenseAmountScreen
             $draftSession,
             $this->trans('expense.add.currency.search.list', $context),
             CallbackActions::EXPENSE_CURRENCY_SEARCH_BACK_ACTION,
-            $actionsRow
+            $actionsRow,
         );
         $buttons[] = $this->button(
             $draftSession,
             $this->trans('common.back', $context),
             CallbackActions::EXPENSE_CURRENCY_BACK_ACTION,
-            $actionsRow + 1
+            $actionsRow + 1,
         );
 
         return $this->renderCard(
@@ -235,7 +234,7 @@ final readonly class ExpenseAmountScreen
             $messageId,
             $prompt,
             $errorKey === null ? null : $this->trans($errorKey, $context),
-            $buttons
+            $buttons,
         );
     }
 
@@ -258,7 +257,7 @@ final readonly class ExpenseAmountScreen
             $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
                 $context->activeFamily->getId(),
                 $context->user->getId(),
-                $expenseDraft->storeId
+                $expenseDraft->storeId,
             ));
         }
 
@@ -270,7 +269,7 @@ final readonly class ExpenseAmountScreen
             $prompt,
             $error,
             $context->language,
-            $preserveAmountPrecision
+            $preserveAmountPrecision,
         );
 
         return $this->cardRenderer->render($context->chatId, $messageId, $text, $buttons);

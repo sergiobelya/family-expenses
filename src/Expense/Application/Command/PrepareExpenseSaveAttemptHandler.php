@@ -16,8 +16,7 @@ final readonly class PrepareExpenseSaveAttemptHandler
     public function __construct(
         private ExpenseAuthorizationService $authorization,
         private ExpenseSaveAttemptRepositoryInterface $attempts,
-    ) {
-    }
+    ) {}
 
     public function __invoke(PrepareExpenseSaveAttemptCommand $command): void
     {

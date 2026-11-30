@@ -34,6 +34,7 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
         private SettingsMenuRenderer $settingsMenuRenderer,
     ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if (
@@ -71,6 +72,7 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         $userId = $context->telegramUserId;

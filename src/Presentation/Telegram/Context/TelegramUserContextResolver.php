@@ -13,7 +13,7 @@ readonly class TelegramUserContextResolver
     public function __construct(
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private ResolveActiveFamilyForUser $resolveActiveFamily,
-        private LocaleAwareInterface $translator
+        private LocaleAwareInterface $translator,
     ) {}
 
     public function resolve(TelegramUpdate $update): ?TelegramUserContext
@@ -26,7 +26,7 @@ readonly class TelegramUserContextResolver
 
         $user = $this->messageBusDispatcher->dispatchCommand(new EnsureUserExistsCommand(
             telegramUserId: $update->fromUserId,
-            language: $detectedLanguage
+            language: $detectedLanguage,
         ));
 
         $userLanguage = $user->getLanguage();
@@ -40,7 +40,7 @@ readonly class TelegramUserContextResolver
             telegramUserId: $update->fromUserId,
             chatId: $update->chatId,
             fromUsername: $update->fromUsername,
-            fromFirstName: $update->fromFirstName
+            fromFirstName: $update->fromFirstName,
         );
 
         return $activeFamily === null

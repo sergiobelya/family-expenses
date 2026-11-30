@@ -36,27 +36,27 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         private MainMenuKeyboard $mainMenuKeyboard,
         private TimezoneSelector $timezoneSelector,
         private TranslatorInterface $translator,
-        private MapExceptionToTranslatableMessage $exceptionToTranslation
+        private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {
         $this->nameStep = new FamilyNameStep(
             $this->telegramClient,
             $this->stateRepository,
             $this->timezoneSelector,
             $this->translator,
-            $this->exceptionToTranslation
+            $this->exceptionToTranslation,
         );
         $this->timezoneStep = new FamilyTimezoneStep(
             $this->telegramClient,
             $this->timezoneSelector,
-            $this->translator
+            $this->translator,
         );
         $this->currencyStep = new FamilyCurrencyStep(
             $this->telegramClient,
-            $this->translator
+            $this->translator,
         );
         $this->providerStep = new FamilyProviderStep(
             $this->telegramClient,
-            $this->translator
+            $this->translator,
         );
         $this->confirmStep = new FamilyConfirmStep(
             $this->telegramClient,
@@ -64,10 +64,11 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
             $this->messageBusDispatcher,
             $this->mainMenuKeyboard,
             $this->translator,
-            $this->exceptionToTranslation
+            $this->exceptionToTranslation,
         );
     }
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->callbackData === CallbackActions::FAMILY_CREATE_START || $update->callbackData === CallbackActions::FAMILY_CREATE_CANCEL) {
@@ -86,6 +87,7 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         return false;
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramUserContext $context): void
     {
         if ($update->isCallbackQuery()) {
@@ -97,7 +99,7 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
             $this->stateRepository->clear($context->telegramUserId);
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
-                text: $this->translator->trans('family.create.cancelled')
+                text: $this->translator->trans('family.create.cancelled'),
             );
             return;
         }

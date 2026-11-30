@@ -28,10 +28,10 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         private StoreDefaultCategoryScreen $defaultCategoryScreen,
         private CatalogAccess $access,
         private UserInteractionStateRepository $stateRepository,
-        private TelegramApiClientInterface $telegramClient
-    ) {
-    }
+        private TelegramApiClientInterface $telegramClient,
+    ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if (
@@ -57,6 +57,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
             && !str_starts_with($update->text, '/');
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {
@@ -101,7 +102,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
                 $this->utils->render(
                     $context,
                     $this->trans('selector.search_prompt'),
-                    $this->formKeyboard(CallbackActions::CATALOG_DEFAULT_CATEGORY_OPEN_PREFIX . $storeId)
+                    $this->formKeyboard(CallbackActions::CATALOG_DEFAULT_CATEGORY_OPEN_PREFIX . $storeId),
                 );
                 return;
             }
@@ -114,7 +115,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
                     $context,
                     $storeId,
                     (int) ($matches[2] ?? 0),
-                    (string) ($state?->data['query'] ?? '')
+                    (string) ($state?->data['query'] ?? ''),
                 );
                 return;
             }
@@ -267,7 +268,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
                     $context,
                     $state->data,
                     (string) ($state->data['value'] ?? ''),
-                    true
+                    true,
                 );
             }
             return;
@@ -285,7 +286,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
                     (string) ($state->data['value'] ?? ''),
                     is_array($state->data['expense_return_context'] ?? null)
                         ? $state->data['expense_return_context']
-                        : null
+                        : null,
                 );
             }
             return;
@@ -299,7 +300,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
                 $this->render(
                     $context,
                     $this->utils->namePrompt((string) ($state->data['value'] ?? '')),
-                    $this->formKeyboard($this->getScreen($type)->getListCallback())
+                    $this->formKeyboard($this->getScreen($type)->getListCallback()),
                 );
             }
             return;
@@ -315,7 +316,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
                     $this->trans('catalog.prompt_alias_current', [
                         '%{name}' => $this->escape((string) ($state->data['value'] ?? '')),
                     ]),
-                    $this->formKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . $storeId)
+                    $this->formKeyboard(CallbackActions::CATALOG_ALIASES_PREFIX . $storeId),
                 );
             } elseif ($storeId !== null) {
                 $this->aliasScreen->renderAliases($context, $storeId, 'catalog.unavailable');
@@ -341,7 +342,9 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         if ($data === CallbackActions::CATALOG_WARNING_CANCEL) {
             $state = $this->stateRepository->get($context->telegramUserId);
             $type = (string) ($state?->data['type'] ?? 'store');
-            $id = isset($state?->data['id']) ? $this->utils->parseUuid((string) $state->data['id']) : null;
+            $id = $state !== null && isset($state->data['id'])
+                ? $this->utils->parseUuid((string) $state->data['id'])
+                : null;
             if (($state?->data['operation'] ?? null) === 'rename' && $id !== null) {
                 $this->getScreen($type)->renderDetails($context, $id);
             } else {
@@ -387,7 +390,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
     private function handleTextInput(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): void {
         $text = trim($update->text ?? '');
         if ($text === '') {
@@ -424,7 +427,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         TelegramFamilyMemberContext $context,
         string $textOrKey,
         array $markup,
-        ?UserInteractionState $previousState = null
+        ?UserInteractionState $previousState = null,
     ): void {
         $this->utils->render($context, $textOrKey, $markup, $previousState);
     }
@@ -447,7 +450,11 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
 
     private function stateUuid(?UserInteractionState $state, string $key): ?Uuid
     {
-        return isset($state?->data[$key]) ? $this->parseUuid((string) $state->data[$key]) : null;
+        if ($state === null || !isset($state->data[$key])) {
+            return null;
+        }
+
+        return $this->parseUuid((string) $state->data[$key]);
     }
 
     private function parseUuid(string $value): ?Uuid

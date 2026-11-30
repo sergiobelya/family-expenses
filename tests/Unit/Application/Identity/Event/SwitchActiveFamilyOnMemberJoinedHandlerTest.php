@@ -36,7 +36,7 @@ class SwitchActiveFamilyOnMemberJoinedHandlerTest extends TestCase
         $event = new MemberJoined(
             memberId: $memberId,
             familyId: $familyId,
-            userId: $userId
+            userId: $userId,
         );
         $handler($event);
 
@@ -62,7 +62,7 @@ class SwitchActiveFamilyOnMemberJoinedHandlerTest extends TestCase
         $event = new MemberJoined(
             memberId: $memberId,
             familyId: $familyId,
-            userId: $userId
+            userId: $userId,
         );
         $handler($event);
     }

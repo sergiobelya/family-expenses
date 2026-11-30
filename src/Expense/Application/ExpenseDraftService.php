@@ -21,12 +21,11 @@ final readonly class ExpenseDraftService
         private ExpenseDraftRepositoryInterface $draftRepository,
         private ExpenseAuthorizationService $authorization,
         private ExpenseSaveAttemptRepositoryInterface $saveAttemptRepository,
-    ) {
-    }
+    ) {}
 
     public function findDraft(
         UserId $requestedByUserId,
-        FamilyId $familyId
+        FamilyId $familyId,
     ): ?ExpenseDraft {
         $this->authorization->assertMember($familyId, $requestedByUserId);
         $draft = $this->draftRepository->find($requestedByUserId, $familyId);
@@ -75,7 +74,7 @@ final readonly class ExpenseDraftService
     public function createDraft(
         UserId $requestedByUserId,
         FamilyId $familyId,
-        DateTimeImmutable $purchaseDate
+        DateTimeImmutable $purchaseDate,
     ): ExpenseDraft {
         $this->authorization->assertMember($familyId, $requestedByUserId);
         $this->assertNoPendingSaveAttempt($requestedByUserId, $familyId);
@@ -107,7 +106,7 @@ final readonly class ExpenseDraftService
     public function removeDraft(
         UserId $requestedByUserId,
         FamilyId $familyId,
-        ?int $expectedRevision = null
+        ?int $expectedRevision = null,
     ): void {
         $this->authorization->assertMember($familyId, $requestedByUserId);
         if ($expectedRevision === null) {

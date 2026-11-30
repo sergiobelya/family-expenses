@@ -12,6 +12,5 @@ final readonly class GetExpenseStoreQuery
         public FamilyId $familyId,
         public UserId $requestedByUserId,
         public StoreId $storeId,
-    ) {
-    }
+    ) {}
 }

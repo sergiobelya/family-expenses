@@ -9,9 +9,7 @@ readonly class UserInteractionStateRepository
     private const string PREFIX = 'bot:interaction_state:';
     private const int TTL_SECONDS = 86400; // 24 hours
 
-    public function __construct(private ClientInterface $redis)
-    {
-    }
+    public function __construct(private ClientInterface $redis) {}
 
     public function get(int $telegramUserId): ?UserInteractionState
     {

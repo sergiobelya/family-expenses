@@ -31,7 +31,7 @@ readonly class TelegramUpdateRouter
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
         #[AutowireIterator('app.telegram_flow_handler')]
-        private iterable $handlers
+        private iterable $handlers,
     ) {}
 
     public function route(TelegramUpdate $update): void

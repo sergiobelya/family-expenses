@@ -17,9 +17,8 @@ readonly class CreateInvitationHandler
     public function __construct(
         private FamilyMemberRepositoryInterface $familyMemberRepository,
         private InvitationRepositoryInterface $invitationRepository,
-        private InvitationTokenGenerator $tokenGenerator
-    ) {
-    }
+        private InvitationTokenGenerator $tokenGenerator,
+    ) {}
 
     /**
      * @return array{invitation: Invitation, raw_token: string}
@@ -45,7 +44,7 @@ readonly class CreateInvitationHandler
             tokenHash: $tokenHash,
             expiresAt: $expiresAt,
             maxUses: $command->maxUses,
-            now: $now
+            now: $now,
         );
 
         $this->invitationRepository->save($invitation);

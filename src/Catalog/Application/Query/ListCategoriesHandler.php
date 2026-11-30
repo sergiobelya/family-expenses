@@ -12,9 +12,8 @@ final readonly class ListCategoriesHandler
 {
     public function __construct(
         private CategoryCatalogRepositoryInterface $catalog,
-        private CatalogAccess $access
-    ) {
-    }
+        private CatalogAccess $access,
+    ) {}
 
     /** @return Category[] */
     public function __invoke(ListCategoriesQuery $query): array

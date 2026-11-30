@@ -91,13 +91,26 @@ Without the trigger, Xdebug stays inactive and does not pause normal development
 
 ### phpunit
 ```bash
-docker compose run --rm php-app php vendor/bin/phpunit
+docker compose run --rm php-app vendor/bin/phpunit
 ```
 
 ### phpstan
 ```bash
 docker compose run --rm php-app vendor/bin/phpstan analyse --memory-limit 256M
 ```
+
+### Psalm
+```bash
+docker compose run --rm php-app vendor/bin/psalm --no-cache
+```
+
+### PHP-CS-Fixer (PER-CS check)
+```bash
+docker compose run --rm php-app vendor/bin/php-cs-fixer check --diff
+```
+
+This command only checks and displays a diff; it does not modify files.
+It uses PER-CS 3.0 plus the PER-CS 3.1 checks supported by the locked fixer version.
 
 ### Ensure that arguments injected into services match type declarations
 ```bash

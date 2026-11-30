@@ -32,9 +32,9 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private MainMenuKeyboard $mainMenuKeyboard,
         private ExpenseSaveScreen $saveScreen,
-    ) {
-    }
+    ) {}
 
+    #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if (str_starts_with($update->callbackData ?? '', CallbackActions::EXPENSE_PREFIX)) {
@@ -65,11 +65,12 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             && in_array(
                 $draft->status,
                 [ExpenseDraftStatus::ACTIVE, ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN],
-                true
+                true,
             )
             && !$draft->isExpired();
     }
 
+    #[\Override]
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {
@@ -93,7 +94,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $this->draftService->removeDraft(
                 $context->user->getId(),
                 $context->activeFamily->getId(),
-                $draft->persistenceRevision
+                $draft->persistenceRevision,
             );
             $this->screen->showExpired($context, null, null, null);
             return;
@@ -113,7 +114,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
                 $context,
                 $session,
                 $session->interaction->cardMessageId,
-                'expense.add.input.not_text'
+                'expense.add.input.not_text',
             );
             return;
         }
@@ -133,7 +134,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
     private function handleCallback(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ?ExpenseDraftSession $session
+        ?ExpenseDraftSession $session,
     ): void {
         $callbackQueryId = $update->callbackQueryId;
         if ($callbackQueryId === null) {
@@ -146,7 +147,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $this->draftService->removeDraft(
                 $context->user->getId(),
                 $context->activeFamily->getId(),
-                $session->draft->persistenceRevision
+                $session->draft->persistenceRevision,
             );
             $session = null;
         }
@@ -157,7 +158,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             if (
                 $draft?->status === ExpenseDraftStatus::SAVED
                 && $callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION
-                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+                && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)
             ) {
                 $this->telegramClient->answerCallbackQuery($callbackQueryId);
                 $this->draftEntry->startDraft($context);
@@ -166,7 +167,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             if (
                 $draft?->status === ExpenseDraftStatus::SAVED
                 && $callback['action'] === CallbackActions::EXPENSE_OPEN_EXPENSE
-                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+                && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)
             ) {
                 $this->telegramClient->answerCallbackQuery($callbackQueryId);
                 $this->telegramClient->sendMessage(
@@ -196,7 +197,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
                 $update->callbackMessageId,
                 $callback['token'],
                 $callback['revision'],
-                $messageKey
+                $messageKey,
             );
             return;
         }
@@ -205,11 +206,12 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $this->answerStaleCallback($update, $context, $session);
             return;
         }
+        $session = $this->requireSession($session);
 
         if ($draft->status === ExpenseDraftStatus::SAVING) {
             $this->telegramClient->answerCallbackQuery(
                 $callbackQueryId,
-                $this->screen->trans('expense.add.save.in_progress', $context)
+                $this->screen->trans('expense.add.save.in_progress', $context),
             );
             return;
         }
@@ -265,15 +267,20 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         $this->answerStaleCallback($update, $context, $session);
     }
 
+    private function requireSession(?ExpenseDraftSession $session): ExpenseDraftSession
+    {
+        return $session ?? throw new \LogicException('Expected an expense draft session.');
+    }
+
     private function answerStaleCallback(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        ?ExpenseDraftSession $draftSession
+        ?ExpenseDraftSession $draftSession,
     ): void {
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery(
                 $update->callbackQueryId,
-                $this->screen->trans('expense.add.callback.stale', $context)
+                $this->screen->trans('expense.add.callback.stale', $context),
             );
         }
 
@@ -296,12 +303,12 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         $this->draftService->saveDraft(
             $session->draft,
             $context->user->getId(),
-            $context->activeFamily->getId()
+            $context->activeFamily->getId(),
         );
         $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
             $session->draft,
-            $session->interaction
+            $session->interaction,
         );
     }
 

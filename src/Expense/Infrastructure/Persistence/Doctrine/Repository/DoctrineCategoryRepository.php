@@ -11,10 +11,10 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class DoctrineCategoryRepository implements CategoryRepositoryInterface
 {
     public function __construct(
-        private EntityManagerInterface $entityManager
-    ) {
-    }
+        private EntityManagerInterface $entityManager,
+    ) {}
 
+    #[\Override]
     public function findById(CategoryId $id, FamilyId $familyId): ?ExpenseCategory
     {
         return $this->entityManager->createQueryBuilder()
@@ -22,8 +22,8 @@ final readonly class DoctrineCategoryRepository implements CategoryRepositoryInt
             ->from(ExpenseCategory::class, 'c')
             ->where('c.id = :id')
             ->andWhere('c.familyId = :familyId')
-            ->setParameter('id', $id)
-            ->setParameter('familyId', $familyId)
+            ->setParameter('id', $id, 'category_id')
+            ->setParameter('familyId', $familyId, 'family_id')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

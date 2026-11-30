@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\AllocationId;
 
 final class AllocationIdType extends UuidValueObjectType
 {
+    #[\Override]
     protected function getValueObjectClass(): string
     {
         return AllocationId::class;

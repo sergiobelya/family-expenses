@@ -61,7 +61,7 @@ class TelegramUpdateRouterTest extends TestCase
             $exceptionToTranslation,
             $translator,
             $logger,
-            [$handler]
+            [$handler],
         );
 
         $router->route(TelegramUpdate::fromArray([
@@ -102,7 +102,7 @@ class TelegramUpdateRouterTest extends TestCase
             $exceptionToTranslation,
             $translator,
             $logger,
-            [$handler]
+            [$handler],
         );
 
         $router->route(TelegramUpdate::fromArray([
@@ -133,7 +133,7 @@ class TelegramUpdateRouterTest extends TestCase
         $userHandler->expects(self::once())->method('handle');
 
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $key, array $params = []): string => $key);
+        $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
         $exceptionToTranslation = new MapExceptionToTranslatableMessage([]);
         $logger = $this->createMock(LoggerInterface::class);
@@ -145,7 +145,7 @@ class TelegramUpdateRouterTest extends TestCase
             $exceptionToTranslation,
             $translator,
             $logger,
-            [$familyHandler, $userHandler]
+            [$familyHandler, $userHandler],
         );
 
         $router->route(TelegramUpdate::fromArray([

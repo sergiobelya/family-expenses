@@ -23,45 +23,48 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private UserInteractionStateRepository $stateRepository,
         private TimezoneSelector $timezoneSelector,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
-        UserInteractionState $state
+        UserInteractionState $state,
     ): ?UserInteractionState {
+        $callbackData = $update->callbackData;
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_EDIT_TZ) {
             $this->renderTimezoneSelector($context);
             return null;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SEARCH) {
+        if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SEARCH) {
             $this->showSearchPrompt($context, $state);
             return null;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SELECT) {
-            $page = (int) ($state?->data['page'] ?? 0);
+        if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SELECT) {
+            $page = (int) ($state->data['page'] ?? 0);
             $this->showTimezoneList($context, $state, $page);
             return null;
         }
 
-        if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_CLEAR) {
+        if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_CLEAR) {
             $this->renderTimezoneSelector($context);
             return null;
         }
 
-        if (preg_match('/^settings:family:timezone:page:(\d+)$/', $update->callbackData ?? '', $matches) === 1) {
+        if (preg_match('/^settings:family:timezone:page:(\d+)$/', $callbackData ?? '', $matches) === 1) {
             $this->showTimezoneList($context, $state, (int) $matches[1]);
             return null;
         }
 
         if (
-            str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX)
-            || str_starts_with($update->callbackData ?? '', CallbackActions::SETTINGS_FAMILY_SET_TZ_PREFIX)
+            $callbackData !== null
+            && (str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX)
+                || str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_TZ_PREFIX))
         ) {
-            $this->setTimezone($update->callbackData, $context);
+            $this->setTimezone($callbackData, $context);
             return null;
         }
 
@@ -80,37 +83,37 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
 
     private function showSearchPrompt(
         TelegramFamilyMemberContext $context,
-        ?UserInteractionState $state
+        UserInteractionState $state,
     ): void {
-        $query = (string) ($state?->data['query'] ?? '');
-        $page = (int) ($state?->data['page'] ?? 0);
+        $query = (string) ($state->data['query'] ?? '');
+        $page = (int) ($state->data['page'] ?? 0);
         $this->stateRepository->set(new UserInteractionState(
             $context->telegramUserId,
             self::FLOW_TIMEZONE_SELECTOR,
             'search',
-            ['query' => $query, 'page' => $page]
+            ['query' => $query, 'page' => $page],
         ));
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('selector.search_prompt'),
             replyMarkup: (new InlineKeyboardBuilder())
                 ->button($this->translator->trans('common.back'), CallbackActions::SETTINGS_FAMILY_TIMEZONE_SELECT)
-                ->toArray()
+                ->toArray(),
         );
     }
 
     private function showTimezoneList(
         TelegramFamilyMemberContext $context,
-        ?UserInteractionState $state,
-        int $page
+        UserInteractionState $state,
+        int $page,
     ): void {
-        $query = (string) ($state?->data['query'] ?? '');
+        $query = (string) ($state->data['query'] ?? '');
         $this->renderTimezoneSelector($context, $query, $page);
     }
 
     private function setTimezone(
         string $callbackData,
-        TelegramFamilyMemberContext $context
+        TelegramFamilyMemberContext $context,
     ): void {
         $prefix = str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX)
             ? CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX
@@ -124,19 +127,19 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
         $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
             familyId: $context->activeFamily->getId(),
             userId: $context->user->getId(),
-            timezone: $tz
+            timezone: $tz,
         ));
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('settings.saved')
+            text: $this->translator->trans('settings.saved'),
         );
     }
 
     private function renderTimezoneSelector(
         TelegramFamilyMemberContext $context,
         string $query = '',
-        int $page = 0
+        int $page = 0,
     ): void {
         $selection = $this->timezoneSelector->build(
             callbackPrefix: 'settings:family:timezone',
@@ -145,14 +148,14 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
             page: $page,
             backLabel: $this->translator->trans('common.back'),
             backCallback: CallbackActions::SETTINGS_FAMILY_VIEW,
-            preferredTimezone: (string) $context->activeFamily->getTimezone()
+            preferredTimezone: (string) $context->activeFamily->getTimezone(),
         );
         $page = $selection['page'];
         $this->stateRepository->set(new UserInteractionState(
             $context->telegramUserId,
             self::FLOW_TIMEZONE_SELECTOR,
             'select',
-            ['query' => $query, 'page' => $page]
+            ['query' => $query, 'page' => $page],
         ));
 
         $this->telegramClient->sendMessage(
@@ -160,7 +163,7 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
             text: !$selection['has_results']
                 ? $this->translator->trans('selector.no_results')
                 : $this->translator->trans('settings.prompt_select_timezone'),
-            replyMarkup: $selection['keyboard']
+            replyMarkup: $selection['keyboard'],
         );
     }
 

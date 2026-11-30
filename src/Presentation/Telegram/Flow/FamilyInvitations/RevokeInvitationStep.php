@@ -17,12 +17,13 @@ final readonly class RevokeInvitationStep implements FamilyInvitationsStepInterf
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private ListInvitationScreen $listInvitationScreen,
         private TelegramApiClientInterface $telegramClient,
-        private TranslatorInterface $translator
+        private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function handle(
         TelegramUpdate $update,
-        TelegramFamilyMemberContext $context
+        TelegramFamilyMemberContext $context,
     ): void {
         $activeFamily = $context->activeFamily;
 
@@ -31,12 +32,12 @@ final readonly class RevokeInvitationStep implements FamilyInvitationsStepInterf
         $this->messageBusDispatcher->dispatchCommand(new RevokeInvitationCommand(
             familyId: $activeFamily->getId(),
             invitationId: $invitationId,
-            revokedByUserId: $context->user->getId()
+            revokedByUserId: $context->user->getId(),
         ));
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('family.invite.revoked_success')
+            text: $this->translator->trans('family.invite.revoked_success'),
         );
 
         $this->listInvitationScreen->renderList($context);

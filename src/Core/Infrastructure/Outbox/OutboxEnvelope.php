@@ -17,7 +17,7 @@ final readonly class OutboxEnvelope implements JsonSerializable
         public string $eventType,
         public array $payload,
         public DateTimeImmutable $occurredAt,
-        public string $version = '1.0'
+        public string $version = '1.0',
     ) {}
 
     /**
@@ -28,20 +28,21 @@ final readonly class OutboxEnvelope implements JsonSerializable
         string $eventType,
         array $payload,
         ?DateTimeImmutable $occurredAt = null,
-        string $version = '1.0'
+        string $version = '1.0',
     ): self {
         return new self(
             messageId: (string) $messageId,
             eventType: $eventType,
             payload: $payload,
             occurredAt: $occurredAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC')),
-            version: $version
+            version: $version,
         );
     }
 
     /**
      * @return array<string, mixed>
      */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return [

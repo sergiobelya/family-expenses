@@ -25,8 +25,7 @@ final readonly class ExpenseCardRenderer
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
         private MoneyAmountFormatter $amountFormatter,
-    ) {
-    }
+    ) {}
 
     /**
      * Renders the expense card and sends or edits the Telegram message.
@@ -147,6 +146,8 @@ final readonly class ExpenseCardRenderer
 
     /**
      * Formats a date for display: "26 Oct 2026 (today)".
+     *
+     * @param non-empty-string|null $timezone
      */
     public function formatDate(?DateTimeImmutable $date, ?string $timezone = null, string $locale = 'en'): string
     {
