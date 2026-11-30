@@ -46,7 +46,7 @@ jobs:
 
             -   name: Composer install
                 run: >
-                    docker compose run --rm --no-build -T php-app
+                    docker compose run --rm -T php-app
                     composer install --no-interaction --prefer-dist --no-progress
 
             -   name: Pack vendor
@@ -70,21 +70,21 @@ jobs:
             -   uses: ./.github/actions/setup-php-app
 
             -   name: PHPStan
-                run: docker compose run --rm --no-build -T php-app vendor/bin/phpstan analyse --memory-limit 256M --no-progress
+                run: docker compose run --rm -T php-app vendor/bin/phpstan analyse --memory-limit 256M --no-progress
 
             -   name: Lint container
                 if: ${{ !cancelled() }}
-                run: docker compose run --rm --no-build -T php-app bin/console lint:container
+                run: docker compose run --rm -T php-app bin/console lint:container
 
             -   name: PHP-CS-Fixer (check)
                 if: ${{ !cancelled() }}
-                run: docker compose run --rm --no-build -T php-app vendor/bin/php-cs-fixer check --diff --no-interaction
+                run: docker compose run --rm -T php-app vendor/bin/php-cs-fixer check --diff --no-interaction
 
             -   name: Lint translations
                 if: ${{ !cancelled() }}
                 run: |
                     for locale in uk en pl ru; do
-                      docker compose run --rm --no-build -T php-app bin/console lint:translations --locale="$locale"
+                      docker compose run --rm -T php-app bin/console lint:translations --locale="$locale"
                     done
 
     psalm:
@@ -95,7 +95,7 @@ jobs:
             -   uses: actions/checkout@v4
             -   uses: ./.github/actions/setup-php-app
             -   name: Psalm
-                run: docker compose run --rm --no-build -T php-app vendor/bin/psalm --no-cache --output-format=github
+                run: docker compose run --rm -T php-app vendor/bin/psalm --no-cache --output-format=github
 
     phpunit:
         needs: build
@@ -105,7 +105,7 @@ jobs:
             -   uses: actions/checkout@v4
             -   uses: ./.github/actions/setup-php-app
             -   name: PHPUnit
-                run: docker compose run --rm --no-build -T php-app vendor/bin/phpunit
+                run: docker compose run --rm -T php-app vendor/bin/phpunit
 
     ci:
         if: ${{ always() }}
