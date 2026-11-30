@@ -39,7 +39,8 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
     }
 
     /**
-     * @return list<\SIG*>
+     * @return int[]
+     * @psalm-return list<\SIG*>
      */
     #[\Override]
     public function getSubscribedSignals(): array
