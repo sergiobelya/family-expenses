@@ -44,7 +44,7 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
         }
 
         if ($callbackData === CallbackActions::SETTINGS_FAMILY_TIMEZONE_SELECT) {
-            $page = (int) ($state?->data['page'] ?? 0);
+            $page = (int) ($state->data['page'] ?? 0);
             $this->showTimezoneList($context, $state, $page);
             return null;
         }
@@ -83,10 +83,10 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
 
     private function showSearchPrompt(
         TelegramFamilyMemberContext $context,
-        ?UserInteractionState $state,
+        UserInteractionState $state,
     ): void {
-        $query = (string) ($state?->data['query'] ?? '');
-        $page = (int) ($state?->data['page'] ?? 0);
+        $query = (string) ($state->data['query'] ?? '');
+        $page = (int) ($state->data['page'] ?? 0);
         $this->stateRepository->set(new UserInteractionState(
             $context->telegramUserId,
             self::FLOW_TIMEZONE_SELECTOR,
@@ -104,10 +104,10 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
 
     private function showTimezoneList(
         TelegramFamilyMemberContext $context,
-        ?UserInteractionState $state,
+        UserInteractionState $state,
         int $page,
     ): void {
-        $query = (string) ($state?->data['query'] ?? '');
+        $query = (string) ($state->data['query'] ?? '');
         $this->renderTimezoneSelector($context, $query, $page);
     }
 
