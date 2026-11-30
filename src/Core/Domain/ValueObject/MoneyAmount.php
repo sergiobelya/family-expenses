@@ -63,11 +63,15 @@ final readonly class MoneyAmount
      * Create from a decimal string (e.g. "100.50" = 100.50 in major units).
      * The value is converted to minor units (cents) internally.
      *
-     * @param numeric-string $amount
-     * @throws InvalidValueException if the amount is zero, negative, or not a valid number
+     * @param string $amount
+     * @throws InvalidValueException if the amount is zero, negative, or not a valid decimal string
      */
     public static function fromDecimal(string $amount, CurrencyCode $currency): self
     {
+        if (!is_numeric($amount)) {
+            throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
+        }
+
         try {
             $exponent = self::MINOR_UNIT_EXPONENT[$currency->value] ?? 2;
             /** @var numeric-string $multiplier */

@@ -582,6 +582,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $buttons = $messages[0]['reply_markup']['inline_keyboard'];
         $this->assertCount(5, $buttons);
+        $this->assertIsArray($buttons);
         $this->assertSame('settings:lang:set:en', $buttons[0][0]['callback_data']);
         $this->assertSame('settings:lang:set:uk', $buttons[1][0]['callback_data']);
         $this->assertSame('settings:lang:set:pl', $buttons[2][0]['callback_data']);
