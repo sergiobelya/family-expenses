@@ -109,7 +109,8 @@ final class OutboxPublisher implements OutboxPublisherInterface
                     continue;
                 }
 
-                $retryDelay = self::INITIAL_RETRY_DELAY_SECONDS * (2 ** ($nextAttemptNumber - 1));
+                $retryMultiplier = (int) (2 ** ($nextAttemptNumber - 1));
+                $retryDelay = self::INITIAL_RETRY_DELAY_SECONDS * $retryMultiplier;
                 $nextAttemptAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
                     ->modify(sprintf('+%d seconds', $retryDelay));
                 $message->scheduleRetry($e->getMessage(), $nextAttemptAt);

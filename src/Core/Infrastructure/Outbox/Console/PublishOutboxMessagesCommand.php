@@ -38,7 +38,9 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
             ->addOption('time-limit', 't', InputOption::VALUE_REQUIRED, 'Maximum execution time in seconds before exiting (0 = unlimited)', 0);
     }
 
-    /** @return list<int> */
+    /**
+     * @return list<\SIG*>
+     */
     #[\Override]
     public function getSubscribedSignals(): array
     {
@@ -58,7 +60,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
     {
         $io = new SymfonyStyle($input, $output);
         $batchSize = max(1, (int) $input->getOption('batch-size'));
-        $continuous = (bool) $input->getOption('continuous');
+        $continuous = $input->getOption('continuous');
         $sleepSeconds = max(0.1, (float) $input->getOption('sleep'));
         $maxMessages = max(0, (int) $input->getOption('max-messages'));
         $timeLimit = max(0, (int) $input->getOption('time-limit'));
@@ -103,7 +105,7 @@ final class PublishOutboxMessagesCommand extends Command implements SignalableCo
                 $io->text(sprintf('[%s] Published %d message(s). Total published: %d', date('Y-m-d H:i:s'), $published, $totalPublished));
             } elseif ($continuous) {
                 // Sleep using usleep
-                usleep((int) ($sleepSeconds * 1_000_000));
+                usleep((int) ($sleepSeconds * 1_000_000.0));
             }
 
         } while ($continuous);
