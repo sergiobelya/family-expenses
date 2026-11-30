@@ -157,9 +157,8 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         if ($callback !== null && ($draft === null || $terminalDraft)) {
             if (
                 $draft?->status === ExpenseDraftStatus::SAVED
-                && $session !== null
                 && $callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION
-                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+                && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)
             ) {
                 $this->telegramClient->answerCallbackQuery($callbackQueryId);
                 $this->draftEntry->startDraft($context);
@@ -167,9 +166,8 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             }
             if (
                 $draft?->status === ExpenseDraftStatus::SAVED
-                && $session !== null
                 && $callback['action'] === CallbackActions::EXPENSE_OPEN_EXPENSE
-                && $this->callbackData->matchesDraftSession($callback, $session, $update)
+                && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)
             ) {
                 $this->telegramClient->answerCallbackQuery($callbackQueryId);
                 $this->telegramClient->sendMessage(
@@ -204,10 +202,11 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             return;
         }
 
-        if ($draft === null || $callback === null || $session === null) {
+        if ($draft === null || $callback === null) {
             $this->answerStaleCallback($update, $context, $session);
             return;
         }
+        $session = $this->requireSession($session);
 
         if ($draft->status === ExpenseDraftStatus::SAVING) {
             $this->telegramClient->answerCallbackQuery(
@@ -266,6 +265,11 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         }
 
         $this->answerStaleCallback($update, $context, $session);
+    }
+
+    private function requireSession(?ExpenseDraftSession $session): ExpenseDraftSession
+    {
+        return $session ?? throw new \LogicException('Expected an expense draft session.');
     }
 
     private function answerStaleCallback(

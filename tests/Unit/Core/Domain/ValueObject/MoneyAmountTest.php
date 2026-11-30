@@ -103,7 +103,6 @@ final class MoneyAmountTest extends TestCase
     {
         $this->expectException(InvalidValueException::class);
         $this->expectExceptionMessage('An invalid value was provided for a domain field: money_amount_invalid_format');
-        /** @phpstan-ignore-next-line intentionally passing non-numeric string to test validation */
         MoneyAmount::fromDecimal('not_a_number', CurrencyCode::fromString('PLN'));
     }
 
