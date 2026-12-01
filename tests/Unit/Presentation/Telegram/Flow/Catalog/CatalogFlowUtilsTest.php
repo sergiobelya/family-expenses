@@ -39,14 +39,10 @@ final class CatalogFlowUtilsTest extends TestCase
         ));
 
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::exactly(2))
-            ->method('editMessageText')
-            ->willReturnOnConsecutiveCalls(['ok' => false], ['ok' => false]);
         $telegram->expects(self::once())
-            ->method('sendMessage')
-            ->with(111, 'Replacement card', ['inline_keyboard' => []])
-            ->willReturn(['ok' => true, 'result' => ['message_id' => 10]]);
-        $telegram->expects(self::once())->method('deleteMessage')->with(111, 9)->willReturn(false);
+            ->method('editMessageOrReplace')
+            ->with(111, 9, 'Replacement card', ['inline_keyboard' => []], 'Replacement card', true)
+            ->willReturn(10);
 
         $utils = new CatalogFlowUtils(
             $telegram,

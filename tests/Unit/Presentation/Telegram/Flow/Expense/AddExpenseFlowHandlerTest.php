@@ -271,9 +271,15 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('answerCallbackQuery')
             ->with('callback-id');
         $telegram->expects(self::once())
-            ->method('editMessageText')
-            ->with(111, 51, self::stringContains('expense.add.store.prompt'), ['inline_keyboard' => []])
-            ->willReturn(['result' => ['message_id' => 51]]);
+            ->method('editMessageOrReplace')
+            ->with(
+                111,
+                51,
+                self::stringContains('expense.add.store.prompt'),
+                ['inline_keyboard' => []],
+                'expense.add.card.moved',
+            )
+            ->willReturn(51);
 
         $handler = $this->createHandler(
             $repository,

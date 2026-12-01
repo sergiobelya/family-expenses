@@ -212,6 +212,14 @@ final readonly class CallbackActions
     public const string EXPENSE_ADD_ANOTHER_ACTION = 'aa';
     public const string EXPENSE_OPEN_EXPENSE = 'exp:open';
 
+    // Expense history (HS-01)
+    public const string EXPENSE_HISTORY_PREFIX = 'eh:';
+    public const string EXPENSE_HISTORY_PREVIOUS_PREFIX = 'eh:p:';
+    public const string EXPENSE_HISTORY_NEXT_PREFIX = 'eh:n:';
+    public const string EXPENSE_HISTORY_OPEN_PREFIX = 'eh:e:';
+    public const string EXPENSE_HISTORY_FILTERS = 'eh:f';
+    public const string EXPENSE_HISTORY_CLEAR_FILTERS = 'eh:c';
+
     // Cancel (AE-16)
     public const string EXPENSE_CANCEL = 'exp:cancel';
     public const string EXPENSE_CANCEL_YES = 'exp:cancel:yes';

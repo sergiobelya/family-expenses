@@ -58,7 +58,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::once())->method('editMessageText')->willReturn(['ok' => true]);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(51);
         $categoryReturn = $this->categoryReturn($telegram, $service, $this->dispatcher([$category]), $draft);
 
         $categoryReturn->handle($context, $this->returnContext($context, $draft, ExpenseDraftStep::CATEGORY), (string) $category->getId());

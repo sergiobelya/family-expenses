@@ -339,6 +339,12 @@ final class CatalogFlowHandlerTest extends TestCase
 
         self::assertFalse($handler->supports($update, $context));
 
+        $historyUpdate = TelegramUpdate::fromArray([
+            'update_id' => 4,
+            'message' => ['message_id' => 12, 'chat' => ['id' => 111], 'text' => 'main_menu.history'],
+        ]);
+        self::assertFalse($handler->supports($historyUpdate, $context));
+
         $addExpenseUpdate = TelegramUpdate::fromArray([
             'update_id' => 3,
             'message' => ['message_id' => 11, 'chat' => ['id' => 111], 'text' => 'main_menu.add_expense'],

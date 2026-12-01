@@ -43,43 +43,28 @@ final readonly class CatalogFlowUtils
             ? (int) $state->data['message_id']
             : null;
         if ($messageId !== null) {
-            $response = $this->telegramClient->editMessageText(
+            $messageId = $this->telegramClient->editMessageOrReplace(
                 $context->chatId,
                 $messageId,
                 $text,
                 $markup,
+                $text,
+                true,
             );
-            if (!($response['ok'] ?? false)) {
-                $response = $this->telegramClient->sendMessage($context->chatId, $text, $markup);
-                if (!($response['ok'] ?? false)) {
-                    throw new RuntimeException('Unable to render catalog card: ' . ($response['description'] ?? 'unknown Telegram API error'));
-                }
-                if (!$this->telegramClient->deleteMessage($context->chatId, $messageId)) {
-                    // Cleanup is best-effort; the replacement card must remain usable.
-                    $this->telegramClient->editMessageText(
-                        $context->chatId,
-                        $messageId,
-                        $text,
-                        ['inline_keyboard' => []],
-                    );
-                }
-                $messageId = null;
-            }
+            $responseMessageId = $messageId;
         } else {
             $response = $this->telegramClient->sendMessage($context->chatId, $text, $markup);
             if (!($response['ok'] ?? false)) {
                 throw new RuntimeException('Unable to render catalog card: ' . ($response['description'] ?? 'unknown Telegram API error'));
             }
+            $responseMessageId = $response['result']['message_id'] ?? null;
         }
 
-        $responseMessageId = $response['result']['message_id'] ?? null;
         $current = $this->stateRepository->get($context->telegramUserId);
         if ($current !== null && $current->flow === self::FLOW_NAME) {
             $data = $current->data;
             if ($responseMessageId !== null) {
                 $data['message_id'] = (int) $responseMessageId;
-            } elseif ($messageId !== null) {
-                $data['message_id'] = $messageId;
             }
             $this->stateRepository->set($this->newState($context, $current->step, $data));
         }

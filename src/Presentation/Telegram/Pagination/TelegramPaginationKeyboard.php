@@ -9,7 +9,8 @@ use InvalidArgumentException;
 final readonly class TelegramPaginationKeyboard
 {
     /**
-     * @param PaginationPage<mixed> $page
+     * @template T
+     * @param PaginationPage<T> $page
      */
     public function append(
         InlineKeyboardBuilder $keyboard,
