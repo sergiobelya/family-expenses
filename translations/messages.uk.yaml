@@ -21,6 +21,7 @@ common:
     main_menu: "🏠 Головне меню"
     success: "Готово!"
     error: "Виникла помилка. Спробуйте ще раз."
+    pagination_cursor_expired: "Ця сторінка більше недоступна. Відкрийте список знову."
 
 selector:
     search: "🔎 Пошук"
@@ -169,6 +170,11 @@ catalog:
 
 expense:
     not_found: "Витрату не знайдено."
+    history:
+        date_range_invalid: "Діапазон дат покупки некоректний."
+        amount_range_incomplete: "Введіть обидві межі суми."
+        amount_range_invalid: "Нижня межа суми не може перевищувати верхню."
+        amount_currency_required: "Оберіть валюту для діапазону суми."
     store_not_found: "Магазин не знайдено."
     category_not_found: "Категорію не знайдено."
     not_author: "Тільки автор може редагувати цю витрату."

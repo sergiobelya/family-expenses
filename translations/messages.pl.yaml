@@ -21,6 +21,7 @@ common:
     main_menu: "🏠 Menu główne"
     success: "Gotowe!"
     error: "Wystąpił błąd. Spróbuj ponownie."
+    pagination_cursor_expired: "Ta strona jest już niedostępna. Otwórz listę ponownie."
 
 selector:
     search: "🔎 Szukaj"
@@ -169,6 +170,11 @@ catalog:
 
 expense:
     not_found: "Wydatek nie został znaleziony."
+    history:
+        date_range_invalid: "Zakres dat zakupu jest nieprawidłowy."
+        amount_range_incomplete: "Wprowadź obie granice kwoty."
+        amount_range_invalid: "Dolna granica kwoty nie może przekraczać górnej."
+        amount_currency_required: "Wybierz walutę dla zakresu kwoty."
     store_not_found: "Sklep nie został znaleziony."
     category_not_found: "Kategoria nie została znaleziona."
     not_author: "Tylko autor może edytować ten wydatek."

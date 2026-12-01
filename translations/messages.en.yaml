@@ -21,6 +21,7 @@ common:
     main_menu: "🏠 Main menu"
     success: "Done!"
     error: "An error occurred. Please try again."
+    pagination_cursor_expired: "This page is no longer available. Open the list again."
 
 selector:
     search: "🔎 Search"
@@ -169,6 +170,11 @@ catalog:
 
 expense:
     not_found: "This expense was not found."
+    history:
+        date_range_invalid: "The purchase date range is invalid."
+        amount_range_incomplete: "Enter both amount bounds."
+        amount_range_invalid: "The lower amount bound cannot exceed the upper bound."
+        amount_currency_required: "Select a currency for the amount range."
     store_not_found: "The store was not found."
     category_not_found: "The category was not found."
     not_author: "Only the author can edit this expense."

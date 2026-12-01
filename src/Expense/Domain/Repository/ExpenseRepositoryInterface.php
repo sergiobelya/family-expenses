@@ -2,9 +2,9 @@
 
 namespace App\Expense\Domain\Repository;
 
-use App\Expense\Domain\Entity\Expense;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Expense\Domain\Entity\Expense;
 
 interface ExpenseRepositoryInterface
 {
@@ -16,4 +16,5 @@ interface ExpenseRepositoryInterface
      * @return Expense[]
      */
     public function findByFamilyId(FamilyId $familyId): array;
+
 }

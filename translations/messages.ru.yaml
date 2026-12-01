@@ -21,6 +21,7 @@ common:
     main_menu: "🏠 Главное меню"
     success: "Готово!"
     error: "Произошла ошибка. Попробуйте еще раз."
+    pagination_cursor_expired: "Эта страница больше недоступна. Откройте список снова."
 
 selector:
     search: "🔎 Поиск"
@@ -169,6 +170,11 @@ catalog:
 
 expense:
     not_found: "Расход не найден."
+    history:
+        date_range_invalid: "Диапазон даты покупки указан неверно."
+        amount_range_incomplete: "Введите обе границы суммы."
+        amount_range_invalid: "Нижняя граница суммы не может превышать верхнюю."
+        amount_currency_required: "Выберите валюту для диапазона суммы."
     store_not_found: "Магазин не найден."
     category_not_found: "Категория не найдена."
     not_author: "Только автор может редактировать этот расход."

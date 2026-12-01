@@ -22,4 +22,8 @@ enum ErrorType: string
     case EXPENSE_ALLOCATION_DUPLICATE_CATEGORY = 'expense_allocation_duplicate_category';
     case EXPENSE_ALLOCATION_TOTAL_EXCEEDED = 'expense_allocation_total_exceeded';
     case EXPENSE_ALLOCATION_TOTAL_MISMATCH = 'expense_allocation_total_mismatch';
+    case EXPENSE_SEARCH_DATE_RANGE_INVALID = 'expense_search_date_range_invalid';
+    case EXPENSE_SEARCH_AMOUNT_RANGE_INCOMPLETE = 'expense_search_amount_range_incomplete';
+    case EXPENSE_SEARCH_AMOUNT_RANGE_INVALID = 'expense_search_amount_range_invalid';
+    case EXPENSE_SEARCH_AMOUNT_CURRENCY_REQUIRED = 'expense_search_amount_currency_required';
 }
