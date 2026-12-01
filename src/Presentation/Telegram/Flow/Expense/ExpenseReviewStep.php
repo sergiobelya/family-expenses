@@ -21,6 +21,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         private ExpenseAmountScreen $amountScreen,
         private ExpenseCategoryPickerScreen $categoryScreen,
         private ExpenseDraftSaveAction $saveAction,
+        private ExpenseDraftCancelAction $cancelAction,
         private ExpenseSaveScreen $saveScreen,
     ) {}
 
@@ -50,7 +51,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         }
         $action = $callback['action'];
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::CANCEL_CONFIRM) {
-            $this->saveAction->handleCancel($context, $draftSession, $action);
+            $this->cancelAction->handle($context, $draftSession, $action);
         } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::DATE) {
             $this->handleDateAction($context, $draftSession, $action);
         } elseif ($draftSession->draft->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
@@ -77,7 +78,7 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         } elseif ($action === CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION) {
             $this->saveScreen->renderUnknownReview($context, $session);
         } elseif ($action === CallbackActions::EXPENSE_CANCEL) {
-            $this->saveAction->requestCancel($context, $session);
+            $this->cancelAction->request($context, $session);
         } else {
             $this->saveScreen->showSaveUnknown($context, $session);
         }

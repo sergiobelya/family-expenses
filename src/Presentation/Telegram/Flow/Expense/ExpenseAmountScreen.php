@@ -250,6 +250,13 @@ final readonly class ExpenseAmountScreen
         array $buttons,
         bool $preserveAmountPrecision = false,
     ): int {
+        $buttons = ExpenseDraftCancelButton::append(
+            $context,
+            $draftSession,
+            $buttons,
+            $this->callbackData,
+            $this->translator,
+        );
         $expenseDraft = $draftSession->draft;
         $store = null;
         if ($expenseDraft->storeId !== null) {

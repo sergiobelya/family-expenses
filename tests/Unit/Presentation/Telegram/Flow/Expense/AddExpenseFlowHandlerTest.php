@@ -26,6 +26,8 @@ use App\Presentation\Telegram\Flow\Expense\AddExpenseStepInterface;
 use App\Presentation\Telegram\Flow\Expense\AddExpenseStepRouter;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCardRenderer;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackHandler;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCancelAction;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
@@ -582,13 +584,28 @@ final class AddExpenseFlowHandlerTest extends TestCase
             new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen),
             $draftCard,
             $screen,
-            $callbackData,
             $stepRouter,
-            $telegram,
             $draftService,
             $interactionRepository,
             new MainMenuKeyboard($translator),
             $saveScreen,
+            new ExpenseDraftCallbackHandler(
+                new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen),
+                $draftCard,
+                $screen,
+                $callbackData,
+                $stepRouter,
+                $telegram,
+                $draftService,
+                $interactionRepository,
+                new ExpenseDraftCancelAction(
+                    $saveScreen,
+                    $draftCard,
+                    $draftService,
+                    $this->createMock(MessageBusDispatcherInterface::class),
+                    $this->createMock(\Psr\Log\LoggerInterface::class),
+                ),
+            ),
         );
     }
 

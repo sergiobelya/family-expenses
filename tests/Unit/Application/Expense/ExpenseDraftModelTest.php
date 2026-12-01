@@ -73,6 +73,20 @@ final class ExpenseDraftModelTest extends TestCase
         self::assertSame(789, $state->cardMessageId);
     }
 
+    public function testCancelRestoresExactPreviousStepAndPendingInput(): void
+    {
+        $state = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::CATEGORY_SEARCH);
+        $state->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search', 'review');
+
+        $state->beginCancel();
+
+        self::assertSame(ExpenseDraftStep::CANCEL_CONFIRM, $state->currentStep);
+        self::assertTrue($state->keepEditing());
+        self::assertSame(ExpenseDraftStep::CATEGORY_SEARCH, $state->currentStep);
+        self::assertSame('category_search', $state->awaitingInput);
+        self::assertSame('review', $state->returnStep);
+    }
+
     public function testInteractionStateDetectsApplicationDraftChanges(): void
     {
         $draftUpdatedAt = new DateTimeImmutable('2026-01-01T12:00:00.123456+00:00');
@@ -97,6 +111,8 @@ final class ExpenseDraftModelTest extends TestCase
         $interaction = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::CATEGORY);
         $interaction->setCategoryFlowState('food', 2, $categoryId, 1, true);
         $interaction->setCardMessage(789);
+        $interaction->setStep(ExpenseDraftStep::CATEGORY_SEARCH, 'category_search', 'review');
+        $interaction->beginCancel();
 
         $serializer = new ExpenseDraftSerializer();
         $payload = $serializer->serialize($draft, $interaction, 4, 2);
@@ -112,7 +128,10 @@ final class ExpenseDraftModelTest extends TestCase
         self::assertSame('125.50', $restoredDraft->categoryAllocations[0]->amount);
         self::assertSame(123, $restoredInteraction->telegramUserId);
         self::assertSame(456, $restoredInteraction->chatId);
-        self::assertSame(ExpenseDraftStep::CATEGORY, $restoredInteraction->currentStep);
+        self::assertSame(ExpenseDraftStep::CANCEL_CONFIRM, $restoredInteraction->currentStep);
+        self::assertSame(ExpenseDraftStep::CATEGORY_SEARCH, $restoredInteraction->cancelPreviousStep);
+        self::assertSame('category_search', $restoredInteraction->cancelAwaitingInput);
+        self::assertSame('review', $restoredInteraction->cancelReturnStep);
         self::assertSame('food', $restoredInteraction->categoryFlow->searchQuery);
         self::assertSame(789, $restoredInteraction->cardMessageId);
         self::assertSame(4, $restoredDraft->persistenceRevision);
