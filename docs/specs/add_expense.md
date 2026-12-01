@@ -508,7 +508,7 @@ The review card shows every field. The conversion block and rate lookup appear o
 
 - Triggered by `✅ Confirm and save` / `✅ Save without conversion`.
 - Immediately set the draft to `Saving` (idempotency key fixed at draft creation) and revalidate everything (§6.6).
-- Do **not** edit the card for fast saves. If saving takes longer than 1.5 seconds, edit the card to `save.in_progress_card` ("⏳ Saving the expense…") and remove the keyboard.
+- Do not edit the card while saving.
 - Other taps while `Saving` get the toast `save.in_progress` ("Saving… one moment.").
 - Never display success before the transaction commits. Cancellation is not offered while a commit may be in flight.
 - Persistence and transaction behavior follow NFR §3.

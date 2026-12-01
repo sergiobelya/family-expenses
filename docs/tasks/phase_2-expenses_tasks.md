@@ -75,6 +75,4 @@
 
 ### Pending
 
-- **Add Expense Telegram Flow — Slow Save Progress (AE-13)** — If saving takes longer than 1.5 seconds, update the existing expense card to the in-progress state and remove its keyboard while the save is still running. Implement this with an asynchronous save/completion path; current command handling is synchronous.
-
 - **Expense History and Search** — Implement expense history browsing and search following `expense_history.md` specification. States: HS-01 (History list), HS-02 (Search and filters), HS-03 (Expense details), HS-04 (Edit expense), HS-05 (Delete confirmation). Query handlers: `GetExpenseHistory`, `SearchExpenses`, `GetExpenseDetails`. Use `$expense->getStore()->getName()` and `$allocation->getCategory()->getName()` for display without additional lookups. Filters: store, category, date range, amount range. Phase 2 amount search compares original amounts without currency conversion; currency-aware amount search is Phase 3. Paginated results. Author-only edit/delete controls. Family-scoped reads with membership validation. Wire the AE-14 Open expense callback to open the saved expense in HS-03; until then, the success card displays the standard coming-soon message.
