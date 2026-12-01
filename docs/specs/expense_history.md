@@ -38,6 +38,7 @@ Show non-deleted expenses for the active family, most recent purchase date first
 
 **Controls:** `🔎 Search / Filter` · expense buttons · pagination when needed · `⬅️ Main menu`.
 
+- Paginate with Previous/Next using the shared cursor/keyset mechanism, not SQL offset. Order by purchase date descending, then expense ID descending as a stable tie-breaker. The displayed page number is an emulated counter; bind cursor state to the active family, filters, and sort order.
 - Empty history: `No expenses yet.`
 - Empty filtered results: `No expenses match these filters.` Offer `✏️ Change filters` and `🧹 Clear filters`.
 - Selecting an expense opens HS-03.
