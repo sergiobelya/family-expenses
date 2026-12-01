@@ -130,7 +130,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
         $screen->renderList($context, $draft, null);
 
         self::assertIsArray($markup);
-        self::assertCount(6, $markup['inline_keyboard']);
+        self::assertCount(7, $markup['inline_keyboard']);
         $buttons = array_merge(...$markup['inline_keyboard']);
         $storeButtons = array_filter(
             $buttons,

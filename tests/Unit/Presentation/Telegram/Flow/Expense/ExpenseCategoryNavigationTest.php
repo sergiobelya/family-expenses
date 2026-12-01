@@ -200,7 +200,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
         self::assertNotNull($keyboard);
         $rows = $keyboard['inline_keyboard'];
         self::assertIsArray($rows);
-        self::assertCount(8, $rows);
+        self::assertCount(9, $rows);
         foreach (array_slice($rows, 0, 4) as $row) {
             self::assertCount(2, $row);
         }

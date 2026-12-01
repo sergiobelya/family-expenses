@@ -25,13 +25,12 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         private ExpenseDraftEntry $draftEntry,
         private ExpenseDraftCard $draftCard,
         private ExpenseDraftScreen $screen,
-        private ExpenseDraftCallbackData $callbackData,
         private AddExpenseStepRouter $stepRouter,
-        private TelegramApiClientInterface $telegramClient,
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private MainMenuKeyboard $mainMenuKeyboard,
         private ExpenseSaveScreen $saveScreen,
+        private ExpenseDraftCallbackHandler $callbackHandler,
     ) {}
 
     #[\Override]
@@ -74,7 +73,11 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
     public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
     {
         if ($update->isCallbackQuery()) {
-            $this->handleCallback($update, $context, $this->draftEntry->findDraft($context));
+            $this->callbackHandler->handle(
+                $update,
+                $context,
+                $this->draftEntry->findDraft($context),
+            );
             return;
         }
 
@@ -131,172 +134,6 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         $this->screen->showUnexpectedInput($context, $session);
     }
 
-    private function handleCallback(
-        TelegramUpdate $update,
-        TelegramFamilyMemberContext $context,
-        ?ExpenseDraftSession $session,
-    ): void {
-        $callbackQueryId = $update->callbackQueryId;
-        if ($callbackQueryId === null) {
-            return;
-        }
-
-        $callback = $this->callbackData->parse($update->callbackData ?? '');
-
-        if ($session !== null && $session->draft->isExpired()) {
-            $this->draftService->removeDraft(
-                $context->user->getId(),
-                $context->activeFamily->getId(),
-                $session->draft->persistenceRevision,
-            );
-            $session = null;
-        }
-
-        $draft = $session?->draft;
-        $terminalDraft = $draft !== null && $draft->status->isTerminal();
-        if ($callback !== null && ($draft === null || $terminalDraft)) {
-            if (
-                $draft?->status === ExpenseDraftStatus::SAVED
-                && $callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION
-                && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)
-            ) {
-                $this->telegramClient->answerCallbackQuery($callbackQueryId);
-                $this->draftEntry->startDraft($context);
-                return;
-            }
-            if (
-                $draft?->status === ExpenseDraftStatus::SAVED
-                && $callback['action'] === CallbackActions::EXPENSE_OPEN_EXPENSE
-                && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)
-            ) {
-                $this->telegramClient->answerCallbackQuery($callbackQueryId);
-                $this->telegramClient->sendMessage(
-                    $context->chatId,
-                    $this->screen->trans('main_menu.feature_coming_soon', $context),
-                );
-                return;
-            }
-            $messageKey = $terminalDraft
-                ? 'expense.add.callback.stale'
-                : 'expense.add.expired.message';
-
-            if ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_CLOSE_ACTION) {
-                $this->telegramClient->answerCallbackQuery($callbackQueryId);
-                $this->screen->closeExpiredCard($context, $update->callbackMessageId, $messageKey);
-                return;
-            }
-            if ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_RESTART_ACTION) {
-                $this->telegramClient->answerCallbackQuery($callbackQueryId);
-                $this->draftEntry->startDraft($context, $update->callbackMessageId);
-                return;
-            }
-
-            $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->screen->showExpired(
-                $context,
-                $update->callbackMessageId,
-                $callback['token'],
-                $callback['revision'],
-                $messageKey,
-            );
-            return;
-        }
-
-        if ($draft === null || $callback === null) {
-            $this->answerStaleCallback($update, $context, $session);
-            return;
-        }
-        $session = $this->requireSession($session);
-
-        if ($draft->status === ExpenseDraftStatus::SAVING) {
-            $this->telegramClient->answerCallbackQuery(
-                $callbackQueryId,
-                $this->screen->trans('expense.add.save.in_progress', $context),
-            );
-            return;
-        }
-
-        if ($draft->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
-            if (
-                in_array($callback['action'], [
-                    CallbackActions::EXPENSE_RETRY_ACTION,
-                    CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION,
-                    CallbackActions::EXPENSE_CANCEL,
-                    CallbackActions::EXPENSE_CANCEL_YES,
-                    CallbackActions::EXPENSE_CANCEL_NO,
-                ], true)
-                && $this->callbackData->matchesDraftSession($callback, $session, $update)
-            ) {
-                $step = $this->stepRouter->resolve($session);
-                if ($step !== null) {
-                    $updatedSession = $step->handle($update, $context, $session);
-                    if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
-                        $this->saveSession($context, $updatedSession);
-                    }
-                    return;
-                }
-            }
-            $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->draftCard->showSaveUnknown($context, $session);
-            return;
-        }
-
-        if (
-            !$this->callbackData->matchesDraftSession($callback, $session, $update)
-            || $draft->status !== ExpenseDraftStatus::ACTIVE
-        ) {
-            $this->answerStaleCallback($update, $context, $session);
-            return;
-        }
-
-        if ($callback['action'] === CallbackActions::EXPENSE_SHOW_CARD_ACTION) {
-            $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->draftCard->reanchor($context, $session);
-            return;
-        }
-
-        $step = $this->stepRouter->resolve($session);
-        if ($step !== null) {
-            $updatedSession = $step->handle($update, $context, $session);
-            if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
-                $this->saveSession($context, $updatedSession);
-            }
-            return;
-        }
-
-        $this->answerStaleCallback($update, $context, $session);
-    }
-
-    private function requireSession(?ExpenseDraftSession $session): ExpenseDraftSession
-    {
-        return $session ?? throw new \LogicException('Expected an expense draft session.');
-    }
-
-    private function answerStaleCallback(
-        TelegramUpdate $update,
-        TelegramFamilyMemberContext $context,
-        ?ExpenseDraftSession $draftSession,
-    ): void {
-        if ($update->callbackQueryId !== null) {
-            $this->telegramClient->answerCallbackQuery(
-                $update->callbackQueryId,
-                $this->screen->trans('expense.add.callback.stale', $context),
-            );
-        }
-
-        if ($draftSession !== null && !$draftSession->draft->isExpired()) {
-            if ($draftSession->draft->status === ExpenseDraftStatus::ACTIVE) {
-                $this->draftCard->reanchor($context, $draftSession);
-                return;
-            }
-
-            if ($draftSession->draft->status === ExpenseDraftStatus::PAUSED) {
-                return;
-            }
-        }
-
-        $this->screen->showExpired($context, $update->callbackMessageId, null, null);
-    }
 
     private function saveSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
@@ -345,5 +182,4 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
 
         return null;
     }
-
 }

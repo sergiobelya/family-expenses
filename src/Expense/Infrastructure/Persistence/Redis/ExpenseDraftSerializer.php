@@ -92,6 +92,11 @@ final readonly class ExpenseDraftSerializer
             updatedAt: $this->parseRequiredDate($state['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
             draftUpdatedAt: $this->parseDate($state['draft_updated_at'] ?? $state['updated_at'] ?? null),
             persistenceRevision: $this->revision($payload, 'interaction_revision'),
+            cancelPreviousStep: isset($state['cancel_previous_step'])
+                ? ExpenseDraftStep::tryFrom((string) $state['cancel_previous_step'])
+                : null,
+            cancelAwaitingInput: isset($state['cancel_awaiting_input']) ? (string) $state['cancel_awaiting_input'] : null,
+            cancelReturnStep: isset($state['cancel_return_step']) ? (string) $state['cancel_return_step'] : null,
         );
     }
 
@@ -178,6 +183,9 @@ final readonly class ExpenseDraftSerializer
             'currency_page' => $state->currencyPage,
             'category_flow' => $state->categoryFlow->toArray(),
             'updated_at' => $this->formatDate($state->updatedAt),
+            'cancel_previous_step' => $state->cancelPreviousStep?->value,
+            'cancel_awaiting_input' => $state->cancelAwaitingInput,
+            'cancel_return_step' => $state->cancelReturnStep,
             'draft_updated_at' => $state->draftUpdatedAt === null ? null : $this->formatDate($state->draftUpdatedAt),
         ];
     }

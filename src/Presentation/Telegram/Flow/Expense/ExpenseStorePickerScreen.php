@@ -242,6 +242,13 @@ final readonly class ExpenseStorePickerScreen
         ?string $error,
         array $buttons,
     ): int {
+        $buttons = ExpenseDraftCancelButton::append(
+            $context,
+            $draftSession,
+            $buttons,
+            $this->callbackData,
+            $this->translator,
+        );
         $store = null;
         if ($draftSession->draft->storeId !== null) {
             /** @var ExpenseStore|null $store */

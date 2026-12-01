@@ -22,6 +22,9 @@ final class ExpenseDraftInteractionState
         public DateTimeImmutable $updatedAt,
         public ?DateTimeImmutable $draftUpdatedAt = null,
         public ?int $persistenceRevision = null,
+        public ?ExpenseDraftStep $cancelPreviousStep = null,
+        public ?string $cancelAwaitingInput = null,
+        public ?string $cancelReturnStep = null,
     ) {}
 
     public static function createNew(
@@ -129,6 +132,32 @@ final class ExpenseDraftInteractionState
     public function invalidateCallbacks(): void
     {
         $this->recordInteractionChange();
+    }
+
+    public function beginCancel(): void
+    {
+        $this->cancelPreviousStep = $this->currentStep;
+        $this->cancelAwaitingInput = $this->awaitingInput;
+        $this->cancelReturnStep = $this->returnStep;
+        $this->setStep(ExpenseDraftStep::CANCEL_CONFIRM);
+    }
+
+    public function keepEditing(): bool
+    {
+        $previousStep = $this->cancelPreviousStep;
+        if ($previousStep === null) {
+            return false;
+        }
+
+        $this->setStep(
+            $previousStep,
+            $this->cancelAwaitingInput,
+            $this->cancelReturnStep,
+        );
+        $this->cancelPreviousStep = null;
+        $this->cancelAwaitingInput = null;
+        $this->cancelReturnStep = null;
+        return true;
     }
 
     public function synchronizeWithDraft(DateTimeImmutable $draftUpdatedAt): void

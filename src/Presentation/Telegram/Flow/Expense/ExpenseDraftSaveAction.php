@@ -166,58 +166,6 @@ final readonly class ExpenseDraftSaveAction
         }
     }
 
-    public function handleCancel(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
-    {
-        if ($action === CallbackActions::EXPENSE_CANCEL_NO) {
-            $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-            $this->saveScreen->renderUnknownReview($context, $session);
-            return;
-        }
-        if ($action !== CallbackActions::EXPENSE_CANCEL_YES) {
-            $this->saveScreen->renderCancelConfirmation($context, $session);
-            return;
-        }
-        $committed = $this->checkCommitted($context, $session);
-        if ($committed === null) {
-            $this->saveScreen->showSaveUnknown($context, $session);
-            return;
-        }
-        if ($committed) {
-            $session->draft->setStatus(ExpenseDraftStatus::SAVED);
-            $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
-            return;
-        }
-        try {
-            $this->messageBus->dispatchCommand(new FailExpenseSaveAttemptCommand(
-                $context->user->getId(),
-                $context->activeFamily->getId(),
-                $session->draft->idempotencyKey,
-            ));
-        } catch (Throwable) {
-            $this->logUnknownOutcome($context, $session);
-            $this->saveScreen->showSaveUnknown($context, $session);
-            return;
-        }
-        $this->draftService->removeDraft($context->user->getId(), $context->activeFamily->getId());
-        $session->draft->setStatus(ExpenseDraftStatus::DISCARDED);
-        $session->interaction->setCardMessage($this->saveScreen->showCancelDone($context, $session));
-    }
-
-    public function requestCancel(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
-    {
-        $committed = $this->checkCommitted($context, $session);
-        if ($committed === null) {
-            $this->saveScreen->showSaveUnknown($context, $session);
-            return;
-        }
-        if ($committed) {
-            $session->draft->setStatus(ExpenseDraftStatus::SAVED);
-            $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
-            return;
-        }
-        $session->interaction->setStep(ExpenseDraftStep::CANCEL_CONFIRM);
-        $this->saveScreen->renderCancelConfirmation($context, $session);
-    }
 
     private function handleDefiniteRejection(
         TelegramFamilyMemberContext $context,
@@ -307,17 +255,4 @@ final readonly class ExpenseDraftSaveAction
         $this->logger->error('Expense save outcome is unknown.', $logContext);
     }
 
-    private function checkCommitted(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): ?bool
-    {
-        try {
-            return $this->draftService->isSaveAttemptCompleted(
-                $session->draft,
-                $context->user->getId(),
-                $context->activeFamily->getId(),
-            );
-        } catch (Throwable) {
-            $this->logUnknownOutcome($context, $session);
-            return null;
-        }
-    }
 }

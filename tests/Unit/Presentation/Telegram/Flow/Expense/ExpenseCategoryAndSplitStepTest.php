@@ -134,7 +134,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $splitScreen->renderEditor($context, $draft, 51);
 
         self::assertNotNull($keyboard);
-        self::assertSame([1, 1, 1, 1], array_map('count', $keyboard['inline_keyboard']));
+        self::assertSame([1, 1, 1, 1, 1], array_map('count', $keyboard['inline_keyboard']));
     }
 
     public function testEditingSplitRowShowsRemainingExcludingThatRow(): void

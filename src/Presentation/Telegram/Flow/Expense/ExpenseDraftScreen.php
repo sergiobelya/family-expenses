@@ -106,6 +106,13 @@ final readonly class ExpenseDraftScreen
         ?string $errorKey = null,
         ?string $errorText = null,
     ): int {
+        $buttons = ExpenseDraftCancelButton::append(
+            $context,
+            $session,
+            $buttons,
+            $this->callbackData,
+            $this->translator,
+        );
         $text = $this->cardRenderer->buildCardText(
             $context->activeFamily,
             $session->draft,
