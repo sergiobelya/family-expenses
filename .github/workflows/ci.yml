@@ -1,0 +1,117 @@
+name: CI
+
+on:
+    pull_request:   # opened, synchronize, reopened
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+env:
+    PHP_APP_IMAGE: family-expenses-php-app:ci
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            -   uses: actions/checkout@v4
+
+            # Bind-mount `.:/app`
+            -   name: Export runner UID/GID
+                run: |
+                    echo "APP_UID=$(id -u)" >> "$GITHUB_ENV"
+                    echo "APP_GID=$(id -g)" >> "$GITHUB_ENV"
+
+            -   uses: docker/setup-buildx-action@v3
+
+            -   name: Build php-app image
+                uses: docker/build-push-action@v6
+                with:
+                    context: .
+                    target: dev
+                    build-args: |
+                        APP_UID=${{ env.APP_UID }}
+                        APP_GID=${{ env.APP_GID }}
+                    tags: ${{ env.PHP_APP_IMAGE }}
+                    outputs: type=docker,dest=/tmp/image.tar
+                    cache-from: type=gha
+                    cache-to: type=gha,mode=max
+
+            -   name: Load image
+                run: docker load --input /tmp/image.tar
+
+            -   name: Composer install
+                run: >
+                    docker compose run --rm -T php-app
+                    composer install --no-interaction --prefer-dist --no-progress
+
+            -   name: Pack vendor
+                run: tar -cf /tmp/vendor.tar vendor
+
+            -   uses: actions/upload-artifact@v4
+                with:
+                    name: build
+                    path: |
+                        /tmp/image.tar
+                        /tmp/vendor.tar
+                    retention-days: 1
+                    overwrite: true
+
+    static-analysis:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            -   uses: actions/checkout@v4
+            -   uses: ./.github/actions/setup-php-app
+
+            -   name: PHPStan
+                run: docker compose run --rm -T php-app vendor/bin/phpstan analyse --memory-limit 256M --no-progress
+
+            -   name: Lint container
+                if: ${{ !cancelled() }}
+                run: docker compose run --rm -T php-app bin/console lint:container
+
+            -   name: PHP-CS-Fixer (check)
+                if: ${{ !cancelled() }}
+                run: docker compose run --rm -T php-app vendor/bin/php-cs-fixer check --diff --no-interaction
+
+            -   name: Lint translations
+                if: ${{ !cancelled() }}
+                run: |
+                    for locale in uk en pl ru; do
+                      docker compose run --rm -T php-app bin/console lint:translations --locale="$locale"
+                    done
+
+    psalm:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            -   uses: actions/checkout@v4
+            -   uses: ./.github/actions/setup-php-app
+            -   name: Psalm
+                run: docker compose run --rm -T php-app vendor/bin/psalm --no-cache --output-format=github
+
+    phpunit:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            -   uses: actions/checkout@v4
+            -   uses: ./.github/actions/setup-php-app
+            -   name: PHPUnit
+                run: docker compose run --rm -T php-app vendor/bin/phpunit
+
+    ci:
+        if: ${{ always() }}
+        needs: [ static-analysis, psalm, phpunit ]
+        runs-on: ubuntu-latest
+        steps:
+            -   name: All checks passed
+                run: |
+                    [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false" ]

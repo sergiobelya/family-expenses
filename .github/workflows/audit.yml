@@ -1,0 +1,27 @@
+name: Security audit
+
+on:
+    schedule:
+        - cron: "0 11 * * 6"   # Saturday, 11:00 UTC
+    workflow_dispatch:
+    push:
+        branches: [main]
+        paths: [composer.json, composer.lock]
+    pull_request:
+        paths: [composer.json, composer.lock]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: audit-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    composer-audit:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v4
+            - name: Composer audit
+              run: composer audit --locked --no-interaction
