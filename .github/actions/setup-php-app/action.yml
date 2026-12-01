@@ -10,7 +10,7 @@ runs:
                 echo "APP_UID=$(id -u)" >> "$GITHUB_ENV"
                 echo "APP_GID=$(id -g)" >> "$GITHUB_ENV"
 
-        -   uses: actions/download-artifact@v4
+        -   uses: actions/download-artifact@v8
             with:
                 name: build
                 path: /tmp/ci
