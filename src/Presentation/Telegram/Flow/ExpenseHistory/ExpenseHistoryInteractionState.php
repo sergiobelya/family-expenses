@@ -31,6 +31,7 @@ final readonly class ExpenseHistoryInteractionState
         public ?string $nextCursor,
         public array $expenseIds,
         public ExpenseHistoryFilters $filters,
+        public ?string $currentCursor = null,
     ) {}
 
     /**
@@ -42,6 +43,7 @@ final readonly class ExpenseHistoryInteractionState
         int $cardMessageId,
         PaginationPage $page,
         ExpenseHistoryFilters $filters,
+        ?string $currentCursor = null,
     ): self {
         return new self(
             familyId: $familyId,
@@ -56,6 +58,7 @@ final readonly class ExpenseHistoryInteractionState
                 $page->items,
             ),
             filters: $filters,
+            currentCursor: $currentCursor,
         );
     }
 
@@ -83,6 +86,7 @@ final readonly class ExpenseHistoryInteractionState
                 nextCursor: $state->data['next_cursor'],
                 expenseIds: $expenseIds,
                 filters: $filters,
+                currentCursor: $state->data['current_cursor'] ?? null,
             );
         } catch (Throwable) {
             return null;
@@ -126,6 +130,11 @@ final readonly class ExpenseHistoryInteractionState
         return false;
     }
 
+    public function withCardMessageId(int $messageId): self
+    {
+        return clone($this, ['cardMessageId' => $messageId]);
+    }
+
     public function hasFilters(): bool
     {
         return $this->filters->storeId !== null
@@ -147,6 +156,7 @@ final readonly class ExpenseHistoryInteractionState
      *     page_size: int,
      *     previous_cursor: string|null,
      *     next_cursor: string|null,
+     *     current_cursor?: string|null,
      *     expense_ids: list<mixed>,
      *     filters: array<string, mixed>
      * } $data
@@ -186,7 +196,10 @@ final readonly class ExpenseHistoryInteractionState
         return array_key_exists('previous_cursor', $data)
             && ($data['previous_cursor'] === null || is_string($data['previous_cursor']))
             && array_key_exists('next_cursor', $data)
-            && ($data['next_cursor'] === null || is_string($data['next_cursor']));
+            && ($data['next_cursor'] === null || is_string($data['next_cursor']))
+            && (!array_key_exists('current_cursor', $data)
+                || $data['current_cursor'] === null
+                || is_string($data['current_cursor']));
     }
 
     /**
@@ -229,6 +242,7 @@ final readonly class ExpenseHistoryInteractionState
             'page_size' => $this->pageSize,
             'previous_cursor' => $this->previousCursor,
             'next_cursor' => $this->nextCursor,
+            'current_cursor' => $this->currentCursor,
             'expense_ids' => array_map(
                 static fn(ExpenseId $expenseId): string => $expenseId->toRfc4122(),
                 $this->expenseIds,

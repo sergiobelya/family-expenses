@@ -62,7 +62,7 @@ Allow users to combine family-scoped filters for store, category, purchase date,
 Show the fields from Business Requirements §6.5: store, purchase date, original amount/currency, category allocations, and reporting-currency amount.
 
 - If original currency equals reporting currency, show the original amount without a conversion.
-- Otherwise show the saved applicable conversion, or an on-demand display conversion with its basis/date (Business Requirements §6.5). If no rate is available, show `Not converted`. Current-rate fallback behavior follows Business Requirements §7.6. Never save a report-time/display conversion from this view.
+- Phase 2 shows `Not converted` with the reporting currency when the original currency differs; conversion lookup and conversion display are deferred to Phase 3. Phase 3 may show a saved applicable conversion or an on-demand display conversion with its basis/date (Business Requirements §6.5), following the current-rate fallback behavior in Business Requirements §7.6. Never save a report-time/display conversion from this view.
 - The author sees `✏️ Edit` and `🗑 Delete`. Other family members see the card without these controls.
 - `⬅️ History` returns to the prior result page and retains its filters.
 

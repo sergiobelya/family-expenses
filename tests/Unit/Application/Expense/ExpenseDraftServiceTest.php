@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Application\Expense;
 
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
@@ -19,6 +20,38 @@ use PHPUnit\Framework\TestCase;
 
 final class ExpenseDraftServiceTest extends TestCase
 {
+    public function testCompletedSaveCanResolveItsFamilyScopedExpenseId(): void
+    {
+        $userId = UserId::generate();
+        $familyId = FamilyId::generate();
+        $draft = $this->draft($userId, $familyId, ExpenseDraftStatus::SAVED);
+        $expenseId = ExpenseId::generate();
+        $attempt = ExpenseSaveAttempt::pending(
+            ExpenseSaveAttemptId::generate(),
+            $userId,
+            $familyId,
+            $draft->idempotencyKey,
+            new DateTimeImmutable(),
+        );
+        $attempt->markCompleted($expenseId, new DateTimeImmutable());
+
+        $authorization = $this->createMock(ExpenseAuthorizationService::class);
+        $authorization->expects(self::once())->method('assertMember')->with($familyId, $userId);
+        $attempts = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
+        $attempts->expects(self::once())
+            ->method('findByIdempotencyKey')
+            ->with($draft->idempotencyKey, $familyId)
+            ->willReturn($attempt);
+
+        $resolvedId = $this->service(
+            $this->createMock(ExpenseDraftRepositoryInterface::class),
+            $authorization,
+            $attempts,
+        )->getCompletedExpenseId($draft, $userId, $familyId);
+
+        self::assertSame($expenseId, $resolvedId);
+    }
+
     public function testCreateInitializesDraftBeforeItsFirstPersistence(): void
     {
         $userId = UserId::generate();

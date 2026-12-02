@@ -217,6 +217,9 @@ final readonly class CallbackActions
     public const string EXPENSE_HISTORY_PREVIOUS_PREFIX = 'eh:p:';
     public const string EXPENSE_HISTORY_NEXT_PREFIX = 'eh:n:';
     public const string EXPENSE_HISTORY_OPEN_PREFIX = 'eh:e:';
+    public const string EXPENSE_HISTORY_EDIT_PREFIX = 'eh:ed:';
+    public const string EXPENSE_HISTORY_DELETE_PREFIX = 'eh:d:';
+    public const string EXPENSE_HISTORY_BACK = 'eh:b';
     public const string EXPENSE_HISTORY_FILTERS = 'eh:f';
     public const string EXPENSE_HISTORY_CLEAR_FILTERS = 'eh:c';
 

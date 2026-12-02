@@ -2,12 +2,14 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseDraftService;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsOpenerInterface;
 
 final readonly class ExpenseDraftCallbackHandler
 {
@@ -21,6 +23,7 @@ final readonly class ExpenseDraftCallbackHandler
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private ExpenseDraftCancelAction $cancelAction,
+        private ExpenseHistoryDetailsOpenerInterface $expenseHistoryDetailsHandler,
     ) {}
 
     public function handle(
@@ -100,25 +103,32 @@ final readonly class ExpenseDraftCallbackHandler
             return;
         }
         if ($draft?->status === ExpenseDraftStatus::SAVED
-            && $callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION
-            && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)) {
-            $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->draftEntry->startDraft($context);
-            return;
-        }
-        if ($draft?->status === ExpenseDraftStatus::SAVED
-            && $callback['action'] === CallbackActions::EXPENSE_OPEN_EXPENSE
-            && $this->callbackData->matchesDraftSession($callback, $this->requireSession($session), $update)) {
-            $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->telegramClient->sendMessage(
-                $context->chatId,
-                $this->screen->trans('main_menu.feature_coming_soon', $context),
-            );
+            && $this->handleSavedDraftCallback(
+                $update,
+                $context,
+                $this->requireSession($session),
+                $callbackQueryId,
+                $callback,
+            )) {
             return;
         }
 
-        $terminalDraft = $draft !== null && $draft->status->isTerminal();
-        $messageKey = $terminalDraft ? 'expense.add.callback.stale' : 'expense.add.expired.message';
+        $this->handleExpiredCallback($update, $context, $draft, $callbackQueryId, $callback);
+    }
+
+    /**
+     * @param array{token: string, revision: int, action: string} $callback
+     */
+    private function handleExpiredCallback(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?ExpenseDraft $draft,
+        string $callbackQueryId,
+        array $callback,
+    ): void {
+        $messageKey = $draft?->status->isTerminal()
+            ? 'expense.add.callback.stale'
+            : 'expense.add.expired.message';
         if ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_CLOSE_ACTION) {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
             $this->screen->closeExpiredCard($context, $update->callbackMessageId, $messageKey);
@@ -135,6 +145,58 @@ final readonly class ExpenseDraftCallbackHandler
                 $messageKey,
             );
         }
+    }
+
+    /**
+     * @param array{token: string, revision: int, action: string} $callback
+     */
+    private function handleSavedDraftCallback(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $callbackQueryId,
+        array $callback,
+    ): bool {
+        if (!$this->callbackData->matchesDraftSession($callback, $session, $update)) {
+            return false;
+        }
+        if ($callback['action'] === CallbackActions::EXPENSE_ADD_ANOTHER_ACTION) {
+            $this->telegramClient->answerCallbackQuery($callbackQueryId);
+            $this->draftEntry->startDraft($context);
+
+            return true;
+        }
+        if ($callback['action'] !== CallbackActions::EXPENSE_OPEN_EXPENSE) {
+            return false;
+        }
+
+        $this->openSavedExpense($callbackQueryId, $context, $session->draft, $update);
+
+        return true;
+    }
+
+    private function openSavedExpense(
+        string $callbackQueryId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraft $draft,
+        TelegramUpdate $update,
+    ): void {
+        $expenseId = $this->draftService->getCompletedExpenseId(
+            $draft,
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+        );
+        if ($expenseId === null) {
+            $this->telegramClient->answerCallbackQuery(
+                $callbackQueryId,
+                $this->screen->trans('expense.add.callback.stale', $context),
+                true,
+            );
+            return;
+        }
+
+        $this->telegramClient->answerCallbackQuery($callbackQueryId);
+        $this->expenseHistoryDetailsHandler->openSavedExpense($context, $expenseId, $update->callbackMessageId);
     }
 
     /**

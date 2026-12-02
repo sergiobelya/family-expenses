@@ -16,6 +16,9 @@ final readonly class ParseExpenseHistoryCallback
         if ($data === CallbackActions::EXPENSE_HISTORY_CLEAR_FILTERS) {
             return new ExpenseHistoryCallback(ExpenseHistoryAction::CLEAR_FILTERS);
         }
+        if ($data === CallbackActions::EXPENSE_HISTORY_BACK) {
+            return new ExpenseHistoryCallback(ExpenseHistoryAction::BACK);
+        }
 
         return $this->parsePrefixedCallback($data);
     }
@@ -37,16 +40,24 @@ final readonly class ParseExpenseHistoryCallback
             }
         }
 
-        if (!str_starts_with($data, CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX)) {
-            return null;
+        foreach ([
+            CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX => ExpenseHistoryAction::OPEN,
+            CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX => ExpenseHistoryAction::EDIT,
+            CallbackActions::EXPENSE_HISTORY_DELETE_PREFIX => ExpenseHistoryAction::DELETE,
+        ] as $prefix => $action) {
+            if (!str_starts_with($data, $prefix)) {
+                continue;
+            }
+
+            try {
+                $expenseId = ExpenseId::fromString(substr($data, strlen($prefix)));
+            } catch (InvalidArgumentException) {
+                return null;
+            }
+
+            return new ExpenseHistoryCallback($action, expenseId: $expenseId);
         }
 
-        try {
-            $expenseId = ExpenseId::fromString(substr($data, strlen(CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX)));
-        } catch (InvalidArgumentException) {
-            return null;
-        }
-
-        return new ExpenseHistoryCallback(ExpenseHistoryAction::OPEN, expenseId: $expenseId);
+        return null;
     }
 }

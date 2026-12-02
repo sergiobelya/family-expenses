@@ -9,13 +9,17 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
+use App\Core\Domain\ValueObject\UserId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Expense\Application\Query\ExpenseAllocationView;
+use App\Expense\Application\Query\ExpenseDetails;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
+use App\Expense\Application\Query\GetExpenseDetailsQuery;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
+use App\Expense\Domain\Exception\ExpenseNotFoundException;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -25,10 +29,14 @@ use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryAction;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsPresenter;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ParseExpenseHistoryCallback;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFlowHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionStateRepository as HistoryStateRepository;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryPageRenderer;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryScreen;
 use App\Presentation\Telegram\Pagination\TelegramPaginationKeyboard;
 use PHPUnit\Framework\TestCase;
@@ -82,15 +90,238 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $restored = ExpenseHistoryInteractionState::fromUserState(
             $state->toUserState(123456),
         );
+        $reanchored = $state->withCardMessageId(502);
 
         self::assertNotNull($restored);
         self::assertTrue($restored->isForCard($family->getId(), 111, 501));
+        self::assertTrue($reanchored->isForCard($family->getId(), 111, 502));
+        self::assertTrue($state->isForCard($family->getId(), 111, 501));
         self::assertTrue($restored->matchesCursor(
             ExpenseHistoryAction::NEXT,
             'next-token',
         ));
         self::assertTrue($restored->containsExpense($item->expenseId));
         self::assertTrue($restored->hasFilters());
+    }
+
+    public function testDetailsReturnRestoresTheSameFilteredHistoryPage(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem('Market <One>', 'Food & drinks');
+        $filters = new ExpenseHistoryFilters(storeId: StoreId::generate(), currency: 'USD');
+        $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
+        $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            $filters,
+            'current-token',
+        )->toUserState($context->telegramUserId));
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            $context->user->getId(),
+            true,
+            $item->allocations,
+        );
+        /** @var list<GetExpenseDetailsQuery|GetExpenseHistoryQuery> $queries */
+        $queries = [];
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::exactly(2))->method('dispatchQuery')->willReturnCallback(
+            static function (object $query) use (&$queries, $details, $page): ExpenseDetails|PaginationPage {
+                $queries[] = $query;
+                if ($query instanceof GetExpenseDetailsQuery) {
+                    return $details;
+                }
+                if ($query instanceof GetExpenseHistoryQuery) {
+                    return $page;
+                }
+                throw new \LogicException('Unexpected query dispatched.');
+            },
+        );
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $answeredCallbacks = [];
+        $telegram->expects(self::exactly(2))->method('answerCallbackQuery')->willReturnCallback(
+            static function (string $callbackId, ?string $text, bool $showAlert) use (&$answeredCallbacks): bool {
+                $answeredCallbacks[] = [$callbackId, $text, $showAlert];
+
+                return true;
+            },
+        );
+        $telegram->expects(self::exactly(2))->method('editMessageOrReplace')->willReturn(501);
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
+
+        $handler->handle($this->callbackUpdate(
+            'callback-open',
+            CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
+            501,
+        ), $context);
+        $handler->handle($this->callbackUpdate(
+            'callback-back',
+            CallbackActions::EXPENSE_HISTORY_BACK,
+            501,
+        ), $context);
+
+        self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
+        self::assertTrue($queries[0]->familyId->equals($context->activeFamily->getId()));
+        self::assertInstanceOf(GetExpenseHistoryQuery::class, $queries[1]);
+        self::assertSame('current-token', $queries[1]->cursorToken);
+        self::assertSame([
+            ['callback-open', null, false],
+            ['callback-back', null, false],
+        ], $answeredCallbacks);
+        $saved = UserInteractionState::fromArray(json_decode((string) $redis->serializedState, true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame('current-token', $saved->data['current_cursor']);
+        self::assertSame('expense_history', $saved->flow);
+    }
+
+    public function testAuthorActionsRevalidateDetailsBeforeShowingTheirPendingAction(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            $context->user->getId(),
+            true,
+            $item->allocations,
+        );
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::exactly(2))->method('dispatchQuery')->willReturnCallback(
+            static function (object $query) use ($details, $context): ExpenseDetails {
+                self::assertInstanceOf(GetExpenseDetailsQuery::class, $query);
+                self::assertTrue($query->expenseId->equals($details->expenseId));
+                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
+
+                return $details;
+            },
+        );
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $answers = [];
+        $telegram->expects(self::exactly(2))->method('answerCallbackQuery')->willReturnCallback(
+            static function (string $callbackId, ?string $text, bool $showAlert) use (&$answers): bool {
+                $answers[] = [$callbackId, $text, $showAlert];
+
+                return true;
+            },
+        );
+        $handler = $this->createHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
+
+        foreach ([
+            [CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX, 'expense.history.edit_coming_soon'],
+            [CallbackActions::EXPENSE_HISTORY_DELETE_PREFIX, 'expense.history.delete_coming_soon'],
+        ] as [$prefix, $message]) {
+            $handler->handle(
+                $this->callbackUpdate('callback-' . $message, $prefix . $item->expenseId->toRfc4122(), 501),
+                $context,
+            );
+        }
+
+        self::assertSame([
+            ['callback-expense.history.edit_coming_soon', 'expense.history.edit_coming_soon', true],
+            ['callback-expense.history.delete_coming_soon', 'expense.history.delete_coming_soon', true],
+        ], $answers);
+    }
+
+    public function testUnavailableExpenseReturnsToHistoryWithNotice(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $filters = new ExpenseHistoryFilters(storeId: $item->storeId);
+        $page = new PaginationPage([$item], 2, 8, true, true, 'previous-token', 'next-token', null);
+        $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            $filters,
+            'current-token',
+        )->toUserState($context->telegramUserId));
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $queries = [];
+        $messageBus->expects(self::exactly(2))->method('dispatchQuery')->willReturnCallback(
+            static function (object $query) use (&$queries, $item, $page): PaginationPage {
+                $queries[] = $query;
+                if ($query instanceof GetExpenseDetailsQuery) {
+                    throw new ExpenseNotFoundException((string) $item->expenseId);
+                }
+                self::assertInstanceOf(GetExpenseHistoryQuery::class, $query);
+
+                return $page;
+            },
+        );
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-open', null, false)->willReturn(true);
+        $historyText = '';
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$historyText): int {
+                $historyText = $text;
+
+                return $messageId;
+            },
+        );
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
+
+        $handler->handle($this->callbackUpdate(
+            'callback-open',
+            CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
+            501,
+        ), $context);
+
+        self::assertStringContainsString('expense.history.unavailable', $historyText);
+        self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
+        self::assertInstanceOf(GetExpenseHistoryQuery::class, $queries[1]);
+        self::assertNull($queries[1]->cursorToken);
+        $saved = UserInteractionState::fromArray(json_decode((string) $redis->serializedState, true, flags: JSON_THROW_ON_ERROR));
+        self::assertNull($saved->data['current_cursor']);
+        self::assertSame((string) $item->storeId, $saved->data['filters']['store_id']);
+    }
+
+    public function testNonAuthorCannotUseAuthorActions(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            UserId::generate(),
+            false,
+            $item->allocations,
+        );
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchQuery')->willReturn($details);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('answerCallbackQuery')
+            ->with('callback-edit', 'expense.not_author', true)
+            ->willReturn(true);
+        $handler = $this->createHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
+
+        $handler->handle($this->callbackUpdate(
+            'callback-edit',
+            CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX . $item->expenseId->toRfc4122(),
+            501,
+        ), $context);
     }
 
     public function testEmptyHistoryAndFilteredEmptyStatesExposeExpectedControls(): void
@@ -169,15 +400,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-next', null, false);
 
-        $screen = $this->createScreen($telegram);
-        $handler = new ExpenseHistoryFlowHandler(
-            $telegram,
-            $messageBus,
-            $screen,
-            new ParseExpenseHistoryCallback(),
-            $states,
-            $this->createTranslator(),
-        );
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
 
         $handler->handle($this->messageUpdate('/history'), $context);
         $handler->handle($this->callbackUpdate(
@@ -450,13 +673,25 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         TelegramApiClientInterface $telegram,
         ExpenseHistoryTestRedisClient $redis,
     ): ExpenseHistoryFlowHandler {
+        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $translator = $this->createTranslator();
+        $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
+        $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
+        $detailsHandler = new ExpenseHistoryDetailsHandler(
+            $telegram,
+            new ExpenseDetailsPresenter($messageBus, $detailsScreen),
+            $pageRenderer,
+            $states,
+            $translator,
+        );
+
         return new ExpenseHistoryFlowHandler(
             $telegram,
-            $messageBus,
-            $this->createScreen($telegram),
+            $pageRenderer,
             new ParseExpenseHistoryCallback(),
-            new HistoryStateRepository(new UserInteractionStateRepository($redis)),
-            $this->createTranslator(),
+            $states,
+            $detailsHandler,
+            $translator,
         );
     }
 }

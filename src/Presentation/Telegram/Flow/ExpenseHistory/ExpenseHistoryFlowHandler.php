@@ -2,13 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
-use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Application\Pagination\StalePaginationCursorException;
 use App\Core\Domain\ValueObject\ExpenseId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
-use App\Expense\Application\Query\ExpenseHistoryItem;
-use App\Expense\Application\Query\GetExpenseHistoryQuery;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -16,18 +12,15 @@ use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
-use UnexpectedValueException;
 
 final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandlerInterface
 {
-    private const int PAGE_SIZE = 8;
-
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private MessageBusDispatcherInterface $messageBusDispatcher,
-        private ExpenseHistoryScreen $screen,
+        private ExpenseHistoryPageRenderer $pageRenderer,
         private ParseExpenseHistoryCallback $parseExpenseHistoryCallback,
         private ExpenseHistoryInteractionStateRepository $stateRepository,
+        private ExpenseHistoryDetailsHandler $detailsHandler,
         private TranslatorInterface $translator,
     ) {}
 
@@ -61,11 +54,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
     {
         $callback = ($this->parseExpenseHistoryCallback)($update->callbackData);
         if ($callback === null) {
-            $this->handleStaleCallback(
-                $update,
-                $context,
-                $this->stateRepository->get($context->telegramUserId),
-            );
+            $this->handleStaleCallback($update, $context, $this->stateRepository->get($context->telegramUserId));
 
             return;
         }
@@ -84,6 +73,17 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
 
         if ($callback->action === ExpenseHistoryAction::OPEN) {
             $this->openExpense($update, $context, $callback->expenseId);
+
+            return;
+        }
+        if ($callback->action === ExpenseHistoryAction::BACK) {
+            $this->detailsHandler->handleBack($update, $context);
+
+            return;
+        }
+        if (in_array($callback->action, [ExpenseHistoryAction::EDIT, ExpenseHistoryAction::DELETE], true)
+            && $callback->expenseId !== null) {
+            $this->detailsHandler->handleAuthorAction($update, $context, $callback->expenseId, $callback->action);
 
             return;
         }
@@ -122,7 +122,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         int $messageId,
     ): void {
         try {
-            $page = $this->loadPage($context, $cursor);
+            $this->pageRenderer->render($context, $cursor, $state->filters, $messageId);
         } catch (StalePaginationCursorException) {
             $this->answer(
                 $update,
@@ -140,7 +140,6 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         }
 
         $this->answer($update);
-        $this->renderPage($context, $page, $state->filters, $messageId);
     }
 
     private function openExpense(
@@ -162,11 +161,8 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             return;
         }
 
-        $this->answer(
-            $update,
-            $this->trans('expense.history.details_coming_soon', $context),
-            true,
-        );
+        $this->answer($update);
+        $this->detailsHandler->openFromHistory($context, $expenseId, $state, $messageId);
     }
 
     private function clearFilters(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
@@ -245,48 +241,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         ExpenseHistoryFilters $filters,
         ?string $noticeKey = null,
     ): void {
-        $page = $this->loadPage($context, null);
-        $this->renderPage($context, $page, $filters, $messageId, $noticeKey);
-    }
-
-    /**
-     * @return PaginationPage<ExpenseHistoryItem>
-     */
-    private function loadPage(TelegramFamilyMemberContext $context, ?string $cursor): PaginationPage
-    {
-        $page = $this->messageBusDispatcher->dispatchQuery(new GetExpenseHistoryQuery(
-            familyId: $context->activeFamily->getId(),
-            requestedByUserId: $context->user->getId(),
-            pageSize: self::PAGE_SIZE,
-            cursorToken: $cursor,
-        ));
-        if (!$page instanceof PaginationPage) {
-            throw new UnexpectedValueException('The expense history query must return a paginated result.');
-        }
-
-        /** @var PaginationPage<ExpenseHistoryItem> $page */
-        return $page;
-    }
-
-    /**
-     * @param PaginationPage<ExpenseHistoryItem> $page
-     */
-    private function renderPage(
-        TelegramFamilyMemberContext $context,
-        PaginationPage $page,
-        ExpenseHistoryFilters $filters,
-        ?int $messageId,
-        ?string $noticeKey = null,
-    ): void {
-        $cardMessageId = $this->screen->render($context, $page, $filters, $messageId, $noticeKey);
-        $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
-            $context->chatId,
-            $cardMessageId,
-            $page,
-            $filters,
-        );
-        $this->stateRepository->save($context->telegramUserId, $state);
+        $this->pageRenderer->render($context, null, $filters, $messageId, $noticeKey);
     }
 
     private function answer(TelegramUpdate $update, ?string $text = null, bool $showAlert = false): void

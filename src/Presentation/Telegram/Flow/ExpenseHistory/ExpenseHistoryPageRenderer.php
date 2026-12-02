@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Presentation\Telegram\Flow\ExpenseHistory;
+
+use App\Core\Application\Pagination\PaginationPage;
+use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Query\ExpenseHistoryFilters;
+use App\Expense\Application\Query\ExpenseHistoryItem;
+use App\Expense\Application\Query\GetExpenseHistoryQuery;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use UnexpectedValueException;
+
+final readonly class ExpenseHistoryPageRenderer
+{
+    private const int PAGE_SIZE = 8;
+
+    public function __construct(
+        private MessageBusDispatcherInterface $messageBusDispatcher,
+        private ExpenseHistoryScreen $screen,
+        private ExpenseHistoryInteractionStateRepository $stateRepository,
+    ) {}
+
+    public function render(
+        TelegramFamilyMemberContext $context,
+        ?string $cursor,
+        ExpenseHistoryFilters $filters,
+        ?int $messageId,
+        ?string $noticeKey = null,
+    ): int {
+        $page = $this->loadPage($context, $cursor);
+        $cardMessageId = $this->screen->render($context, $page, $filters, $messageId, $noticeKey);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            $cardMessageId,
+            $page,
+            $filters,
+            $cursor,
+        );
+        $this->stateRepository->save($context->telegramUserId, $state);
+
+        return $cardMessageId;
+    }
+
+    /**
+     * @return PaginationPage<ExpenseHistoryItem>
+     */
+    private function loadPage(TelegramFamilyMemberContext $context, ?string $cursor): PaginationPage
+    {
+        $page = $this->messageBusDispatcher->dispatchQuery(new GetExpenseHistoryQuery(
+            familyId: $context->activeFamily->getId(),
+            requestedByUserId: $context->user->getId(),
+            pageSize: self::PAGE_SIZE,
+            cursorToken: $cursor,
+        ));
+        if (!$page instanceof PaginationPage) {
+            throw new UnexpectedValueException('The expense history query must return a paginated result.');
+        }
+
+        /** @var PaginationPage<ExpenseHistoryItem> $page */
+        return $page;
+    }
+}
