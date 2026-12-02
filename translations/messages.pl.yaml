@@ -340,6 +340,7 @@ expense:
             today: "📅 Dzisiaj"
             yesterday: "📅 Wczoraj"
             type_date: "✍️ Wpisz datę"
+            back_to_review: "⬅️ Wróć do podsumowania"
         pagination:
             previous: "‹ Wstecz"
             next: "Dalej ›"

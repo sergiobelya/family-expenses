@@ -229,7 +229,7 @@ final readonly class ExpenseDraftScreen
             IntlDateFormatter::NONE,
             $date->getTimezone()->getName(),
             IntlDateFormatter::GREGORIAN,
-            'LLLL yyyy',
+            'MMM yyyy',
         );
         $formatted = $formatter->format($date);
 
