@@ -42,7 +42,18 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         ExpenseId $expenseId,
         ?int $messageId,
     ): void {
-        if ($this->detailsPresenter->render($context, $expenseId, $messageId) !== null) {
+        $cardMessageId = $this->detailsPresenter->render($context, $expenseId, $messageId);
+        if ($cardMessageId !== null) {
+            $this->stateRepository->save(
+                $context->telegramUserId,
+                ExpenseHistoryInteractionState::forSavedExpenseCard(
+                    $context->activeFamily->getId(),
+                    $context->chatId,
+                    $cardMessageId,
+                    ExpenseHistoryPageRenderer::PAGE_SIZE,
+                    $expenseId,
+                ),
+            );
             return;
         }
 

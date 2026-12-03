@@ -14,7 +14,7 @@ use UnexpectedValueException;
 
 final readonly class ExpenseHistoryPageRenderer
 {
-    private const int PAGE_SIZE = 8;
+    public const int PAGE_SIZE = 8;
 
     public function __construct(
         private MessageBusDispatcherInterface $messageBusDispatcher,

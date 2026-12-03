@@ -65,6 +65,26 @@ final readonly class ExpenseHistoryInteractionState
         );
     }
 
+    public static function forSavedExpenseCard(
+        FamilyId $familyId,
+        int $chatId,
+        int $cardMessageId,
+        int $pageSize,
+        ExpenseId $expenseId,
+    ): self {
+        return new self(
+            familyId: $familyId,
+            chatId: $chatId,
+            cardMessageId: $cardMessageId,
+            pageNumber: 1,
+            pageSize: $pageSize,
+            previousCursor: null,
+            nextCursor: null,
+            expenseIds: [$expenseId],
+            filters: new ExpenseHistoryFilters(),
+        );
+    }
+
     public static function fromUserState(?UserInteractionState $state): ?self
     {
         return $state === null ? null : ExpenseHistoryInteractionStateSerializer::restore($state);

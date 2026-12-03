@@ -1561,6 +1561,71 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
     }
 
+    public function testEditIsAvailableFromExpenseDetailsOpenedAfterSaving(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            $context->user->getId(),
+            true,
+            $item->allocations,
+        );
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
+            static function (object $query) use ($context, $item): bool {
+                self::assertInstanceOf(GetExpenseDetailsQuery::class, $query);
+                self::assertTrue($query->expenseId->equals($item->expenseId));
+                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+
+                return true;
+            },
+        ))->willReturn($details);
+        $redis = new ExpenseHistoryTestRedisClient();
+        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(502);
+        $detailsPresenter = new ExpenseDetailsPresenter(
+            $messageBus,
+            new ExpenseDetailsScreen($telegram, $this->createTranslator(), new MoneyAmountFormatter()),
+        );
+        $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
+
+        (new ExpenseHistoryDetailsHandler($telegram, $detailsPresenter, $pageRenderer, $states))
+            ->openSavedExpense($context, $item->expenseId, 501);
+
+        $userState = $this->stateFromRedis($redis);
+        $historyState = ExpenseHistoryInteractionState::fromUserState($userState);
+        self::assertNotNull($historyState);
+        self::assertSame(502, $historyState->cardMessageId);
+        $editHandler = $this->createMock(ExpenseEditHandlerInterface::class);
+        $editHandler->method('supportsCallback')->willReturn(false);
+        $editHandler->expects(self::once())->method('start')->with(
+            self::isInstanceOf(TelegramUpdate::class),
+            $context,
+            $item->expenseId,
+            self::callback(
+                static fn(?ExpenseHistoryInteractionState $state): bool => $state !== null
+                    && $state->isForCard($context->activeFamily->getId(), $context->chatId, 502),
+            ),
+        );
+
+        $this->createHandler($messageBus, $telegram, $redis, editHandler: $editHandler)->handle(
+            $this->callbackUpdate(
+                'edit-saved-expense',
+                CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX . $item->expenseId->toRfc4122(),
+                502,
+            ),
+            $context,
+            $userState,
+        );
+    }
+
     private function createScreen(TelegramApiClientInterface $telegram): ExpenseHistoryScreen
     {
         return new ExpenseHistoryScreen(
