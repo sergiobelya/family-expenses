@@ -25,16 +25,18 @@ final class DoctrineExpenseHistoryReadRepositoryTest extends TestCase
     public function testBuildsFamilyScopedKeysetQueryWithAllSearchFilters(): void
     {
         $familyId = FamilyId::generate();
+        $storeIds = [StoreId::generate(), StoreId::generate()];
+        $categoryIds = [CategoryId::generate(), CategoryId::generate()];
         $connection = $this->createMock(Connection::class);
         $connection->method('createQueryBuilder')
             ->willReturnCallback(fn(): QueryBuilder => new QueryBuilder($connection));
         $connection->method('getDatabasePlatform')->willReturn(new PostgreSQLPlatform());
         $connection->expects(self::once())
             ->method('executeQuery')
-            ->willReturnCallback(function (string $sql, array $parameters) use ($familyId): Result {
+            ->willReturnCallback(function (string $sql, array $parameters) use ($familyId, $storeIds, $categoryIds): Result {
                 self::assertStringContainsString('e.deleted_at IS NULL', $sql);
-                self::assertStringContainsString('e.store_id = :store_id', $sql);
-                self::assertStringContainsString('ea.category_id = :category_id', $sql);
+                self::assertStringContainsString('e.store_id IN (:store_ids)', $sql);
+                self::assertStringContainsString('ea.category_id IN (:category_ids)', $sql);
                 self::assertStringContainsString('e.purchase_date >= :purchase_date_from', $sql);
                 self::assertStringContainsString('e.purchase_date <= :purchase_date_to', $sql);
                 self::assertStringContainsString('e.currency = :currency', $sql);
@@ -44,6 +46,8 @@ final class DoctrineExpenseHistoryReadRepositoryTest extends TestCase
                 self::assertStringContainsString('"e"."purchase_date" DESC, "e"."id" DESC', $sql);
                 self::assertStringNotContainsString(' OFFSET ', $sql);
                 self::assertSame($familyId->toRfc4122(), $parameters['__page_family']);
+                self::assertSame(array_map(static fn(StoreId $id): string => $id->toRfc4122(), $storeIds), $parameters['store_ids']);
+                self::assertSame(array_map(static fn(CategoryId $id): string => $id->toRfc4122(), $categoryIds), $parameters['category_ids']);
                 self::assertSame('PLN', $parameters['currency']);
                 self::assertSame('100', $parameters['amount_from']);
                 self::assertSame('5000', $parameters['amount_to']);
@@ -69,8 +73,8 @@ final class DoctrineExpenseHistoryReadRepositoryTest extends TestCase
             UserId::generate(),
             new PaginationRequest(20),
             new ExpenseHistoryFilters(
-                storeId: StoreId::generate(),
-                categoryId: CategoryId::generate(),
+                storeIds: $storeIds,
+                categoryIds: $categoryIds,
                 purchaseDateFrom: new \DateTimeImmutable('2026-11-01 00:00:00'),
                 purchaseDateTo: new \DateTimeImmutable('2026-11-30 23:59:59'),
                 amountFromMinorUnits: '100',

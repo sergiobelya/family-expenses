@@ -19,19 +19,19 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
     public function testRoundTripsFiltersAndSelectorState(): void
     {
         $familyId = FamilyId::generate();
-        $storeId = StoreId::generate();
-        $categoryId = CategoryId::generate();
+        $storeIds = [StoreId::generate(), StoreId::generate()];
+        $categoryIds = [CategoryId::generate(), CategoryId::generate()];
         $expenseId = ExpenseId::generate();
         $filters = new ExpenseHistoryFilters(
-            storeId: $storeId,
-            categoryId: $categoryId,
+            storeIds: $storeIds,
+            categoryIds: $categoryIds,
             purchaseDateFrom: new \DateTimeImmutable('2024-06-05T00:00:00+02:00'),
             purchaseDateTo: new \DateTimeImmutable('2024-06-07T23:59:59+02:00'),
             amountFromMinorUnits: '1250',
             amountToMinorUnits: '5000',
             currency: 'EUR',
         );
-        $editingFilters = new ExpenseHistoryFilters(categoryId: CategoryId::generate());
+        $editingFilters = new ExpenseHistoryFilters(categoryIds: [CategoryId::generate()]);
         $state = new ExpenseHistoryInteractionState(
             familyId: $familyId,
             chatId: 111,
@@ -46,7 +46,7 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
             view: ExpenseHistoryView::STORE_SELECTOR,
             editingFilters: $editingFilters,
             selectorPage: 1,
-            selectorOptionIds: [$storeId->toRfc4122()],
+            selectorOptionIds: [$storeIds[0]->toRfc4122()],
             editingCurrency: 'EUR',
         );
 
@@ -58,17 +58,24 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
         self::assertSame(2, $restored->pageNumber);
         self::assertSame('current', $restored->currentCursor);
         self::assertTrue($expenseId->equals($restored->expenseIds[0]));
-        $restoredStoreId = $restored->filters->storeId;
-        self::assertNotNull($restoredStoreId);
-        self::assertTrue($storeId->equals($restoredStoreId));
-        $restoredCategoryId = $restored->filters->categoryId;
-        self::assertNotNull($restoredCategoryId);
-        self::assertTrue($categoryId->equals($restoredCategoryId));
+        self::assertSame(
+            array_map(static fn(StoreId $id): string => $id->toRfc4122(), $storeIds),
+            array_map(static fn(StoreId $id): string => $id->toRfc4122(), $restored->filters->storeIds),
+        );
+        self::assertSame(
+            array_map(static fn(CategoryId $id): string => $id->toRfc4122(), $categoryIds),
+            array_map(static fn(CategoryId $id): string => $id->toRfc4122(), $restored->filters->categoryIds),
+        );
         self::assertSame('2024-06-05T00:00:00+02:00', $restored->filters->purchaseDateFrom?->format('c'));
         self::assertSame('1250', $restored->filters->amountFromMinorUnits);
         self::assertSame('EUR', $restored->filters->currency);
-        self::assertSame($editingFilters->categoryId?->toRfc4122(), $restored->editingFilters?->categoryId?->toRfc4122());
-        self::assertSame([$storeId->toRfc4122()], $restored->selectorOptionIds);
+        $restoredEditingFilters = $restored->editingFilters;
+        self::assertNotNull($restoredEditingFilters);
+        self::assertSame(
+            $editingFilters->categoryIds[0]->toRfc4122(),
+            $restoredEditingFilters->categoryIds[0]->toRfc4122(),
+        );
+        self::assertSame([$storeIds[0]->toRfc4122()], $restored->selectorOptionIds);
         self::assertSame(1, $restored->selectorPage);
         self::assertSame('EUR', $restored->editingCurrency);
     }
@@ -76,6 +83,8 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
     public function testRestoresLegacyPagePayloadWithDefaultsForNewFields(): void
     {
         $familyId = FamilyId::generate();
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
         $userState = new UserInteractionState(123456, ExpenseHistoryInteractionState::FLOW, ExpenseHistoryView::PAGE->value, [
             'family_id' => $familyId->toRfc4122(),
             'chat_id' => 111,
@@ -86,8 +95,8 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
             'next_cursor' => null,
             'expense_ids' => [],
             'filters' => [
-                'store_id' => null,
-                'category_id' => null,
+                'store_id' => $storeId->toRfc4122(),
+                'category_id' => $categoryId->toRfc4122(),
                 'purchase_date_from' => null,
                 'purchase_date_to' => null,
                 'amount_from_minor_units' => null,
@@ -100,6 +109,8 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
 
         self::assertNotNull($restored);
         self::assertSame(ExpenseHistoryView::PAGE, $restored->view);
+        self::assertTrue($storeId->equals($restored->filters->storeIds[0]));
+        self::assertTrue($categoryId->equals($restored->filters->categoryIds[0]));
         self::assertNull($restored->editingFilters);
         self::assertNull($restored->currentCursor);
         self::assertSame(0, $restored->selectorPage);

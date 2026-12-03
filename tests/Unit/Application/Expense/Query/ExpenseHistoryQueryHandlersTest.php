@@ -115,8 +115,8 @@ final class ExpenseHistoryQueryHandlersTest extends TestCase
     {
         $familyId = FamilyId::generate();
         $userId = UserId::generate();
-        $storeId = StoreId::generate();
-        $categoryId = CategoryId::generate();
+        $storeIds = [StoreId::generate(), StoreId::generate()];
+        $categoryIds = [CategoryId::generate(), CategoryId::generate()];
         $expense = $this->createExpense($familyId, $userId);
         $repository = $this->createMock(ExpenseHistoryReadRepositoryInterface::class);
         $repository->expects(self::once())
@@ -126,10 +126,12 @@ final class ExpenseHistoryQueryHandlersTest extends TestCase
                 $userId,
                 new PaginationRequest(20, 'search-cursor'),
                 self::callback(fn(ExpenseHistoryFilters $criteria): bool
-                    => $criteria->storeId !== null
-                    && $criteria->storeId->equals($storeId)
-                    && $criteria->categoryId !== null
-                    && $criteria->categoryId->equals($categoryId)
+                    => count($criteria->storeIds) === 2
+                    && $criteria->storeIds[0]->equals($storeIds[0])
+                    && $criteria->storeIds[1]->equals($storeIds[1])
+                    && count($criteria->categoryIds) === 2
+                    && $criteria->categoryIds[0]->equals($categoryIds[0])
+                    && $criteria->categoryIds[1]->equals($categoryIds[1])
                     && $criteria->currency === 'PLN'
                     && $criteria->amountFromMinorUnits === '1000'
                     && $criteria->amountToMinorUnits === '2000'),
@@ -148,8 +150,8 @@ final class ExpenseHistoryQueryHandlersTest extends TestCase
             requestedByUserId: $userId,
             cursorToken: 'search-cursor',
             includeTotalCount: true,
-            storeId: $storeId,
-            categoryId: $categoryId,
+            storeIds: $storeIds,
+            categoryIds: $categoryIds,
             amountFromMinorUnits: '1000',
             amountToMinorUnits: '2000',
             currency: 'pln',

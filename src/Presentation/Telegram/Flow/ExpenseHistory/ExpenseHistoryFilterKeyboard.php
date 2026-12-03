@@ -81,14 +81,15 @@ final readonly class ExpenseHistoryFilterKeyboard
         foreach ($items as $index => $store) {
             $id = $store->getId()->toRfc4122();
             $ids[] = $id;
-            $keyboard->button($this->truncate((string) $store->getName()), CallbackActions::EXPENSE_HISTORY_FILTER_STORE_PREFIX . $id);
+            $label = $this->isStoreSelected($state, $id) ? '✓ ' . (string) $store->getName() : (string) $store->getName();
+            $keyboard->button($this->truncate($label), CallbackActions::EXPENSE_HISTORY_FILTER_STORE_PREFIX . $id);
             if ($index % 2 === 1) {
                 $keyboard->row();
             }
         }
         $keyboard->row();
         $this->appendPageButtons($keyboard, $context, 'store', $page, count($stores), self::PAGE_SIZE);
-        $keyboard->row()->button($this->trans('expense.history.filters.back', $context), CallbackActions::EXPENSE_HISTORY_FILTER_BACK);
+        $keyboard->row()->button($this->trans('expense.history.filters.selector_done', $context), CallbackActions::EXPENSE_HISTORY_FILTER_BACK);
 
         return new ExpenseHistoryFilterKeyboardResult($keyboard->toArray(), $ids, $page);
     }
@@ -114,14 +115,15 @@ final readonly class ExpenseHistoryFilterKeyboard
         foreach ($items as $index => $category) {
             $id = $category->getId()->toRfc4122();
             $ids[] = $id;
-            $keyboard->button($this->truncate((string) $category->getName()), CallbackActions::EXPENSE_HISTORY_FILTER_CATEGORY_PREFIX . $id);
+            $label = $this->isCategorySelected($state, $id) ? '✓ ' . (string) $category->getName() : (string) $category->getName();
+            $keyboard->button($this->truncate($label), CallbackActions::EXPENSE_HISTORY_FILTER_CATEGORY_PREFIX . $id);
             if ($index % 2 === 1) {
                 $keyboard->row();
             }
         }
         $keyboard->row();
         $this->appendPageButtons($keyboard, $context, 'category', $page, count($categories), self::PAGE_SIZE);
-        $keyboard->row()->button($this->trans('expense.history.filters.back', $context), CallbackActions::EXPENSE_HISTORY_FILTER_BACK);
+        $keyboard->row()->button($this->trans('expense.history.filters.selector_done', $context), CallbackActions::EXPENSE_HISTORY_FILTER_BACK);
 
         return new ExpenseHistoryFilterKeyboardResult($keyboard->toArray(), $ids, $page);
     }
@@ -199,6 +201,28 @@ final readonly class ExpenseHistoryFilterKeyboard
     private function editingFilters(ExpenseHistoryInteractionState $state): ExpenseHistoryFilters
     {
         return $state->editingFilters ?? throw new UnexpectedValueException('Expense history filter state is missing.');
+    }
+
+    private function isStoreSelected(ExpenseHistoryInteractionState $state, string $id): bool
+    {
+        foreach ($this->editingFilters($state)->storeIds as $storeId) {
+            if ($storeId->toRfc4122() === $id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isCategorySelected(ExpenseHistoryInteractionState $state, string $id): bool
+    {
+        foreach ($this->editingFilters($state)->categoryIds as $categoryId) {
+            if ($categoryId->toRfc4122() === $id) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function truncate(string $label): string

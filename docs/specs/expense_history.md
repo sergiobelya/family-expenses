@@ -49,13 +49,13 @@ Allow users to combine family-scoped filters for store, category, purchase date,
 
 **Controls:** `🏪 Store` · `🏷 Category` · `📅 Date` · `💰 Amount` · `📊 Currency` (when Amount is active) · `🔎 Apply filters` · `🧹 Clear all` · `⬅️ Back`.
 
-- Store and category filters use selectors populated only from the active family.
+- Store and category filters use selectors populated only from the active family. Users can select multiple stores and categories; tapping a selected option removes it, `Done` returns to the filter form, and `Any store` / `Any category` clears that selection set.
 - Date accepts a single date or a date range using the [unambiguous date entry rules](add_expense.md#63-purchase-date).
 - Amount filter uses inclusive `From` and `To` bounds. Require both; an exact amount can be searched by entering the same value twice. Reject a lower bound greater than the upper bound. Validate them using the [Add expense amount rules](add_expense.md#61-amount).
 - Currency defaults to the family's reporting currency. The user may select another supported currency; this changes only the search filter, not family settings.
 - Apply the currency matching rules in Business Requirements §9. Show the filter range and currency in the results; result rows continue to show original amounts and currencies. The details card follows Business Requirements §6.5.
 - When Business Requirements §9 indicates potentially incomplete results, show `Some expenses could not be converted. Results may be incomplete.` Do not write an `ExpenseConversion` during search or wait indefinitely for a rate provider (NFR §3).
-- Combine selected filters with AND. Applying them opens HS-01 with the active filters shown and results paginated. Filters remain active while paging or opening and closing an expense.
+- Within the store selection, match any selected store; within the category selection, match any selected category. Combine the store set, category set, date, and amount filters with AND. Applying them opens HS-01 with the active filters shown and results paginated. Filters remain active while paging or opening and closing an expense.
 
 ### HS-03 — Expense details
 

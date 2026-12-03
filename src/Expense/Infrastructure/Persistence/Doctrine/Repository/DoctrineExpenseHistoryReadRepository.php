@@ -8,8 +8,10 @@ use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Application\Pagination\PaginationRequest;
 use App\Core\Application\Pagination\PaginationScope;
 use App\Core\Application\Pagination\PaginationSortDirection;
+use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Core\Infrastructure\Pagination\Doctrine\DoctrineDbalKeysetPaginator;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
@@ -81,21 +83,29 @@ final readonly class DoctrineExpenseHistoryReadRepository implements ExpenseHist
 
     private function applyFilters(QueryBuilder $query, ExpenseHistoryFilters $filters): void
     {
-        if ($filters->storeId !== null) {
+        if ($filters->storeIds !== []) {
             $query
-                ->andWhere('e.store_id = :store_id')
-                ->setParameter('store_id', $filters->storeId->toRfc4122(), Types::GUID);
+                ->andWhere('e.store_id IN (:store_ids)')
+                ->setParameter(
+                    'store_ids',
+                    array_map(static fn(StoreId $id): string => $id->toRfc4122(), $filters->storeIds),
+                    ArrayParameterType::STRING,
+                );
         }
-        if ($filters->categoryId !== null) {
+        if ($filters->categoryIds !== []) {
             $query
                 ->andWhere('EXISTS (
                     SELECT 1
                     FROM expense_allocations ea
                     WHERE ea.expense_id = e.id
                       AND ea.family_id = e.family_id
-                      AND ea.category_id = :category_id
+                      AND ea.category_id IN (:category_ids)
                 )')
-                ->setParameter('category_id', $filters->categoryId->toRfc4122(), Types::GUID);
+                ->setParameter(
+                    'category_ids',
+                    array_map(static fn(CategoryId $id): string => $id->toRfc4122(), $filters->categoryIds),
+                    ArrayParameterType::STRING,
+                );
         }
         if ($filters->purchaseDateFrom !== null) {
             $query

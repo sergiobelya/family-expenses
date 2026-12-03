@@ -3,6 +3,8 @@
 namespace App\Tests\Unit\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Catalog\Application\Query\ListStoresQuery;
+use App\Catalog\Application\Query\ListCategoriesQuery;
+use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Catalog\Domain\ValueObject\StoreName;
 use App\Core\Application\Pagination\PaginationPage;
@@ -47,25 +49,26 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ExpenseHistoryFilterHandlerTest extends TestCase
 {
-    public function testSelectStoreAndClearItAcrossFilterScreens(): void
+    public function testStoreSelectorTogglesMultipleSelectionsUntilDone(): void
     {
         $context = $this->createContext();
         $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Market'), $context->user->getId());
+        $secondStore = Store::create($context->activeFamily->getId(), StoreName::fromString('Corner shop'), $context->user->getId());
         $redis = new ExpenseHistoryFilterTestRedisClient();
         $stateRepository = $this->createStateRepository($redis);
         $stateRepository->save($context->telegramUserId, $this->createState(
             $context,
             ExpenseHistoryView::STORE_SELECTOR,
             new ExpenseHistoryFilters(),
-            selectorOptionIds: [$store->getId()->toRfc4122()],
+            selectorOptionIds: [$store->getId()->toRfc4122(), $secondStore->getId()->toRfc4122()],
         ));
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
-        $messageBus->expects(self::exactly(2))->method('dispatchQuery')
+        $messageBus->expects(self::exactly(7))->method('dispatchQuery')
             ->with(self::isInstanceOf(ListStoresQuery::class))
-            ->willReturnOnConsecutiveCalls([$store], [$store]);
+            ->willReturn([$store, $secondStore]);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::exactly(3))->method('answerCallbackQuery')->willReturn(true);
-        $telegram->expects(self::exactly(3))->method('editMessageOrReplace')->willReturn(501);
+        $telegram->expects(self::exactly(5))->method('answerCallbackQuery')->willReturn(true);
+        $telegram->expects(self::exactly(5))->method('editMessageOrReplace')->willReturn(501);
         $handler = $this->createHandler($messageBus, $telegram, $stateRepository);
 
         $handler->handleCallback(
@@ -74,39 +77,107 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
             new ExpenseHistoryCallback(ExpenseHistoryAction::SELECT_STORE, value: $store->getId()->toRfc4122()),
             $stateRepository->get($context->telegramUserId),
         );
-        $selectedState = $stateRepository->get($context->telegramUserId);
-        self::assertNotNull($selectedState);
-        self::assertSame(ExpenseHistoryView::FILTERS, $selectedState->view);
-        self::assertTrue($selectedState->editingFilters?->storeId?->equals($store->getId()));
+        $state = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($state);
+        self::assertSame(ExpenseHistoryView::STORE_SELECTOR, $state->view);
+        self::assertEquals([$store->getId()], $state->editingFilters?->storeIds);
 
         $handler->handleCallback(
             $this->callbackUpdate(),
             $context,
-            new ExpenseHistoryCallback(ExpenseHistoryAction::FILTER_STORE),
-            $selectedState,
+            new ExpenseHistoryCallback(ExpenseHistoryAction::SELECT_STORE, value: $secondStore->getId()->toRfc4122()),
+            $state,
         );
-        $selectorState = $stateRepository->get($context->telegramUserId);
-        self::assertNotNull($selectorState);
-        self::assertSame(ExpenseHistoryView::STORE_SELECTOR, $selectorState->view);
-        self::assertSame([$store->getId()->toRfc4122()], $selectorState->selectorOptionIds);
+        $state = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($state);
+        self::assertEquals([$store->getId(), $secondStore->getId()], $state->editingFilters?->storeIds);
+
+        $handler->handleCallback(
+            $this->callbackUpdate(),
+            $context,
+            new ExpenseHistoryCallback(ExpenseHistoryAction::SELECT_STORE, value: $store->getId()->toRfc4122()),
+            $state,
+        );
+        $state = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($state);
+        self::assertEquals([$secondStore->getId()], $state->editingFilters?->storeIds);
 
         $handler->handleCallback(
             $this->callbackUpdate(),
             $context,
             new ExpenseHistoryCallback(ExpenseHistoryAction::CLEAR_STORE),
-            $selectorState,
+            $state,
         );
-        $clearedState = $stateRepository->get($context->telegramUserId);
-        self::assertNotNull($clearedState);
-        self::assertSame(ExpenseHistoryView::FILTERS, $clearedState->view);
-        self::assertNull($clearedState->editingFilters?->storeId);
+        $state = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($state);
+        self::assertSame(ExpenseHistoryView::STORE_SELECTOR, $state->view);
+        self::assertSame([], $state->editingFilters?->storeIds);
+
+        $handler->handleCallback(
+            $this->callbackUpdate(),
+            $context,
+            new ExpenseHistoryCallback(ExpenseHistoryAction::FILTER_BACK),
+            $state,
+        );
+        $doneState = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($doneState);
+        self::assertSame(ExpenseHistoryView::FILTERS, $doneState->view);
+        self::assertSame([], $doneState->editingFilters?->storeIds);
+    }
+
+    public function testCategorySelectorAllowsMultipleSelections(): void
+    {
+        $context = $this->createContext();
+        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $secondCategory = Category::create($context->activeFamily->getId(), 'Home', $context->user->getId());
+        $stateRepository = $this->createStateRepository(new ExpenseHistoryFilterTestRedisClient());
+        $stateRepository->save($context->telegramUserId, $this->createState(
+            $context,
+            ExpenseHistoryView::CATEGORY_SELECTOR,
+            new ExpenseHistoryFilters(),
+            selectorOptionIds: [$category->getId()->toRfc4122(), $secondCategory->getId()->toRfc4122()],
+        ));
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::exactly(4))->method('dispatchQuery')
+            ->with(self::isInstanceOf(ListCategoriesQuery::class))
+            ->willReturn([$category, $secondCategory]);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::exactly(3))->method('answerCallbackQuery')->willReturn(true);
+        $telegram->expects(self::exactly(3))->method('editMessageOrReplace')->willReturn(501);
+        $handler = $this->createHandler($messageBus, $telegram, $stateRepository);
+
+        foreach ([$category, $secondCategory] as $selectedCategory) {
+            $state = $stateRepository->get($context->telegramUserId);
+            $handler->handleCallback(
+                $this->callbackUpdate(),
+                $context,
+                new ExpenseHistoryCallback(ExpenseHistoryAction::SELECT_CATEGORY, value: $selectedCategory->getId()->toRfc4122()),
+                $state,
+            );
+        }
+
+        $state = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($state);
+        self::assertSame(ExpenseHistoryView::CATEGORY_SELECTOR, $state->view);
+        self::assertEquals([$category->getId(), $secondCategory->getId()], $state->editingFilters?->categoryIds);
+        $handler->handleCallback(
+            $this->callbackUpdate(),
+            $context,
+            new ExpenseHistoryCallback(ExpenseHistoryAction::FILTER_BACK),
+            $state,
+        );
+
+        $doneState = $stateRepository->get($context->telegramUserId);
+        self::assertNotNull($doneState);
+        self::assertSame(ExpenseHistoryView::FILTERS, $doneState->view);
+        self::assertEquals([$category->getId(), $secondCategory->getId()], $doneState->editingFilters?->categoryIds);
     }
 
     public function testApplyCommitsEditingFiltersAndPersistsTheResultsPage(): void
     {
         $context = $this->createContext();
         $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Market'), $context->user->getId());
-        $filters = new ExpenseHistoryFilters(storeId: $store->getId());
+        $filters = new ExpenseHistoryFilters(storeIds: [$store->getId()]);
         $redis = new ExpenseHistoryFilterTestRedisClient();
         $stateRepository = $this->createStateRepository($redis);
         $stateRepository->save($context->telegramUserId, $this->createState(
@@ -120,7 +191,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
             static function (object $query) use ($context, $store): bool {
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
                 self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
-                self::assertTrue($query->storeId?->equals($store->getId()));
+                self::assertEquals([$store->getId()], $query->storeIds);
 
                 return true;
             },
@@ -140,14 +211,14 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $appliedState = $stateRepository->get($context->telegramUserId);
         self::assertNotNull($appliedState);
         self::assertSame(ExpenseHistoryView::PAGE, $appliedState->view);
-        self::assertTrue($appliedState->filters->storeId?->equals($store->getId()));
+        self::assertEquals([$store->getId()], $appliedState->filters->storeIds);
     }
 
     public function testBackRestoresCommittedFiltersInsteadOfDiscardingThem(): void
     {
         $context = $this->createContext();
         $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Committed'), $context->user->getId());
-        $filters = new ExpenseHistoryFilters(storeId: $store->getId());
+        $filters = new ExpenseHistoryFilters(storeIds: [$store->getId()]);
         $redis = new ExpenseHistoryFilterTestRedisClient();
         $stateRepository = $this->createStateRepository($redis);
         $stateRepository->save($context->telegramUserId, $this->createState(
@@ -161,7 +232,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
             static function (object $query) use ($context, $store): bool {
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
                 self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
-                self::assertTrue($query->storeId?->equals($store->getId()));
+                self::assertEquals([$store->getId()], $query->storeIds);
 
                 return true;
             },
@@ -181,7 +252,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $restoredState = $stateRepository->get($context->telegramUserId);
         self::assertNotNull($restoredState);
         self::assertSame(ExpenseHistoryView::PAGE, $restoredState->view);
-        self::assertTrue($restoredState->filters->storeId?->equals($store->getId()));
+        self::assertEquals([$store->getId()], $restoredState->filters->storeIds);
     }
 
     public function testStaleCallbackFromAnotherFamilyReanchorsUnfilteredHistory(): void
@@ -194,8 +265,8 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $stateRepository->save($context->telegramUserId, $this->createState(
             $context,
             ExpenseHistoryView::FILTERS,
-            new ExpenseHistoryFilters(storeId: $store->getId()),
-            new ExpenseHistoryFilters(storeId: $store->getId()),
+            new ExpenseHistoryFilters(storeIds: [$store->getId()]),
+            new ExpenseHistoryFilters(storeIds: [$store->getId()]),
             family: $otherFamily,
         ));
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);

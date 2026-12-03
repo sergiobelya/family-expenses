@@ -162,9 +162,15 @@ final readonly class ExpenseHistoryInteractionStateSerializer
             return null;
         }
 
+        $storeIds = self::restoreStoreIds($value);
+        $categoryIds = self::restoreCategoryIds($value);
+        if ($storeIds === null || $categoryIds === null) {
+            return null;
+        }
+
         return new ExpenseHistoryFilters(
-            storeId: $value['store_id'] !== null ? StoreId::fromString($value['store_id']) : null,
-            categoryId: $value['category_id'] !== null ? CategoryId::fromString($value['category_id']) : null,
+            storeIds: $storeIds,
+            categoryIds: $categoryIds,
             purchaseDateFrom: $value['purchase_date_from'] !== null
                 ? new DateTimeImmutable($value['purchase_date_from'])
                 : null,
@@ -181,8 +187,7 @@ final readonly class ExpenseHistoryInteractionStateSerializer
     private static function hasValidFilterData(array $data): bool
     {
         foreach ([
-            'store_id', 'category_id', 'purchase_date_from', 'purchase_date_to',
-            'amount_from_minor_units', 'amount_to_minor_units', 'currency',
+            'purchase_date_from', 'purchase_date_to', 'amount_from_minor_units', 'amount_to_minor_units', 'currency',
         ] as $key) {
             if (!array_key_exists($key, $data) || ($data[$key] !== null && !is_string($data[$key]))) {
                 return false;
@@ -192,12 +197,82 @@ final readonly class ExpenseHistoryInteractionStateSerializer
         return true;
     }
 
-    /** @return array<string, string|null> */
+    /**
+     * @param array<string, mixed> $data
+     * @return list<StoreId>|null
+     */
+    private static function restoreStoreIds(array $data): ?array
+    {
+        if (!array_key_exists('store_ids', $data)) {
+            if (!array_key_exists('store_id', $data)) {
+                return null;
+            }
+            if ($data['store_id'] === null) {
+                return [];
+            }
+            if (!is_string($data['store_id'])) {
+                return null;
+            }
+
+            return [StoreId::fromString($data['store_id'])];
+        }
+
+        if (!is_array($data['store_ids']) || !array_is_list($data['store_ids'])) {
+            return null;
+        }
+
+        $ids = [];
+        foreach ($data['store_ids'] as $id) {
+            if (!is_string($id)) {
+                return null;
+            }
+            $ids[] = StoreId::fromString($id);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return list<CategoryId>|null
+     */
+    private static function restoreCategoryIds(array $data): ?array
+    {
+        if (!array_key_exists('category_ids', $data)) {
+            if (!array_key_exists('category_id', $data)) {
+                return null;
+            }
+            if ($data['category_id'] === null) {
+                return [];
+            }
+            if (!is_string($data['category_id'])) {
+                return null;
+            }
+
+            return [CategoryId::fromString($data['category_id'])];
+        }
+
+        if (!is_array($data['category_ids']) || !array_is_list($data['category_ids'])) {
+            return null;
+        }
+
+        $ids = [];
+        foreach ($data['category_ids'] as $id) {
+            if (!is_string($id)) {
+                return null;
+            }
+            $ids[] = CategoryId::fromString($id);
+        }
+
+        return $ids;
+    }
+
+    /** @return array<string, list<string>|string|null> */
     private static function filtersToArray(ExpenseHistoryFilters $filters): array
     {
         return [
-            'store_id' => $filters->storeId?->toRfc4122(),
-            'category_id' => $filters->categoryId?->toRfc4122(),
+            'store_ids' => array_map(static fn(StoreId $id): string => $id->toRfc4122(), $filters->storeIds),
+            'category_ids' => array_map(static fn(CategoryId $id): string => $id->toRfc4122(), $filters->categoryIds),
             'purchase_date_from' => $filters->purchaseDateFrom?->format(DateTimeImmutable::ATOM),
             'purchase_date_to' => $filters->purchaseDateTo?->format(DateTimeImmutable::ATOM),
             'amount_from_minor_units' => $filters->amountFromMinorUnits,

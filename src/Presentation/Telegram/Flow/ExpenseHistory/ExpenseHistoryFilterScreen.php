@@ -83,11 +83,15 @@ final readonly class ExpenseHistoryFilterScreen
     ): array {
         $filters = $state->editingFilters ?? throw new UnexpectedValueException('Expense history filter state is missing.');
         $lines = [];
-        if ($filters->storeId !== null) {
-            $lines[] = $this->trans('expense.history.filters.store_active', $context);
+        if ($filters->storeIds !== []) {
+            $lines[] = $this->trans('expense.history.filters.store_active', $context, [
+                '%count%' => count($filters->storeIds),
+            ]);
         }
-        if ($filters->categoryId !== null) {
-            $lines[] = $this->trans('expense.history.filters.category_active', $context);
+        if ($filters->categoryIds !== []) {
+            $lines[] = $this->trans('expense.history.filters.category_active', $context, [
+                '%count%' => count($filters->categoryIds),
+            ]);
         }
         if ($filters->purchaseDateFrom !== null || $filters->purchaseDateTo !== null) {
             $lines[] = $this->dateRange($context->activeFamily, $context->language, $filters->purchaseDateFrom, $filters->purchaseDateTo);
@@ -168,7 +172,7 @@ final readonly class ExpenseHistoryFilterScreen
         );
     }
 
-    /** @param array<string, string> $parameters */
+    /** @param array<string, int|string> $parameters */
     private function trans(string $key, TelegramFamilyMemberContext|string $context, array $parameters = []): string
     {
         $locale = $context instanceof TelegramFamilyMemberContext ? $context->language : $context;

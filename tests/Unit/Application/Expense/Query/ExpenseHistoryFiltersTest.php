@@ -12,13 +12,13 @@ final class ExpenseHistoryFiltersTest extends TestCase
 {
     public function testFingerprintIsDeterministicAndIncludesEveryFilter(): void
     {
-        $storeId = StoreId::generate();
-        $categoryId = CategoryId::generate();
+        $storeIds = [StoreId::generate(), StoreId::generate()];
+        $categoryIds = [CategoryId::generate(), CategoryId::generate()];
         $dateFrom = new DateTimeImmutable('2026-11-01T00:00:00+01:00');
         $dateTo = new DateTimeImmutable('2026-11-30T23:59:59+01:00');
         $filters = new ExpenseHistoryFilters(
-            storeId: $storeId,
-            categoryId: $categoryId,
+            storeIds: $storeIds,
+            categoryIds: $categoryIds,
             purchaseDateFrom: $dateFrom,
             purchaseDateTo: $dateTo,
             amountFromMinorUnits: '100',
@@ -27,8 +27,8 @@ final class ExpenseHistoryFiltersTest extends TestCase
         );
 
         self::assertSame($filters->fingerprint(), new ExpenseHistoryFilters(
-            storeId: $storeId,
-            categoryId: $categoryId,
+            storeIds: $storeIds,
+            categoryIds: $categoryIds,
             purchaseDateFrom: $dateFrom,
             purchaseDateTo: $dateTo,
             amountFromMinorUnits: '100',
@@ -38,8 +38,8 @@ final class ExpenseHistoryFiltersTest extends TestCase
         self::assertNotSame(
             $filters->fingerprint(),
             new ExpenseHistoryFilters(
-                storeId: $storeId,
-                categoryId: $categoryId,
+                storeIds: $storeIds,
+                categoryIds: $categoryIds,
                 purchaseDateFrom: $dateFrom,
                 purchaseDateTo: $dateTo,
                 amountFromMinorUnits: '101',
@@ -50,6 +50,18 @@ final class ExpenseHistoryFiltersTest extends TestCase
         self::assertNotSame(
             new ExpenseHistoryFilters()->fingerprint(),
             $filters->fingerprint(),
+        );
+        self::assertSame(
+            $filters->fingerprint(),
+            (new ExpenseHistoryFilters(
+                storeIds: array_reverse($storeIds),
+                categoryIds: array_reverse($categoryIds),
+                purchaseDateFrom: $dateFrom,
+                purchaseDateTo: $dateTo,
+                amountFromMinorUnits: '100',
+                amountToMinorUnits: '5000',
+                currency: 'PLN',
+            ))->fingerprint(),
         );
     }
 }

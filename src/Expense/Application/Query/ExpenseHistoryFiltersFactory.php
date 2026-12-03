@@ -9,8 +9,8 @@ final readonly class ExpenseHistoryFiltersFactory
     public function create(SearchExpensesQuery $query): ExpenseHistoryFilters
     {
         return new ExpenseHistoryFilters(
-            storeId: $query->storeId,
-            categoryId: $query->categoryId,
+            storeIds: $query->storeIds,
+            categoryIds: $query->categoryIds,
             purchaseDateFrom: $query->purchaseDateFrom,
             purchaseDateTo: $query->purchaseDateTo,
             amountFromMinorUnits: $query->amountFromMinorUnits,

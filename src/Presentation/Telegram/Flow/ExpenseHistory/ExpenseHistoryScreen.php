@@ -227,11 +227,15 @@ final readonly class ExpenseHistoryScreen
         ExpenseHistoryFilters $filters,
     ): array {
         $lines = [];
-        if ($filters->storeId !== null) {
-            $lines[] = $this->trans('expense.history.filters.store_active', $locale);
+        if ($filters->storeIds !== []) {
+            $lines[] = $this->trans('expense.history.filters.store_active', $locale, [
+                '%count%' => count($filters->storeIds),
+            ]);
         }
-        if ($filters->categoryId !== null) {
-            $lines[] = $this->trans('expense.history.filters.category_active', $locale);
+        if ($filters->categoryIds !== []) {
+            $lines[] = $this->trans('expense.history.filters.category_active', $locale, [
+                '%count%' => count($filters->categoryIds),
+            ]);
         }
         if ($filters->purchaseDateFrom !== null || $filters->purchaseDateTo !== null) {
             $lines[] = $this->dateFilterSummary($family, $locale, $filters);

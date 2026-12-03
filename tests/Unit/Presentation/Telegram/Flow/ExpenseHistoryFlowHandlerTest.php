@@ -52,13 +52,13 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     public function testSearchRenderingForwardsAllCombinedFilters(): void
     {
         $context = $this->createContext();
-        $storeId = StoreId::generate();
-        $categoryId = CategoryId::generate();
+        $storeIds = [StoreId::generate(), StoreId::generate()];
+        $categoryIds = [CategoryId::generate(), CategoryId::generate()];
         $dateFrom = new DateTimeImmutable('2024-06-05T00:00:00+00:00');
         $dateTo = new DateTimeImmutable('2024-06-07T23:59:59.999999+00:00');
         $filters = new ExpenseHistoryFilters(
-            storeId: $storeId,
-            categoryId: $categoryId,
+            storeIds: $storeIds,
+            categoryIds: $categoryIds,
             purchaseDateFrom: $dateFrom,
             purchaseDateTo: $dateTo,
             amountFromMinorUnits: '1025',
@@ -68,12 +68,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $page = new PaginationPage([], 1, 8, false, false, null, null, null);
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
-            static function (object $query) use ($context, $storeId, $categoryId, $dateFrom, $dateTo): bool {
+            static function (object $query) use ($context, $storeIds, $categoryIds, $dateFrom, $dateTo): bool {
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
                 self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
                 self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
-                self::assertTrue($query->storeId?->equals($storeId));
-                self::assertTrue($query->categoryId?->equals($categoryId));
+                self::assertEquals($storeIds, $query->storeIds);
+                self::assertEquals($categoryIds, $query->categoryIds);
                 self::assertSame($dateFrom, $query->purchaseDateFrom);
                 self::assertSame($dateTo, $query->purchaseDateTo);
                 self::assertSame('1025', $query->amountFromMinorUnits);
@@ -93,8 +93,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
 
         $savedState = $states->get($context->telegramUserId);
         self::assertNotNull($savedState);
-        self::assertTrue($savedState->filters->storeId?->equals($storeId));
-        self::assertTrue($savedState->filters->categoryId?->equals($categoryId));
+        self::assertEquals($storeIds, $savedState->filters->storeIds);
+        self::assertEquals($categoryIds, $savedState->filters->categoryIds);
         self::assertSame('EUR', $savedState->filters->currency);
     }
 
@@ -179,7 +179,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $family = $this->createFamily();
         $item = $this->createItem();
         $storeId = StoreId::generate();
-        $filters = new ExpenseHistoryFilters(storeId: $storeId, currency: 'USD');
+        $filters = new ExpenseHistoryFilters(storeIds: [$storeId], currency: 'USD');
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $state = ExpenseHistoryInteractionState::forPage($family->getId(), 111, 501, $page, $filters);
 
@@ -205,7 +205,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $context = $this->createContext();
         $item = $this->createItem('Market <One>', 'Food & drinks');
         $storeId = StoreId::generate();
-        $filters = new ExpenseHistoryFilters(storeId: $storeId, currency: 'USD');
+        $filters = new ExpenseHistoryFilters(storeIds: [$storeId], currency: 'USD');
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
@@ -268,8 +268,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         self::assertTrue($queries[0]->familyId->equals($context->activeFamily->getId()));
         self::assertInstanceOf(SearchExpensesQuery::class, $queries[1]);
         self::assertSame('current-token', $queries[1]->cursorToken);
-        self::assertNotNull($queries[1]->storeId);
-        self::assertTrue($storeId->equals($queries[1]->storeId));
+        self::assertEquals([$storeId], $queries[1]->storeIds);
         self::assertSame([
             ['callback-open', null, false],
             ['callback-back', null, false],
@@ -336,7 +335,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         $context = $this->createContext();
         $item = $this->createItem();
-        $filters = new ExpenseHistoryFilters(storeId: $item->storeId);
+        $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
         $page = new PaginationPage([$item], 2, 8, true, true, 'previous-token', 'next-token', null);
         $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
@@ -355,8 +354,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                     throw new ExpenseNotFoundException((string) $item->expenseId);
                 }
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
-                self::assertNotNull($query->storeId);
-                self::assertTrue($item->storeId->equals($query->storeId));
+                self::assertEquals([$item->storeId], $query->storeIds);
 
                 return $page;
             },
@@ -389,11 +387,10 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
         self::assertInstanceOf(SearchExpensesQuery::class, $queries[1]);
         self::assertNull($queries[1]->cursorToken);
-        self::assertNotNull($queries[1]->storeId);
-        self::assertTrue($item->storeId->equals($queries[1]->storeId));
+        self::assertEquals([$item->storeId], $queries[1]->storeIds);
         $saved = UserInteractionState::fromArray(json_decode((string) $redis->serializedState, true, flags: JSON_THROW_ON_ERROR));
         self::assertNull($saved->data['current_cursor']);
-        self::assertSame((string) $item->storeId, $saved->data['filters']['store_id']);
+        self::assertSame([(string) $item->storeId], $saved->data['filters']['store_ids']);
     }
 
     public function testNonAuthorCannotUseAuthorActions(): void
@@ -445,7 +442,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $emptyPage = new PaginationPage([], 1, 8, false, false, null, null, null);
 
         $screen->render($context, $emptyPage, new ExpenseHistoryFilters());
-        $screen->render($context, $emptyPage, new ExpenseHistoryFilters(storeId: StoreId::generate()));
+        $screen->render($context, $emptyPage, new ExpenseHistoryFilters(storeIds: [StoreId::generate()]));
 
         self::assertStringContainsString('expense.history.empty', $sentTexts[0]);
         self::assertStringContainsString('expense.history.empty_filtered', $sentTexts[1]);

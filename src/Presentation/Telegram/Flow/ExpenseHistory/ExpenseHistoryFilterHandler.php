@@ -2,7 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
+use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -89,15 +91,15 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
             ExpenseHistoryAction::SELECT_STORE => $this->selectStore($context, $state, (string) $callback->value),
             ExpenseHistoryAction::SELECT_CATEGORY => $this->selectCategory($context, $state, (string) $callback->value),
             ExpenseHistoryAction::SELECT_CURRENCY => $this->selectCurrency($context, $state, (string) $callback->value),
-            ExpenseHistoryAction::CLEAR_STORE => $this->updateFilters(
+            ExpenseHistoryAction::CLEAR_STORE => $this->updateSelectorFilters(
                 $context,
                 $state,
-                $this->editingFilters($state)->withStoreId(null),
+                $this->editingFilters($state)->withStoreIds([]),
             ),
-            ExpenseHistoryAction::CLEAR_CATEGORY => $this->updateFilters(
+            ExpenseHistoryAction::CLEAR_CATEGORY => $this->updateSelectorFilters(
                 $context,
                 $state,
-                $this->editingFilters($state)->withCategoryId(null),
+                $this->editingFilters($state)->withCategoryIds([]),
             ),
             ExpenseHistoryAction::CLEAR_DATE => $this->clearDate($context, $state),
             ExpenseHistoryAction::CLEAR_AMOUNT => $this->clearAmount($context, $state),
@@ -149,7 +151,7 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
             $this->render($context, $state, $this->trans('expense.history.stale_action', $context));
             return;
         }
-        $this->updateFilters($context, $state, $this->editingFilters($state)->withStoreId($id));
+        $this->toggleStore($context, $state, $id);
     }
 
     private function selectCategory(
@@ -162,7 +164,7 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
             $this->render($context, $state, $this->trans('expense.history.stale_action', $context));
             return;
         }
-        $this->updateFilters($context, $state, $this->editingFilters($state)->withCategoryId($id));
+        $this->toggleCategory($context, $state, $id);
     }
 
     private function selectCurrency(
@@ -194,6 +196,55 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
         $this->render($context, $state->transitionTo(
             ExpenseHistoryView::FILTERS,
             $filters,
+            editingCurrency: $state->editingCurrency,
+        ));
+    }
+
+    private function toggleStore(
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryInteractionState $state,
+        StoreId $storeId,
+    ): void {
+        $filters = $this->editingFilters($state);
+        $storeIds = $filters->storeIds;
+        foreach ($storeIds as $index => $selectedId) {
+            if ($selectedId->equals($storeId)) {
+                unset($storeIds[$index]);
+                $this->updateSelectorFilters($context, $state, $filters->withStoreIds(array_values($storeIds)));
+                return;
+            }
+        }
+
+        $this->updateSelectorFilters($context, $state, $filters->withStoreIds([...$storeIds, $storeId]));
+    }
+
+    private function toggleCategory(
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryInteractionState $state,
+        CategoryId $categoryId,
+    ): void {
+        $filters = $this->editingFilters($state);
+        $categoryIds = $filters->categoryIds;
+        foreach ($categoryIds as $index => $selectedId) {
+            if ($selectedId->equals($categoryId)) {
+                unset($categoryIds[$index]);
+                $this->updateSelectorFilters($context, $state, $filters->withCategoryIds(array_values($categoryIds)));
+                return;
+            }
+        }
+
+        $this->updateSelectorFilters($context, $state, $filters->withCategoryIds([...$categoryIds, $categoryId]));
+    }
+
+    private function updateSelectorFilters(
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryInteractionState $state,
+        ExpenseHistoryFilters $filters,
+    ): void {
+        $this->render($context, $state->transitionTo(
+            $state->view,
+            $filters,
+            $state->selectorPage,
             editingCurrency: $state->editingCurrency,
         ));
     }

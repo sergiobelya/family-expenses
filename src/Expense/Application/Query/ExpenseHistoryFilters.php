@@ -11,9 +11,13 @@ final readonly class ExpenseHistoryFilters
 {
     public const string SORT_FINGERPRINT = 'purchase_date:desc,expense_id:desc';
 
+    /**
+     * @param list<StoreId> $storeIds
+     * @param list<CategoryId> $categoryIds
+     */
     public function __construct(
-        public ?StoreId $storeId = null,
-        public ?CategoryId $categoryId = null,
+        public array $storeIds = [],
+        public array $categoryIds = [],
         public ?DateTimeImmutable $purchaseDateFrom = null,
         public ?DateTimeImmutable $purchaseDateTo = null,
         public ?string $amountFromMinorUnits = null,
@@ -26,9 +30,14 @@ final readonly class ExpenseHistoryFilters
      */
     public function fingerprint(): string
     {
+        $storeIds = array_map(static fn(StoreId $id): string => $id->toRfc4122(), $this->storeIds);
+        $categoryIds = array_map(static fn(CategoryId $id): string => $id->toRfc4122(), $this->categoryIds);
+        sort($storeIds, SORT_STRING);
+        sort($categoryIds, SORT_STRING);
+
         return hash('sha256', json_encode([
-            'store' => $this->storeId?->toRfc4122(),
-            'category' => $this->categoryId?->toRfc4122(),
+            'stores' => $storeIds,
+            'categories' => $categoryIds,
             'purchase_date_from' => $this->purchaseDateFrom?->format('Y-m-d\TH:i:s.uP'),
             'purchase_date_to' => $this->purchaseDateTo?->format('Y-m-d\TH:i:s.uP'),
             'amount_from_minor_units' => $this->amountFromMinorUnits,
@@ -39,8 +48,8 @@ final readonly class ExpenseHistoryFilters
 
     public function isActive(): bool
     {
-        return $this->storeId !== null
-            || $this->categoryId !== null
+        return $this->storeIds !== []
+            || $this->categoryIds !== []
             || $this->purchaseDateFrom !== null
             || $this->purchaseDateTo !== null
             || ($this->amountFromMinorUnits !== null && $this->amountToMinorUnits !== null);
@@ -51,14 +60,16 @@ final readonly class ExpenseHistoryFilters
         return $this->amountFromMinorUnits !== null && $this->amountToMinorUnits !== null;
     }
 
-    public function withStoreId(?StoreId $storeId): self
+    /** @param list<StoreId> $storeIds */
+    public function withStoreIds(array $storeIds): self
     {
-        return clone($this, ['storeId' => $storeId]);
+        return clone($this, ['storeIds' => $storeIds]);
     }
 
-    public function withCategoryId(?CategoryId $categoryId): self
+    /** @param list<CategoryId> $categoryIds */
+    public function withCategoryIds(array $categoryIds): self
     {
-        return clone($this, ['categoryId' => $categoryId]);
+        return clone($this, ['categoryIds' => $categoryIds]);
     }
 
     public function withPurchaseDateRange(?DateTimeImmutable $from, ?DateTimeImmutable $to): self
