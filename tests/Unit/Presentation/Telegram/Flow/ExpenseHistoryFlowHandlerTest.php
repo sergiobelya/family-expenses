@@ -44,6 +44,15 @@ use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsPresenter;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDeleteScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDeleteHandler;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryAmountRangeParser;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDateRangeParser;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterCallbackValidator;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterHandler;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterKeyboard;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterOptionValidator;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterScreen;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterStaleCallbackHandler;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterTextHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ParseExpenseHistoryCallback;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterHandlerInterface;
@@ -63,6 +72,7 @@ use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSessionValidator;
 use App\Presentation\Telegram\Pagination\TelegramPaginationKeyboard;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
+use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
 use PHPUnit\Framework\TestCase;
 use Predis\Client;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -1272,6 +1282,284 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         self::assertSame(['draft_id' => 'current-draft'], $savedState->data);
     }
 
+    public function testCompleteHistoryFilterEditAndDeleteJourneyPreservesCardAndState(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            $context->user->getId(),
+            true,
+            $item->allocations,
+        );
+        $historyPage = new PaginationPage([$item], 1, 8, false, false, null, null, null);
+        $emptyPage = new PaginationPage([], 1, 8, false, false, null, null, null);
+        $deleted = false;
+        $queries = [];
+        $searchCount = 0;
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::exactly(7))->method('dispatchQuery')->willReturnCallback(
+            static function (object $query) use (&$queries, &$searchCount, &$details, $context, $historyPage, $emptyPage): object {
+                $queries[] = $query;
+                if ($query instanceof GetExpenseHistoryQuery) {
+                    self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+
+                    return $historyPage;
+                }
+                if ($query instanceof SearchExpensesQuery) {
+                    ++$searchCount;
+                    self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                    self::assertSame('2026-03-10', $query->purchaseDateFrom?->format('Y-m-d'));
+                    self::assertSame('2026-03-10', $query->purchaseDateTo?->format('Y-m-d'));
+
+                    if ($searchCount === 1) {
+                        return $historyPage;
+                    }
+
+                    return $emptyPage;
+                }
+                if ($query instanceof GetExpenseDetailsQuery) {
+                    self::assertTrue($query->expenseId->equals($details->expenseId));
+                    self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+
+                    return $details;
+                }
+
+                throw new \LogicException('Unexpected query dispatched in the full Expense History journey.');
+            },
+        );
+        $messageBus->expects(self::exactly(2))->method('dispatchCommand')->willReturnCallback(
+            static function (object $command) use (&$deleted, &$details, $context): null {
+                if ($command instanceof EditExpenseCommand) {
+                    self::assertTrue($command->expenseId->equals($details->expenseId));
+                    self::assertTrue($command->familyId->equals($context->activeFamily->getId()));
+                    self::assertSame('2026-03-11', $command->purchaseDate->format('Y-m-d'));
+                    $details = new ExpenseDetails(
+                        $details->expenseId,
+                        $details->storeId,
+                        $details->storeName,
+                        $details->amount,
+                        $details->currency,
+                        $command->purchaseDate,
+                        $details->authorUserId,
+                        $details->isAuthor,
+                        $details->allocations,
+                    );
+
+                    return null;
+                }
+                if ($command instanceof DeleteExpenseCommand) {
+                    self::assertTrue($command->expenseId->equals($details->expenseId));
+                    self::assertTrue($command->familyId->equals($context->activeFamily->getId()));
+                    $deleted = true;
+
+                    return null;
+                }
+
+                throw new \LogicException('Unexpected command dispatched in the full Expense History journey.');
+            },
+        );
+
+        $redis = new ExpenseHistoryTestRedisClient();
+        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $translator = $this->createTranslator();
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $editedCards = [];
+        $telegram->expects(self::once())->method('sendMessage')->willReturn(['result' => ['message_id' => 501]]);
+        $telegram->expects(self::exactly(10))->method('answerCallbackQuery')->willReturn(true);
+        $telegram->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$editedCards): int {
+                $editedCards[] = ['message_id' => $messageId, 'text' => $text, 'keyboard' => $replyMarkup];
+
+                return $messageId;
+            },
+        );
+
+        $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
+        $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
+        $detailsPresenter = new ExpenseDetailsPresenter($messageBus, $detailsScreen);
+        $filterScreen = new ExpenseHistoryFilterScreen(
+            $telegram,
+            $translator,
+            new MoneyAmountFormatter(),
+            new ExpenseHistoryFilterKeyboard($messageBus, $translator),
+            $states,
+        );
+        $filterHandler = $this->createActualFilterHandler(
+            messageBus: $messageBus,
+            telegram: $telegram,
+            pageRenderer: $pageRenderer,
+            filterScreen: $filterScreen,
+            states: $states,
+            translator: $translator,
+        );
+        $handler = new ExpenseHistoryFlowHandler(
+            $telegram,
+            $pageRenderer,
+            new ParseExpenseHistoryCallback(),
+            new ExpenseHistoryDetailsHandler($telegram, $detailsPresenter, $pageRenderer, $states),
+            $this->createActualEditHandler($messageBus, $telegram, $redis),
+            new ExpenseDeleteHandler(
+                $telegram,
+                $messageBus,
+                $detailsPresenter,
+                new ExpenseDeleteScreen($telegram, $translator, new MoneyAmountFormatter()),
+                $pageRenderer,
+                $states,
+                $translator,
+            ),
+            $filterHandler,
+            $translator,
+        );
+
+        $handler->handle($this->messageUpdate('/history'), $context);
+        $this->dispatchHistoryCallback($handler, $context, $redis, 'filters', CallbackActions::EXPENSE_HISTORY_FILTERS);
+        self::assertSame(ExpenseHistoryView::FILTERS, ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis))?->view);
+        $this->dispatchHistoryCallback($handler, $context, $redis, 'date', CallbackActions::EXPENSE_HISTORY_FILTER_DATE);
+        self::assertTrue($handler->supports(
+            $this->messageUpdate('2026-03-10'),
+            $context,
+            $this->stateFromRedis($redis),
+        ));
+        $handler->handle($this->messageUpdate('2026-03-10'), $context, $this->stateFromRedis($redis));
+        $this->dispatchHistoryCallback($handler, $context, $redis, 'apply', CallbackActions::EXPENSE_HISTORY_APPLY_FILTERS);
+        $filteredState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertNotNull($filteredState);
+        self::assertSame(ExpenseHistoryView::PAGE, $filteredState->view);
+        self::assertTrue($filteredState->filters->isActive());
+
+        $this->dispatchHistoryCallback(
+            $handler,
+            $context,
+            $redis,
+            'open',
+            CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
+        );
+        $detailsCard = $editedCards[array_key_last($editedCards) ?? 0] ?? null;
+        self::assertNotNull($detailsCard);
+        $authorDetailsKeyboard = $detailsCard['keyboard']['inline_keyboard'];
+        self::assertSame(CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX . $item->expenseId->toRfc4122(), $authorDetailsKeyboard[0][0]['callback_data']);
+        self::assertSame(CallbackActions::EXPENSE_HISTORY_DELETE_PREFIX . $item->expenseId->toRfc4122(), $authorDetailsKeyboard[0][1]['callback_data']);
+
+        $this->dispatchHistoryCallback(
+            $handler,
+            $context,
+            $redis,
+            'edit',
+            CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX . $item->expenseId->toRfc4122(),
+        );
+        $editSession = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis))?->editSession;
+        self::assertNotNull($editSession);
+        $editCallbackData = new ExpenseEditCallbackData();
+        $this->dispatchHistoryCallback(
+            $handler,
+            $context,
+            $redis,
+            'edit-date',
+            $editCallbackData->forSession($editSession, 'date'),
+        );
+        $handler->handle($this->messageUpdate('2026-03-11'), $context, $this->stateFromRedis($redis));
+        $editSession = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis))?->editSession;
+        self::assertNotNull($editSession);
+        $this->dispatchHistoryCallback(
+            $handler,
+            $context,
+            $redis,
+            'review',
+            $editCallbackData->forSession($editSession, 'review'),
+        );
+        $editSession = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis))?->editSession;
+        self::assertNotNull($editSession);
+        self::assertSame(ExpenseEditView::REVIEW, $editSession->view);
+        $this->dispatchHistoryCallback(
+            $handler,
+            $context,
+            $redis,
+            'save',
+            $editCallbackData->forSession($editSession, 'save'),
+        );
+        self::assertNull(ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis))?->editSession);
+
+        $this->dispatchHistoryCallback(
+            $handler,
+            $context,
+            $redis,
+            'delete',
+            CallbackActions::EXPENSE_HISTORY_DELETE_PREFIX . $item->expenseId->toRfc4122(),
+        );
+        self::assertSame(
+            ExpenseHistoryView::DELETE_CONFIRMATION,
+            ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis))?->view,
+        );
+        $this->dispatchHistoryCallback($handler, $context, $redis, 'confirm-delete', CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM);
+
+        $finalState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertTrue($deleted);
+        self::assertNotNull($finalState);
+        self::assertSame(ExpenseHistoryView::PAGE, $finalState->view);
+        self::assertTrue($finalState->filters->isActive());
+        self::assertSame([], $finalState->expenseIds);
+        self::assertNull($finalState->pendingDeleteExpenseId);
+        self::assertCount(7, $queries);
+        self::assertCount(12, $editedCards);
+        self::assertSame([501], array_values(array_unique(array_column($editedCards, 'message_id'))));
+        $finalCard = array_pop($editedCards);
+        self::assertNotNull($finalCard);
+        self::assertStringContainsString('expense.history.delete.deleted', $finalCard['text']);
+    }
+
+    public function testExpenseDetailsHideEditAndDeleteControlsFromNonAuthor(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            UserId::generate(),
+            false,
+            $item->allocations,
+        );
+        $keyboard = [];
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$keyboard): int {
+                $keyboard = $replyMarkup['inline_keyboard'];
+
+                return $messageId;
+            },
+        );
+
+        (new ExpenseDetailsScreen($telegram, $this->createTranslator(), new MoneyAmountFormatter()))
+            ->render($context, $details, 501);
+
+        self::assertSame(1, count($keyboard));
+        self::assertCount(1, $keyboard[0]);
+        self::assertSame(
+            CallbackActions::EXPENSE_HISTORY_BACK,
+            $keyboard[0][0]['callback_data'],
+        );
+    }
 
     private function createScreen(TelegramApiClientInterface $telegram): ExpenseHistoryScreen
     {
@@ -1391,6 +1679,20 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
 
         return UserInteractionState::fromArray(
             json_decode($redis->serializedState, true, flags: JSON_THROW_ON_ERROR),
+        );
+    }
+
+    private function dispatchHistoryCallback(
+        ExpenseHistoryFlowHandler $handler,
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryTestRedisClient $redis,
+        string $queryId,
+        string $callbackData,
+    ): void {
+        $handler->handle(
+            $this->callbackUpdate($queryId, $callbackData, 501),
+            $context,
+            $this->stateFromRedis($redis),
         );
     }
 
@@ -1517,6 +1819,38 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $callbackHandler,
             $textHandler,
             $callbackData,
+            $translator,
+        );
+    }
+
+    private function createActualFilterHandler(
+        MessageBusDispatcherInterface $messageBus,
+        TelegramApiClientInterface $telegram,
+        ExpenseHistoryPageRenderer $pageRenderer,
+        ExpenseHistoryFilterScreen $filterScreen,
+        HistoryStateRepository $states,
+        TranslatorInterface $translator,
+    ): ExpenseHistoryFilterHandler {
+        return new ExpenseHistoryFilterHandler(
+            $telegram,
+            $pageRenderer,
+            $filterScreen,
+            new ExpenseHistoryFilterTextHandler(
+                $filterScreen,
+                new ExpenseHistoryDateRangeParser(new DateParser()),
+                new ExpenseHistoryAmountRangeParser(new AmountParser(new ExpenseAmountValidator())),
+                new CoreExceptionMapper(),
+                $translator,
+            ),
+            new ExpenseHistoryFilterCallbackValidator(),
+            new ExpenseHistoryFilterStaleCallbackHandler(
+                $telegram,
+                $states,
+                $pageRenderer,
+                $filterScreen,
+                $translator,
+            ),
+            new ExpenseHistoryFilterOptionValidator($messageBus),
             $translator,
         );
     }
