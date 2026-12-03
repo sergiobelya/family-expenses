@@ -112,6 +112,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
             if (str_starts_with($matches[1], 'page:')) {
                 $this->defaultCategoryScreen->renderDefaultCategoryPicker(
                     $context,
+                    $storeId,
                     (int) ($matches[2] ?? 0),
                     (string) ($state?->data['query'] ?? ''),
                 );

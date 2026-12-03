@@ -249,6 +249,73 @@ final class CatalogFlowHandlerTest extends TestCase
         self::assertContains('catalog:def-cat:set:' . $category->getId(), $callbackData);
     }
 
+    public function testDefaultCategoryPickerPaginationPreservesStoreIdAndSearchQuery(): void
+    {
+        $family = Family::create(
+            'Smiths',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('USD'),
+            CurrencyCode::fromString('USD'),
+        );
+        $user = new User(123456);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $userId = UserId::generate();
+        $store = Store::create($family->getId(), StoreName::fromString('Market'), $userId);
+        $storeUuid = $store->getId()->toUuid();
+        $state = new UserInteractionState(123456, CatalogFlowUtils::FLOW_NAME, 'default_category', [
+            'store_id' => (string) $storeUuid,
+            'query' => 'groceries',
+        ]);
+        $categories = array_map(
+            static fn(int $index): Category => Category::create($family->getId(), 'Groceries ' . $index, $userId),
+            range(1, 24),
+        );
+        $repository = $this->createMock(CatalogRepositoryInterface::class);
+        $repository->expects(self::once())
+            ->method('findStore')
+            ->with($family->getId(), $store->getId())
+            ->willReturn($store);
+        $repository->expects(self::once())
+            ->method('findCategories')
+            ->with($family->getId())
+            ->willReturn($categories);
+        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $members->expects(self::once())
+            ->method('isMember')
+            ->with($family->getId(), $user->getId())
+            ->willReturn(true);
+        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states->method('get')->willReturn(null);
+        $states->expects(self::once())
+            ->method('set')
+            ->with(self::callback(static function (UserInteractionState $savedState) use ($storeUuid): bool {
+                self::assertSame((string) $storeUuid, $savedState->data['store_id']);
+                self::assertSame('groceries', $savedState->data['query']);
+                self::assertSame(2, $savedState->data['page']);
+
+                return true;
+            }));
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
+        $telegram->expects(self::once())
+            ->method('sendMessage')
+            ->willReturn(['ok' => true, 'result' => ['message_id' => 10]]);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
+        $handler = $this->createHandler($repository, $members, $states, $telegram, $translator);
+        $update = TelegramUpdate::fromArray([
+            'update_id' => 6,
+            'callback_query' => [
+                'id' => 'callback-id',
+                'from' => ['id' => 123456],
+                'message' => ['message_id' => 9, 'chat' => ['id' => 111]],
+                'data' => 'catalog:def-cat:page:2',
+            ],
+        ]);
+
+        $handler->handle($update, $context, $state);
+    }
+
     public function testStoreMenuOpensFamilyScopedStoreList(): void
     {
         $family = Family::create(
