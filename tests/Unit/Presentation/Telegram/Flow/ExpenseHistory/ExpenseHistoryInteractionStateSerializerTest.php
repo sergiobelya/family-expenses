@@ -10,6 +10,9 @@ use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryView;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditAllocation;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSession;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditView;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -78,6 +81,97 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
         self::assertSame([$storeIds[0]->toRfc4122()], $restored->selectorOptionIds);
         self::assertSame(1, $restored->selectorPage);
         self::assertSame('EUR', $restored->editingCurrency);
+    }
+
+    public function testRoundTripsEditSessionWithoutLosingHistoryPage(): void
+    {
+        $familyId = FamilyId::generate();
+        $expenseId = ExpenseId::generate();
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
+        $session = new ExpenseEditSession(
+            token: 'abcdef123456abcdef123456',
+            expenseId: $expenseId,
+            storeId: $storeId,
+            storeName: 'Market',
+            amount: '42.50',
+            currency: 'EUR',
+            purchaseDate: new \DateTimeImmutable('2026-03-10T12:00:00+00:00'),
+            allocations: [new ExpenseEditAllocation($categoryId, 'Groceries', '42.50')],
+            view: ExpenseEditView::ALLOCATION_AMOUNT,
+            revision: 4,
+            allocationIndex: 0,
+        );
+        $state = new ExpenseHistoryInteractionState(
+            familyId: $familyId,
+            chatId: 111,
+            cardMessageId: 501,
+            pageNumber: 2,
+            pageSize: 8,
+            previousCursor: 'previous',
+            nextCursor: 'next',
+            expenseIds: [$expenseId],
+            filters: new ExpenseHistoryFilters(categoryIds: [$categoryId]),
+            currentCursor: 'current',
+            editSession: $session,
+        );
+
+        $restored = ExpenseHistoryInteractionState::fromUserState($state->toUserState(123456));
+
+        self::assertNotNull($restored);
+        self::assertSame(ExpenseHistoryView::PAGE, $restored->view);
+        self::assertSame(2, $restored->pageNumber);
+        self::assertSame('current', $restored->currentCursor);
+        self::assertSame([$categoryId->toRfc4122()], array_map(
+            static fn(CategoryId $id): string => $id->toRfc4122(),
+            $restored->filters->categoryIds,
+        ));
+        self::assertNotNull($restored->editSession);
+        self::assertTrue($expenseId->equals($restored->editSession->expenseId));
+        self::assertSame(ExpenseEditView::ALLOCATION_AMOUNT, $restored->editSession->view);
+        self::assertSame('42.50', $restored->editSession->allocations[0]->amount);
+    }
+
+    public function testRejectsEditSessionPointingAtANonexistentAllocation(): void
+    {
+        $familyId = FamilyId::generate();
+        $expenseId = ExpenseId::generate();
+        $session = new ExpenseEditSession(
+            token: 'abcdef123456abcdef123456',
+            expenseId: $expenseId,
+            storeId: StoreId::generate(),
+            storeName: 'Market',
+            amount: '20.00',
+            currency: 'EUR',
+            purchaseDate: new \DateTimeImmutable('2026-03-10T12:00:00+00:00'),
+            allocations: [new ExpenseEditAllocation(CategoryId::generate(), 'Groceries', '20.00')],
+            view: ExpenseEditView::ALLOCATION_AMOUNT,
+            allocationIndex: 0,
+        );
+        $state = new ExpenseHistoryInteractionState(
+            familyId: $familyId,
+            chatId: 111,
+            cardMessageId: 501,
+            pageNumber: 1,
+            pageSize: 8,
+            previousCursor: null,
+            nextCursor: null,
+            expenseIds: [$expenseId],
+            filters: new ExpenseHistoryFilters(),
+            editSession: $session,
+        );
+        $serialized = $state->toUserState(123456);
+        $data = $serialized->data;
+        $data['edit_session']['allocation_index'] = 7;
+        $invalid = new UserInteractionState(
+            telegramUserId: $serialized->telegramUserId,
+            flow: $serialized->flow,
+            step: $serialized->step,
+            data: $data,
+            updatedAt: $serialized->updatedAt,
+        );
+
+        self::assertNull(ExpenseHistoryInteractionState::fromUserState($invalid));
     }
 
     public function testRestoresLegacyPagePayloadWithDefaultsForNewFields(): void

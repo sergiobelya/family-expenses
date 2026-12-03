@@ -12,6 +12,7 @@ use App\Core\Domain\ValueObject\{
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
+use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\{
     Expense,
     ExpenseAllocation,
@@ -38,6 +39,7 @@ final readonly class EditExpenseHandler
         private StoreRepositoryInterface $storeRepository,
         private CategoryRepositoryInterface $categoryRepository,
         private ExpenseAllocationCountValidator $allocationCountValidator,
+        private ExpenseAmountValidator $amountValidator,
         private ExpenseAuthorizationService $authorization,
     ) {}
 
@@ -52,7 +54,8 @@ final readonly class EditExpenseHandler
         $currency = $this->assertCurrencyCode($command->currency);
         /** @var numeric-string $totalAmountStr */
         $totalAmountStr = $command->amount;
-        $totalAmount = MoneyAmount::fromDecimal($totalAmountStr, $currency);
+        $totalAmount = MoneyAmount::fromDecimalWithValidation($totalAmountStr, $currency);
+        $this->amountValidator->validate($totalAmount);
 
         $store = $this->assertStoreExists($command->familyId, $command->storeId);
         $categories = $this->assertCategoriesExist($command->familyId, $command->allocations);
@@ -129,7 +132,8 @@ final readonly class EditExpenseHandler
             $category = $categories[(string) $item->categoryId];
             /** @var numeric-string $itemAmount */
             $itemAmount = $item->amount;
-            $amount = MoneyAmount::fromDecimal($itemAmount, $currency);
+            $amount = MoneyAmount::fromDecimalWithValidation($itemAmount, $currency);
+            $this->amountValidator->validate($amount);
             $result[] = new ExpenseAllocation($category, $amount);
         }
         return $result;

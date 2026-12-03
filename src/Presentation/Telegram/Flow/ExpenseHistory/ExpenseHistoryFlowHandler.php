@@ -21,6 +21,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         private ExpenseHistoryPageRenderer $pageRenderer,
         private ParseExpenseHistoryCallback $parseExpenseHistoryCallback,
         private ExpenseHistoryDetailsHandler $detailsHandler,
+        private ExpenseEditHandlerInterface $editHandler,
         private ExpenseHistoryFilterHandlerInterface $filterHandler,
         private TranslatorInterface $translator,
     ) {}
@@ -44,7 +45,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             || $update->text === null
             || str_starts_with(trim($update->text), '/')
             || $historyState === null
-            || !$historyState->view->awaitsTextInput()
+            || (!$historyState->view->awaitsTextInput() && !$historyState->editSession?->view->awaitsTextInput())
             || !$historyState->familyId->equals($context->activeFamily->getId())
             || $historyState->chatId !== $context->chatId
         ) {
@@ -80,6 +81,10 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             $this->filterHandler->handleText($update, $context, $historyState);
             return;
         }
+        if ($historyState?->editSession !== null && $historyState->editSession->view->awaitsTextInput()) {
+            $this->editHandler->handleText($update, $context, $historyState);
+            return;
+        }
 
         $this->showFirstPage($context, null, new ExpenseHistoryFilters());
     }
@@ -90,6 +95,12 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         ?ExpenseHistoryInteractionState $state,
         bool $stateBelongsToAnotherFlow,
     ): void {
+        if ($this->editHandler->supportsCallback($update->callbackData)) {
+            $this->editHandler->handleCallback($update, $context, $state);
+
+            return;
+        }
+
         $callback = ($this->parseExpenseHistoryCallback)($update->callbackData);
         if ($callback === null) {
             $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
@@ -124,7 +135,12 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
 
             return;
         }
-        if (in_array($callback->action, [ExpenseHistoryAction::EDIT, ExpenseHistoryAction::DELETE], true)
+        if ($callback->action === ExpenseHistoryAction::EDIT && $callback->expenseId !== null) {
+            $this->editHandler->start($update, $context, $callback->expenseId, $state);
+
+            return;
+        }
+        if ($callback->action === ExpenseHistoryAction::DELETE
             && $callback->expenseId !== null) {
             $this->detailsHandler->handleAuthorAction(
                 $update,

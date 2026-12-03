@@ -33,6 +33,7 @@ final readonly class ExpenseHistoryInteractionState
         public int $selectorPage = 0,
         public array $selectorOptionIds = [],
         public ?string $editingCurrency = null,
+        public ?ExpenseEditSession $editSession = null,
     ) {}
 
     /**
@@ -113,6 +114,11 @@ final readonly class ExpenseHistoryInteractionState
     public function withCardMessageId(int $messageId): self
     {
         return clone($this, ['cardMessageId' => $messageId]);
+    }
+
+    public function withEditSession(?ExpenseEditSession $editSession): self
+    {
+        return clone($this, ['editSession' => $editSession]);
     }
 
     /**

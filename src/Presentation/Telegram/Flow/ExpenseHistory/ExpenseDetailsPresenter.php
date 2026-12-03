@@ -21,15 +21,21 @@ final readonly class ExpenseDetailsPresenter
         TelegramFamilyMemberContext $context,
         ExpenseId $expenseId,
         ?int $messageId,
+        ?string $noticeKey = null,
     ): ?int {
-        $details = $this->find($context, $expenseId);
+        $details = $this->getDetails($context, $expenseId);
 
-        return $details === null ? null : $this->screen->render($context, $details, $messageId);
+        return $details === null ? null : $this->screen->render($context, $details, $messageId, $noticeKey);
+    }
+
+    public function getDetails(TelegramFamilyMemberContext $context, ExpenseId $expenseId): ?ExpenseDetails
+    {
+        return $this->find($context, $expenseId);
     }
 
     public function isAuthor(TelegramFamilyMemberContext $context, ExpenseId $expenseId): ?bool
     {
-        return $this->find($context, $expenseId)?->isAuthor;
+        return $this->getDetails($context, $expenseId)?->isAuthor;
     }
 
     private function find(TelegramFamilyMemberContext $context, ExpenseId $expenseId): ?ExpenseDetails

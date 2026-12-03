@@ -57,6 +57,9 @@ final readonly class ExpenseHistoryInteractionStateSerializer
                 'selector_page' => $state->selectorPage,
                 'selector_option_ids' => $state->selectorOptionIds,
                 'editing_currency' => $state->editingCurrency,
+                'edit_session' => $state->editSession === null
+                    ? null
+                    : ExpenseEditSessionSerializer::serialize($state->editSession),
             ],
         );
     }
@@ -76,6 +79,10 @@ final readonly class ExpenseHistoryInteractionStateSerializer
         $selectorPage = $data['selector_page'] ?? 0;
         $selectorOptionIds = $data['selector_option_ids'] ?? [];
         $editingCurrency = $data['editing_currency'] ?? null;
+        $editSessionData = $data['edit_session'] ?? null;
+        $editSession = $editSessionData === null || !is_array($editSessionData)
+            ? null
+            : ExpenseEditSessionSerializer::restore($editSessionData);
         if (
             $filters === null
             || $expenseIds === null
@@ -84,6 +91,7 @@ final readonly class ExpenseHistoryInteractionStateSerializer
             || $selectorPage < 0
             || !self::isStringList($selectorOptionIds)
             || ($editingCurrency !== null && !is_string($editingCurrency))
+            || ($editSessionData !== null && ($editSession === null || $view !== ExpenseHistoryView::PAGE))
         ) {
             return null;
         }
@@ -104,6 +112,7 @@ final readonly class ExpenseHistoryInteractionStateSerializer
             selectorPage: $selectorPage,
             selectorOptionIds: $selectorOptionIds,
             editingCurrency: $editingCurrency,
+            editSession: $editSession,
         );
     }
 

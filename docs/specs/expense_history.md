@@ -70,15 +70,14 @@ Show the fields from Business Requirements §6.5: store, purchase date, original
 
 Open an edit card populated with the saved values. The original expense remains unchanged until confirmation.
 
-**Edit controls:** `🏪 Store` · `💰 Amount / currency` · `🏷 Categories` · `📅 Date` · `✍️ Exchange rate` when source and reporting currencies differ · `✅ Review changes` · `✖️ Cancel`.
+**Phase 2 controls:** `🏪 Store` · `💰 Amount / currency` · `🏷 Categories` · `📅 Date` · `✅ Review changes` · `✖️ Cancel`. Conversion review and rate entry are deferred to Phase 3 (System Design §§2, 8).
 
-- Reuse input patterns from Add expense states AE-03–AE-12 and its [amount](add_expense.md#61-amount), [date](add_expense.md#63-purchase-date), [category allocation](add_expense.md#64-category-allocation), and [manual rate](add_expense.md#65-manual-exchange-rate) validation. Apply saved-expense edit rules from Business Requirements §6.6 and conversion rules from Business Requirements §§7.2–7.5.
+- Reuse input patterns from Add expense states AE-03–AE-12 and its [amount](add_expense.md#61-amount), [date](add_expense.md#63-purchase-date), and [category allocation](add_expense.md#64-category-allocation) validation.
 - Changing the store does not silently replace the expense's existing category allocation. Category changes are explicit; allocations must reconcile before saving (Business Requirements §6.4).
 - Editing an amount may keep an existing allocation split open for adjustment. Do not save incomplete or unreconciled allocations.
-- An on-demand display conversion is not a saved rate and cannot be reused. For amount-only edits, retain and recalculate only an applicable saved rate; currency/date changes require a new lookup or manual rate and clear any prior manual rate. A reporting-currency change requires a refreshed conversion and another review (Business Requirements §6.6). If no rate is available, show that conversion is unavailable and offer `Save without conversion`.
-- When the expense currency equals the current reporting currency, omit the conversion and do not create a conversion record.
-- Review shows the proposed values and conversion result. **Review controls:** `✅ Save changes` · `✏️ Continue editing` · `✖️ Cancel`. Save applies the edit; Continue returns to the edit card; Cancel discards the edit session and returns to the unchanged expense card.
-- Revalidate membership, authorship, fields, store/category family ownership, and conversion against current settings before saving. Persist the expense, allocations, and any required available conversion atomically (NFR §3). If membership or authorship is no longer valid, stop editing and return to history with an access message.
+- Phase 2 edits only the original expense fields and allocations; it does not calculate, create, retain, or supersede `ExpenseConversion` records. Apply the conversion policies in Business Requirements §§6.6, 7.2–7.5 when conversion editing is implemented in Phase 3.
+- Review shows the proposed original values. **Review controls:** `✅ Save changes` · `✏️ Continue editing` · `✖️ Cancel`. Save applies the edit; Continue returns to the edit card; Cancel discards the edit session and returns to the unchanged expense card.
+- Revalidate membership, authorship, fields, current family settings, and store/category family ownership before saving. Persist the expense and allocations synchronously and atomically (NFR §3). If membership or authorship is no longer valid, stop editing and return to history with an access message.
 - On success, refresh HS-03 from persisted data and show `Expense updated.` On a validation or save error, keep the edit session and explain what needs attention.
 
 ### HS-05 — Delete confirmation
@@ -101,4 +100,4 @@ Text: `Delete this expense? It will be removed from history and reports.`
 
 ## 5. Coverage
 
-- Cover paginated history, combined filters, expense details, author-only editing/deletion, conversion display and edit behavior, family switching, and recovery from unavailable expenses. Business rules and security constraints remain in the linked requirements.
+- Cover paginated history, combined filters, expense details, author-only editing/deletion, Phase 2 original-currency editing, family switching, and recovery from unavailable expenses. Phase 3 owns conversion display and edit behavior. Business rules and security constraints remain in the linked requirements.

@@ -26,8 +26,9 @@ final readonly class ExpenseDetailsScreen
         TelegramFamilyMemberContext $context,
         ExpenseDetails $details,
         ?int $messageId,
+        ?string $noticeKey = null,
     ): int {
-        $text = $this->buildText($context->activeFamily, $context->language, $details);
+        $text = $this->buildText($context->activeFamily, $context->language, $details, $noticeKey);
         $keyboard = $this->buildKeyboard($details, $context->language);
         if ($messageId === null) {
             return $this->sendNewCard($context->chatId, $text, $keyboard);
@@ -42,7 +43,7 @@ final readonly class ExpenseDetailsScreen
         );
     }
 
-    private function buildText(Family $family, string $locale, ExpenseDetails $details): string
+    private function buildText(Family $family, string $locale, ExpenseDetails $details, ?string $noticeKey): string
     {
         $amount = $this->amountFormatter->format($details->amount, $details->currency, $locale);
         $reportingAmount = $this->reportingAmount($family, $locale, $details, $amount);
@@ -62,6 +63,10 @@ final readonly class ExpenseDetailsScreen
         ];
         $this->appendAllocations($lines, $details, $locale);
         $lines[] = $reportingAmount;
+        if ($noticeKey !== null) {
+            $lines[] = '';
+            $lines[] = $this->trans($noticeKey, $locale);
+        }
 
         return implode("\n", $lines);
     }
