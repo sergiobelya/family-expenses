@@ -6,9 +6,10 @@ use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
-use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Application\Currency;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
+use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
@@ -132,13 +133,21 @@ final readonly class ExpenseHistoryFilterKeyboard
         TelegramFamilyMemberContext $context,
         ExpenseHistoryInteractionState $state,
     ): ExpenseHistoryFilterKeyboardResult {
-        $currencies = CurrencyCode::supportedCodes();
+        /** @var list<Currency> $currencies */
+        $currencies = $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $context->language,
+        ));
         $page = $this->page($state->selectorPage, count($currencies), self::CURRENCY_PAGE_SIZE);
         $items = array_slice($currencies, $page * self::CURRENCY_PAGE_SIZE, self::CURRENCY_PAGE_SIZE);
         $keyboard = new InlineKeyboardBuilder();
         foreach ($items as $index => $currency) {
-            $id = $currency;
-            $label = $currency === $state->editingCurrency ? '✓ ' . $currency : $currency;
+            $id = $currency->code;
+            $label = $currency->code . ' — ' . $currency->localizedName;
+            if ($id === $state->editingCurrency) {
+                $label = '✓ ' . $label;
+            }
             $keyboard->button($label, CallbackActions::EXPENSE_HISTORY_FILTER_CURRENCY_PREFIX . $id);
             if ($index % 3 === 2) {
                 $keyboard->row();
@@ -148,7 +157,11 @@ final readonly class ExpenseHistoryFilterKeyboard
         $this->appendPageButtons($keyboard, $context, 'currency', $page, count($currencies), self::CURRENCY_PAGE_SIZE);
         $keyboard->row()->button($this->trans('expense.history.filters.back', $context), CallbackActions::EXPENSE_HISTORY_FILTER_BACK);
 
-        return new ExpenseHistoryFilterKeyboardResult($keyboard->toArray(), $items, $page);
+        return new ExpenseHistoryFilterKeyboardResult(
+            $keyboard->toArray(),
+            array_map(static fn(Currency $currency): string => $currency->code, $items),
+            $page,
+        );
     }
 
     private function buildDateInput(TelegramFamilyMemberContext $context): ExpenseHistoryFilterKeyboardResult

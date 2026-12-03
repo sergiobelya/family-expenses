@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Expense\Infrastructure\Persistence\Doctrine\Repository;
 use App\Core\Application\Pagination\PaginationCursorStoreInterface;
 use App\Core\Application\Pagination\PaginationRequest;
 use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
@@ -86,5 +87,43 @@ final class DoctrineExpenseHistoryReadRepositoryTest extends TestCase
         self::assertSame([], $page->items);
         self::assertSame(1, $page->pageNumber);
         self::assertNull($page->totalCount);
+    }
+
+    public function testFindCurrenciesByLastPurchaseReturnsOnlyActiveFamilyCurrenciesInLastUseOrder(): void
+    {
+        $familyId = FamilyId::generate();
+        $connection = $this->createMock(Connection::class);
+        $result = $this->createMock(Result::class);
+        $connection->expects(self::once())
+            ->method('executeQuery')
+            ->willReturnCallback(function (string $sql, array $parameters) use ($familyId, $result): Result {
+                self::assertStringContainsString('e.family_id = CAST(:familyId AS UUID)', $sql);
+                self::assertStringContainsString('e.deleted_at IS NULL', $sql);
+                self::assertStringContainsString('GROUP BY e.currency', $sql);
+                self::assertStringContainsString('ORDER BY MAX(e.purchase_date) DESC, e.currency ASC', $sql);
+                self::assertSame(['familyId' => (string) $familyId], $parameters);
+
+                return $result;
+            });
+        $result->expects(self::once())->method('fetchAllAssociative')->willReturn([
+            ['currency' => 'EUR'],
+            ['currency' => 'PLN'],
+        ]);
+        $paginator = new DoctrineDbalKeysetPaginator(
+            $connection,
+            $this->createMock(PaginationCursorStoreInterface::class),
+            new ArrayAdapter(),
+            new DoctrineKeysetQueryBuilder($connection),
+        );
+        $repository = new DoctrineExpenseHistoryReadRepository(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $paginator,
+        );
+
+        self::assertEquals(
+            [CurrencyCode::fromString('EUR'), CurrencyCode::fromString('PLN')],
+            $repository->findCurrenciesByLastPurchase($familyId),
+        );
     }
 }

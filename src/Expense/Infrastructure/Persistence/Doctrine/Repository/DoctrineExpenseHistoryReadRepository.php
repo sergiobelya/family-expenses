@@ -9,6 +9,7 @@ use App\Core\Application\Pagination\PaginationRequest;
 use App\Core\Application\Pagination\PaginationScope;
 use App\Core\Application\Pagination\PaginationSortDirection;
 use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
@@ -67,6 +68,27 @@ final readonly class DoctrineExpenseHistoryReadRepository implements ExpenseHist
             $page->nextCursor,
             $page->totalCount,
         );
+    }
+
+    /**
+     * @return list<CurrencyCode>
+     */
+    #[\Override]
+    public function findCurrenciesByLastPurchase(FamilyId $familyId): array
+    {
+        $rows = $this->connection->executeQuery(
+            <<<'SQL'
+                SELECT e.currency
+                FROM expenses AS e
+                WHERE e.family_id = CAST(:familyId AS UUID)
+                  AND e.deleted_at IS NULL
+                GROUP BY e.currency
+                ORDER BY MAX(e.purchase_date) DESC, e.currency ASC
+                SQL,
+            ['familyId' => (string) $familyId],
+        )->fetchAllAssociative();
+
+        return array_map(static fn(array $row): CurrencyCode => CurrencyCode::fromString((string) $row['currency']), $rows);
     }
 
     private function buildCandidateQuery(ExpenseHistoryFilters $filters): QueryBuilder

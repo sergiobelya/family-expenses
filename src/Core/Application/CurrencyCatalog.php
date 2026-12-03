@@ -22,6 +22,18 @@ final readonly class CurrencyCatalog
     }
 
     /**
+     * @param list<CurrencyCode> $codes
+     * @return list<Currency>
+     */
+    public function forCodes(array $codes, string $locale): array
+    {
+        return array_map(
+            fn(CurrencyCode $code): Currency => new Currency($code->value, $this->name($code->value, $locale)),
+            $codes,
+        );
+    }
+
+    /**
      * @return list<Currency>
      */
     public function search(string $query, string $locale): array

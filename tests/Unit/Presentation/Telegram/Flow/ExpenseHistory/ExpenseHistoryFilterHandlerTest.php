@@ -7,6 +7,7 @@ use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Catalog\Domain\ValueObject\StoreName;
+use App\Core\Application\Currency;
 use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
@@ -14,6 +15,7 @@ use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
+use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
 use App\Expense\Application\Query\SearchExpensesQuery;
 use App\Family\Domain\Entity\Family;
@@ -171,6 +173,33 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         self::assertNotNull($doneState);
         self::assertSame(ExpenseHistoryView::FILTERS, $doneState->view);
         self::assertEquals([$category->getId(), $secondCategory->getId()], $doneState->editingFilters?->categoryIds);
+    }
+
+    public function testCurrencySelectorUsesOnlyRecentlyUsedCurrenciesInQueryOrder(): void
+    {
+        $context = $this->createContext();
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
+            static function (object $query) use ($context): bool {
+                self::assertInstanceOf(GetExpenseCurrenciesByLastPurchaseQuery::class, $query);
+                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
+                self::assertSame($context->language, $query->locale);
+
+                return true;
+            },
+        ))->willReturn([new Currency('EUR', 'Euro'), new Currency('PLN', 'Polish zloty')]);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(
+            static fn(string $id, array $parameters = [], ?string $domain = null, ?string $locale = null): string => $id,
+        );
+        $state = $this->createState($context, ExpenseHistoryView::CURRENCY_SELECTOR, new ExpenseHistoryFilters());
+
+        $result = new ExpenseHistoryFilterKeyboard($messageBus, $translator)->build($context, $state);
+
+        self::assertSame(['EUR', 'PLN'], $result->optionIds);
+        $buttons = array_merge(...$result->keyboard['inline_keyboard']);
+        self::assertSame('EUR — Euro', $buttons[0]['text']);
     }
 
     public function testApplyCommitsEditingFiltersAndPersistsTheResultsPage(): void
