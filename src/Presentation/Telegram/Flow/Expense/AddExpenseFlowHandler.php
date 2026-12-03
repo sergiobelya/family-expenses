@@ -5,8 +5,8 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Presentation\Telegram\CallbackActions;
-use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
@@ -34,7 +34,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if (str_starts_with($update->callbackData ?? '', CallbackActions::EXPENSE_PREFIX)) {
             return true;
@@ -70,8 +70,11 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         if ($update->isCallbackQuery()) {
             $this->callbackHandler->handle(
                 $update,
@@ -133,7 +136,6 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
 
         $this->screen->showUnexpectedInput($context, $session);
     }
-
 
     private function saveSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {

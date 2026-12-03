@@ -62,6 +62,7 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         TelegramFamilyMemberContext $context,
         ExpenseId $expenseId,
         ExpenseHistoryAction $action,
+        ?ExpenseHistoryInteractionState $state = null,
     ): void {
         if ($update->callbackQueryId === null) {
             return;
@@ -69,12 +70,18 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         $isAuthor = $this->detailsPresenter->isAuthor($context, $expenseId);
         $this->answerAuthorAction($update, $context, $action, $isAuthor);
         if ($isAuthor === null) {
-            $this->renderUnavailableFromState($update, $context);
+            $messageId = $update->callbackMessageId;
+            if ($messageId !== null) {
+                $this->renderUnavailable($context, $state, $messageId);
+            }
         }
     }
 
-    public function handleBack(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handleBack(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?ExpenseHistoryInteractionState $state = null,
+    ): void {
         if ($update->callbackQueryId === null) {
             return;
         }
@@ -83,7 +90,6 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         if ($messageId === null) {
             return;
         }
-        $state = $this->stateRepository->get($context->telegramUserId);
         if ($state !== null && $state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)) {
             $this->restoreHistoryPage($context, $state, $messageId);
             return;
@@ -111,17 +117,6 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         );
     }
 
-    private function renderUnavailableFromState(
-        TelegramUpdate $update,
-        TelegramFamilyMemberContext $context,
-    ): void {
-        $state = $this->stateRepository->get($context->telegramUserId);
-        $messageId = $update->callbackMessageId;
-        if ($messageId === null) {
-            return;
-        }
-        $this->renderUnavailable($context, $state, $messageId);
-    }
 
     private function renderUnavailable(
         TelegramFamilyMemberContext $context,

@@ -5,9 +5,9 @@ namespace App\Presentation\Telegram\Flow;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Context\TelegramUserContextResolver;
-use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
@@ -45,34 +45,18 @@ readonly class TelegramUpdateRouter
             $this->stateRepository->clear($context->telegramUserId);
         }
 
-        foreach ($this->handlers as $handler) {
-            if ($handler instanceof InterceptingFamilyContextFlowHandlerInterface) {
-                if (!$context instanceof TelegramFamilyMemberContext) {
-                    continue;
-                }
-                try {
-                    if ($handler->supports($update, $context)) {
-                        $handler->handle($update, $context);
-                        return;
-                    }
-                    if (!$handler->tryHandle($update, $context)) {
-                        continue;
-                    }
-                } catch (Throwable $e) {
-                    $this->handleUnhandledException($context, $e);
-                }
-                return;
-            }
+        $state = $this->stateRepository->get($context->telegramUserId);
 
+        foreach ($this->handlers as $handler) {
             if ($handler instanceof FamilyContextFlowHandlerInterface) {
                 if (!$context instanceof TelegramFamilyMemberContext) {
                     continue;
                 }
-                if (!$handler->supports($update, $context)) {
+                if (!$handler->supports($update, $context, $state)) {
                     continue;
                 }
                 try {
-                    $handler->handle($update, $context);
+                    $handler->handle($update, $context, $state);
                 } catch (Throwable $e) {
                     $this->handleUnhandledException($context, $e);
                 }
@@ -80,11 +64,11 @@ readonly class TelegramUpdateRouter
             }
 
             if ($handler instanceof UserContextFlowHandlerInterface) {
-                if (!$handler->supports($update, $context)) {
+                if (!$handler->supports($update, $context, $state)) {
                     continue;
                 }
                 try {
-                    $handler->handle($update, $context);
+                    $handler->handle($update, $context, $state);
                 } catch (Throwable $e) {
                     $this->handleUnhandledException($context, $e);
                 }

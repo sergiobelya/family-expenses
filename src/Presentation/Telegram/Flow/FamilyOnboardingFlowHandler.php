@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow;
 
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -18,7 +19,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if ($context instanceof TelegramFamilyMemberContext) {
             return false;
@@ -36,7 +37,7 @@ final readonly class FamilyOnboardingFlowHandler implements UserContextFlowHandl
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramUserContext $context): void
+    public function handle(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): void
     {
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);

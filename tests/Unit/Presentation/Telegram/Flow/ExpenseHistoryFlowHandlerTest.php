@@ -108,7 +108,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $this->assertHistoryCommandOpensPage('History');
     }
 
-    public function testAwaitedTextInputIsHandledAfterOneStateRead(): void
+    public function testAwaitedTextInputUsesProvidedStateWithoutReadingRedis(): void
     {
         $context = $this->createContext();
         $page = new PaginationPage([], 1, 8, false, false, null, null, null);
@@ -134,10 +134,10 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
         $update = $this->messageUpdate('2025-01-02');
 
-        self::assertFalse($handler->supports($update, $context));
+        $state = $pendingState->toUserState($context->telegramUserId);
+        self::assertTrue($handler->supports($update, $context, $state));
+        $handler->handle($update, $context, $state);
         self::assertSame(0, $redis->getCalls);
-        self::assertTrue($handler->tryHandle($update, $context));
-        self::assertSame(1, $redis->getCalls);
     }
 
     public function testRendersEscapedHistoryRowsAndSharedCursorNavigation(): void
@@ -257,12 +257,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-open',
             CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
         $handler->handle($this->callbackUpdate(
             'callback-back',
             CallbackActions::EXPENSE_HISTORY_BACK,
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
 
         self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
         self::assertTrue($queries[0]->familyId->equals($context->activeFamily->getId()));
@@ -381,7 +381,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-open',
             CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
 
         self::assertStringContainsString('expense.history.unavailable', $historyText);
         self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
@@ -421,7 +421,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-edit',
             CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX . $item->expenseId->toRfc4122(),
             501,
-        ), $context);
+        ), $context, null);
     }
 
     public function testEmptyHistoryAndFilteredEmptyStatesExposeExpectedControls(): void
@@ -507,7 +507,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-next',
             CallbackActions::EXPENSE_HISTORY_NEXT_PREFIX . 'next-token',
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
 
         self::assertInstanceOf(GetExpenseHistoryQuery::class, $queries[0]);
         self::assertNull($queries[0]->cursorToken);
@@ -560,7 +560,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-expired',
             CallbackActions::EXPENSE_HISTORY_NEXT_PREFIX . 'next-token',
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
 
         self::assertSame('next-token', $requests[0]->cursorToken);
         self::assertNull($requests[1]->cursorToken);
@@ -617,7 +617,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-old-family',
             CallbackActions::EXPENSE_HISTORY_NEXT_PREFIX . 'old-token',
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
 
         self::assertTrue($queries[0]->familyId->equals($activeFamily->getId()));
         self::assertStringContainsString('Taylor Family', $editedText);
@@ -651,7 +651,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'callback-old-history',
             CallbackActions::EXPENSE_HISTORY_NEXT_PREFIX . 'old-token',
             501,
-        ), $context);
+        ), $context, $this->stateFromRedis($redis));
 
         $savedState = UserInteractionState::fromArray(
             json_decode((string) $redis->serializedState, true, flags: JSON_THROW_ON_ERROR),
@@ -769,6 +769,17 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         return $redis;
     }
 
+    private function stateFromRedis(ExpenseHistoryTestRedisClient $redis): ?UserInteractionState
+    {
+        if ($redis->serializedState === null) {
+            return null;
+        }
+
+        return UserInteractionState::fromArray(
+            json_decode($redis->serializedState, true, flags: JSON_THROW_ON_ERROR),
+        );
+    }
+
     private function createHandler(
         MessageBusDispatcherInterface $messageBus,
         TelegramApiClientInterface $telegram,
@@ -795,7 +806,6 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $telegram,
             $pageRenderer,
             new ParseExpenseHistoryCallback(),
-            $states,
             $detailsHandler,
             $filterHandler,
             $translator,
@@ -824,8 +834,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $handler = $this->createHandler($messageBus, $telegram, $redis, $filterHandler);
         $update = $this->messageUpdate($command);
 
-        self::assertTrue($handler->supports($update, $context));
-        $handler->handle($update, $context);
+        $state = $pendingState->toUserState($context->telegramUserId);
+        self::assertTrue($handler->supports($update, $context, $state));
+        $handler->handle($update, $context, $state);
         self::assertSame(0, $redis->getCalls);
 
         $restored = ExpenseHistoryInteractionState::fromUserState(UserInteractionState::fromArray(

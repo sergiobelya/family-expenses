@@ -4,60 +4,68 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Application\Pagination\StalePaginationCursorException;
 use App\Core\Domain\ValueObject\ExpenseId;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
-use App\Presentation\Telegram\Flow\InterceptingFamilyContextFlowHandlerInterface;
+use App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyContextFlowHandlerInterface
+final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandlerInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private ExpenseHistoryPageRenderer $pageRenderer,
         private ParseExpenseHistoryCallback $parseExpenseHistoryCallback,
-        private ExpenseHistoryInteractionStateRepository $stateRepository,
         private ExpenseHistoryDetailsHandler $detailsHandler,
         private ExpenseHistoryFilterHandlerInterface $filterHandler,
         private TranslatorInterface $translator,
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
-    {
-        return ($update->callbackQueryId !== null && str_starts_with(
+    public function supports(
+        TelegramUpdate $update,
+        TelegramUserContext $context,
+        ?UserInteractionState $state = null,
+    ): bool {
+        if (($update->callbackQueryId !== null && str_starts_with(
             $update->callbackData ?? '',
             CallbackActions::EXPENSE_HISTORY_PREFIX,
-        )) || $this->isHistoryCommand($update, $context);
-    }
-
-    #[\Override]
-    public function tryHandle(TelegramUpdate $update, TelegramFamilyMemberContext $context): bool
-    {
-        if ($update->text === null || str_starts_with(trim($update->text), '/')) {
-            return false;
+        )) || $this->isHistoryCommand($update, $context)) {
+            return true;
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
-        if ($state === null || !$state->view->awaitsTextInput()
-            || !$state->familyId->equals($context->activeFamily->getId())
-            || $state->chatId !== $context->chatId) {
+        $historyState = ExpenseHistoryInteractionState::fromUserState($state);
+        if (
+            !$context instanceof TelegramFamilyMemberContext
+            || $update->text === null
+            || str_starts_with(trim($update->text), '/')
+            || $historyState === null
+            || !$historyState->view->awaitsTextInput()
+            || !$historyState->familyId->equals($context->activeFamily->getId())
+            || $historyState->chatId !== $context->chatId
+        ) {
             return false;
         }
-
-        $this->filterHandler->handleText($update, $context, $state);
 
         return true;
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
+        $historyState = ExpenseHistoryInteractionState::fromUserState($state);
+        $stateBelongsToAnotherFlow = $state !== null
+            && $state->flow !== ExpenseHistoryInteractionState::FLOW;
+
         if ($update->isCallbackQuery()) {
-            $this->handleCallback($update, $context);
+            $this->handleCallback($update, $context, $historyState, $stateBelongsToAnotherFlow);
 
             return;
         }
@@ -68,20 +76,23 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
             return;
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
-        if ($state !== null && $state->view->awaitsTextInput()) {
-            $this->filterHandler->handleText($update, $context, $state);
+        if ($historyState !== null && $historyState->view->awaitsTextInput()) {
+            $this->filterHandler->handleText($update, $context, $historyState);
             return;
         }
 
         $this->showFirstPage($context, null, new ExpenseHistoryFilters());
     }
 
-    private function handleCallback(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    private function handleCallback(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?ExpenseHistoryInteractionState $state,
+        bool $stateBelongsToAnotherFlow,
+    ): void {
         $callback = ($this->parseExpenseHistoryCallback)($update->callbackData);
         if ($callback === null) {
-            $this->handleStaleCallback($update, $context, $this->stateRepository->get($context->telegramUserId));
+            $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
 
             return;
         }
@@ -91,44 +102,51 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
                 $update,
                 $context,
                 $callback,
-                $this->stateRepository->get($context->telegramUserId),
+                $state,
             );
 
             return;
         }
 
         if ($callback->action === ExpenseHistoryAction::CLEAR_FILTERS) {
-            $this->clearFilters($update, $context);
+            $this->clearFilters($update, $context, $state, $stateBelongsToAnotherFlow);
 
             return;
         }
 
         if ($callback->action === ExpenseHistoryAction::OPEN) {
-            $this->openExpense($update, $context, $callback->expenseId);
+            $this->openExpense($update, $context, $callback->expenseId, $state, $stateBelongsToAnotherFlow);
 
             return;
         }
         if ($callback->action === ExpenseHistoryAction::BACK) {
-            $this->detailsHandler->handleBack($update, $context);
+            $this->detailsHandler->handleBack($update, $context, $state);
 
             return;
         }
         if (in_array($callback->action, [ExpenseHistoryAction::EDIT, ExpenseHistoryAction::DELETE], true)
             && $callback->expenseId !== null) {
-            $this->detailsHandler->handleAuthorAction($update, $context, $callback->expenseId, $callback->action);
+            $this->detailsHandler->handleAuthorAction(
+                $update,
+                $context,
+                $callback->expenseId,
+                $callback->action,
+                $state,
+            );
 
             return;
         }
 
-        $this->navigate($update, $context, $callback);
+        $this->navigate($update, $context, $callback, $state, $stateBelongsToAnotherFlow);
     }
 
     private function navigate(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         ExpenseHistoryCallback $callback,
+        ?ExpenseHistoryInteractionState $state,
+        bool $stateBelongsToAnotherFlow,
     ): void {
-        $state = $this->stateRepository->get($context->telegramUserId);
         $cursor = $callback->cursor;
         $messageId = $update->callbackMessageId;
         if (
@@ -139,7 +157,7 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
             || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
             || !$state->matchesCursor($callback->action, $cursor)
         ) {
-            $this->handleStaleCallback($update, $context, $state);
+            $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
 
             return;
         }
@@ -179,8 +197,9 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         ?ExpenseId $expenseId,
+        ?ExpenseHistoryInteractionState $state,
+        bool $stateBelongsToAnotherFlow,
     ): void {
-        $state = $this->stateRepository->get($context->telegramUserId);
         $messageId = $update->callbackMessageId;
         if (
             $expenseId === null
@@ -190,7 +209,7 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
             || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
             || !$state->containsExpense($expenseId)
         ) {
-            $this->handleStaleCallback($update, $context, $state);
+            $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
 
             return;
         }
@@ -199,9 +218,12 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
         $this->detailsHandler->openFromHistory($context, $expenseId, $state, $messageId);
     }
 
-    private function clearFilters(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
-        $state = $this->stateRepository->get($context->telegramUserId);
+    private function clearFilters(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?ExpenseHistoryInteractionState $state,
+        bool $stateBelongsToAnotherFlow,
+    ): void {
         $messageId = $update->callbackMessageId;
         if (
             $state === null
@@ -209,7 +231,7 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
             || $messageId === null
             || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
         ) {
-            $this->handleStaleCallback($update, $context, $state);
+            $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
 
             return;
         }
@@ -222,6 +244,7 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         ?ExpenseHistoryInteractionState $state = null,
+        bool $stateBelongsToAnotherFlow = false,
     ): void {
         $this->answer($update, $this->trans('expense.history.stale_action', $context), true);
 
@@ -230,10 +253,7 @@ final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyCont
             return;
         }
 
-        if (
-            $state === null
-            && $this->stateRepository->belongsToAnotherFlow($context->telegramUserId)
-        ) {
+        if ($state === null && $stateBelongsToAnotherFlow) {
             return;
         }
 

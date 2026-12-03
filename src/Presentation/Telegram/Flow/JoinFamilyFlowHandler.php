@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Family\Application\Command\JoinFamilyByInvitationCommand;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Exception\InvitationExpiredException;
@@ -37,7 +38,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if ($update->text !== null && preg_match('#^/start\s+invite_([a-zA-Z0-9_\-]+)$#', trim($update->text))) {
             return true;
@@ -51,7 +52,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramUserContext $context): void
+    public function handle(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): void
     {
         $callbackData = $update->callbackData;
         if ($update->isCallbackQuery()) {

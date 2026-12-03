@@ -63,9 +63,9 @@ final readonly class ExpenseHistoryInteractionState
         );
     }
 
-    public static function fromUserState(UserInteractionState $state): ?self
+    public static function fromUserState(?UserInteractionState $state): ?self
     {
-        return ExpenseHistoryInteractionStateSerializer::restore($state);
+        return $state === null ? null : ExpenseHistoryInteractionStateSerializer::restore($state);
     }
 
     public function toUserState(int $telegramUserId): UserInteractionState

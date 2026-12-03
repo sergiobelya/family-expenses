@@ -96,7 +96,7 @@ final class CatalogFlowHandlerTest extends TestCase
             ->with($family->getId(), $user->getId())
             ->willReturn(true);
         $states = $this->createMock(UserInteractionStateRepository::class);
-        $states->expects(self::once())->method('get')->willReturn(null);
+        $states->expects(self::never())->method('get');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
         $telegram->expects(self::never())->method('sendMessage');
@@ -115,7 +115,7 @@ final class CatalogFlowHandlerTest extends TestCase
         ]);
 
         self::assertTrue($handler->supports($update, $context));
-        $handler->handle($update, $context);
+        $handler->handle($update, $context, null);
     }
 
     public function testSimilarNameConfirmationProcessesWarningStateAsExplicitConfirmation(): void
@@ -153,7 +153,7 @@ final class CatalogFlowHandlerTest extends TestCase
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())->method('isMember')->with($family->getId(), $user->getId())->willReturn(true);
         $states = $this->createMock(UserInteractionStateRepository::class);
-        $states->expects(self::once())->method('get')->with(123456)->willReturn($state);
+        $states->expects(self::never())->method('get');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
         $translator = $this->createMock(TranslatorInterface::class);
@@ -180,7 +180,7 @@ final class CatalogFlowHandlerTest extends TestCase
             ],
         ]);
 
-        $handler->handle($update, $context);
+        $handler->handle($update, $context, $state);
     }
 
     public function testDefaultCategoryPickerUsesSearchableInlineSelector(): void
