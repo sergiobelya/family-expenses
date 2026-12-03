@@ -1682,6 +1682,64 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
     }
 
+    public function testEditAllocationWithNoAmountShowsZeroOnClickableButton(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::never())->method('dispatchQuery');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')
+            ->with('open-allocations', null, false)
+            ->willReturn(true);
+        $keyboard = [];
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$keyboard): int {
+                $keyboard = $replyMarkup;
+
+                return $messageId;
+            },
+        );
+        $session = new ExpenseEditSession(
+            token: 'abcdef123456abcdef123456',
+            expenseId: $item->expenseId,
+            storeId: $item->storeId,
+            storeName: $item->storeName,
+            amount: $item->amount,
+            currency: $item->currency,
+            purchaseDate: $item->purchaseDate,
+            allocations: [new ExpenseEditAllocation(null, null, null)],
+        );
+        $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            ExpenseHistoryPageRenderer::PAGE_SIZE,
+            $item->expenseId,
+        )->withEditSession($session);
+        $callbackData = new ExpenseEditCallbackData();
+        $handler = $this->createActualEditHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
+
+        $handler->handleCallback(
+            $this->callbackUpdate('open-allocations', $callbackData->forSession($session, 'allocations'), 501),
+            $context,
+            $state,
+        );
+
+        $amountButton = $keyboard['inline_keyboard'][1][0];
+        self::assertSame('0.00 USD', $amountButton['text']);
+        self::assertSame(
+            $callbackData->forSession($session->transition(ExpenseEditView::CATEGORIES), 'aa:0'),
+            $amountButton['callback_data'],
+        );
+    }
+
     public function testEditSaveLogsUnexpectedCommandFailure(): void
     {
         $context = $this->createContext();

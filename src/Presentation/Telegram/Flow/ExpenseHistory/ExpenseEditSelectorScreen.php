@@ -164,7 +164,7 @@ final readonly class ExpenseEditSelectorScreen
         foreach ($session->allocations as $index => $allocation) {
             $name = $allocation->categoryName ?? $this->trans($context, 'expense.history.edit.category_missing');
             $amount = $allocation->amount === null
-                ? '—'
+                ? $this->amount('0', $session->currency, $context->language)
                 : $this->amount($allocation->amount, $session->currency, $context->language);
             $keyboard->row()->button($this->truncate($name), $this->callbackData->forSession($session, 'ar:' . $index));
             $keyboard->row()->button($amount, $this->callbackData->forSession($session, 'aa:' . $index))
