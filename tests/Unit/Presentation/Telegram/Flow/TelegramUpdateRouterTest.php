@@ -3,12 +3,17 @@
 namespace App\Tests\Unit\Presentation\Telegram\Flow;
 
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
+use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Context\TelegramUserContextResolver;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface;
+use App\Presentation\Telegram\Flow\InterceptingFamilyContextFlowHandlerInterface;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
 use App\Presentation\Telegram\Flow\UserContextFlowHandlerInterface;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
@@ -111,6 +116,96 @@ class TelegramUpdateRouterTest extends TestCase
                 'message_id' => 11,
                 'chat' => ['id' => 111],
                 'text' => 'family name input',
+            ],
+        ]));
+    }
+
+    public function testInterceptingFamilyHandlerCanConsumeTextAfterSupportsLookup(): void
+    {
+        $family = Family::create(
+            'Smith Family',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('USD'),
+            CurrencyCode::fromString('USD'),
+        );
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            $family,
+        );
+        $contextResolver = $this->createMock(TelegramUserContextResolver::class);
+        $contextResolver->method('resolve')->willReturn($context);
+        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository->expects(self::never())->method('clear');
+
+        $handler = $this->createMock(InterceptingFamilyContextFlowHandlerInterface::class);
+        $handler->expects(self::once())->method('supports')->willReturn(false);
+        $handler->expects(self::once())->method('tryHandle')->willReturn(true);
+        $handler->expects(self::never())->method('handle');
+
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
+        $router = new TelegramUpdateRouter(
+            $contextResolver,
+            $stateRepository,
+            new MainMenuKeyboard($translator),
+            $this->createMock(TelegramApiClientInterface::class),
+            new MapExceptionToTranslatableMessage([]),
+            $translator,
+            $this->createMock(LoggerInterface::class),
+            [$handler],
+        );
+
+        $router->route(TelegramUpdate::fromArray([
+            'update_id' => 4,
+            'message' => [
+                'message_id' => 13,
+                'chat' => ['id' => 111],
+                'text' => 'date input',
+            ],
+        ]));
+    }
+
+    public function testInterceptingFamilyHandlerUsesRegularRouteWhenSupported(): void
+    {
+        $family = Family::create(
+            'Smith Family',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('USD'),
+            CurrencyCode::fromString('USD'),
+        );
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            $family,
+        );
+        $contextResolver = $this->createMock(TelegramUserContextResolver::class);
+        $contextResolver->method('resolve')->willReturn($context);
+        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository->expects(self::never())->method('clear');
+
+        $handler = $this->createMock(InterceptingFamilyContextFlowHandlerInterface::class);
+        $handler->expects(self::once())->method('supports')->willReturn(true);
+        $handler->expects(self::never())->method('tryHandle');
+        $handler->expects(self::once())->method('handle');
+
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
+        $router = new TelegramUpdateRouter(
+            $contextResolver,
+            $stateRepository,
+            new MainMenuKeyboard($translator),
+            $this->createMock(TelegramApiClientInterface::class),
+            new MapExceptionToTranslatableMessage([]),
+            $translator,
+            $this->createMock(LoggerInterface::class),
+            [$handler],
+        );
+
+        $router->route(TelegramUpdate::fromArray([
+            'update_id' => 5,
+            'message' => [
+                'message_id' => 14,
+                'chat' => ['id' => 111],
+                'text' => '/history',
             ],
         ]));
     }

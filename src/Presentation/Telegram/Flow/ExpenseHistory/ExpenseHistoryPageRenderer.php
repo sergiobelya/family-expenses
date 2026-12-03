@@ -7,6 +7,7 @@ use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
+use App\Expense\Application\Query\SearchExpensesQuery;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use UnexpectedValueException;
 
@@ -27,7 +28,7 @@ final readonly class ExpenseHistoryPageRenderer
         ?int $messageId,
         ?string $noticeKey = null,
     ): int {
-        $page = $this->loadPage($context, $cursor);
+        $page = $this->loadPage($context, $cursor, $filters);
         $cardMessageId = $this->screen->render($context, $page, $filters, $messageId, $noticeKey);
         $state = ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
@@ -45,14 +46,14 @@ final readonly class ExpenseHistoryPageRenderer
     /**
      * @return PaginationPage<ExpenseHistoryItem>
      */
-    private function loadPage(TelegramFamilyMemberContext $context, ?string $cursor): PaginationPage
-    {
-        $page = $this->messageBusDispatcher->dispatchQuery(new GetExpenseHistoryQuery(
-            familyId: $context->activeFamily->getId(),
-            requestedByUserId: $context->user->getId(),
-            pageSize: self::PAGE_SIZE,
-            cursorToken: $cursor,
-        ));
+    private function loadPage(
+        TelegramFamilyMemberContext $context,
+        ?string $cursor,
+        ExpenseHistoryFilters $filters,
+    ): PaginationPage {
+        $page = $filters->isActive()
+            ? $this->searchPage($context, $filters, $cursor)
+            : $this->historyPage($context, $cursor);
         if (!$page instanceof PaginationPage) {
             throw new UnexpectedValueException('The expense history query must return a paginated result.');
         }
@@ -60,4 +61,35 @@ final readonly class ExpenseHistoryPageRenderer
         /** @var PaginationPage<ExpenseHistoryItem> $page */
         return $page;
     }
+
+    private function historyPage(TelegramFamilyMemberContext $context, ?string $cursor): mixed
+    {
+        return $this->messageBusDispatcher->dispatchQuery(new GetExpenseHistoryQuery(
+            familyId: $context->activeFamily->getId(),
+            requestedByUserId: $context->user->getId(),
+            pageSize: self::PAGE_SIZE,
+            cursorToken: $cursor,
+        ));
+    }
+
+    private function searchPage(
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryFilters $filters,
+        ?string $cursor,
+    ): mixed {
+        return $this->messageBusDispatcher->dispatchQuery(new SearchExpensesQuery(
+            familyId: $context->activeFamily->getId(),
+            requestedByUserId: $context->user->getId(),
+            pageSize: self::PAGE_SIZE,
+            cursorToken: $cursor,
+            storeId: $filters->storeId,
+            categoryId: $filters->categoryId,
+            purchaseDateFrom: $filters->purchaseDateFrom,
+            purchaseDateTo: $filters->purchaseDateTo,
+            amountFromMinorUnits: $filters->amountFromMinorUnits,
+            amountToMinorUnits: $filters->amountToMinorUnits,
+            currency: $filters->hasAmountRange() ? $filters->currency : null,
+        ));
+    }
+
 }

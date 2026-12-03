@@ -3,6 +3,8 @@
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Application\Pagination\PaginationPage;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
 use App\Family\Domain\Entity\Family;
@@ -98,6 +100,7 @@ final readonly class ExpenseHistoryScreen
         if ($this->filtersAreActive($filters)) {
             $lines[] = '';
             $lines[] = $this->trans('expense.history.filters.active', $locale);
+            array_push($lines, ...$this->filterSummaryLines($family, $locale, $filters));
         }
 
         $lines[] = '';
@@ -214,13 +217,64 @@ final readonly class ExpenseHistoryScreen
 
     private function filtersAreActive(ExpenseHistoryFilters $filters): bool
     {
-        return $filters->storeId !== null
-            || $filters->categoryId !== null
-            || $filters->purchaseDateFrom !== null
-            || $filters->purchaseDateTo !== null
-            || $filters->amountFromMinorUnits !== null
-            || $filters->amountToMinorUnits !== null
-            || $filters->currency !== null;
+        return $filters->isActive();
+    }
+
+    /** @return list<string> */
+    private function filterSummaryLines(
+        Family $family,
+        string $locale,
+        ExpenseHistoryFilters $filters,
+    ): array {
+        $lines = [];
+        if ($filters->storeId !== null) {
+            $lines[] = $this->trans('expense.history.filters.store_active', $locale);
+        }
+        if ($filters->categoryId !== null) {
+            $lines[] = $this->trans('expense.history.filters.category_active', $locale);
+        }
+        if ($filters->purchaseDateFrom !== null || $filters->purchaseDateTo !== null) {
+            $lines[] = $this->dateFilterSummary($family, $locale, $filters);
+        }
+        if ($filters->hasAmountRange() && $filters->currency !== null) {
+            $lines[] = $this->amountFilterSummary($locale, $filters);
+        }
+
+        return $lines;
+    }
+
+    private function dateFilterSummary(
+        Family $family,
+        string $locale,
+        ExpenseHistoryFilters $filters,
+    ): string {
+        $from = $filters->purchaseDateFrom === null
+            ? $this->trans('expense.history.filters.any_date', $locale)
+            : $this->formatDate($filters->purchaseDateFrom, $family, $locale);
+        $to = $filters->purchaseDateTo === null
+            ? $this->trans('expense.history.filters.any_date', $locale)
+            : $this->formatDate($filters->purchaseDateTo, $family, $locale);
+
+        return $this->trans('expense.history.filters.date_range', $locale, [
+            '%{from}' => $from,
+            '%{to}' => $to,
+        ]);
+    }
+
+    private function amountFilterSummary(string $locale, ExpenseHistoryFilters $filters): string
+    {
+        $currency = $filters->currency;
+        if ($currency === null || $filters->amountFromMinorUnits === null || $filters->amountToMinorUnits === null) {
+            return '';
+        }
+
+        $from = MoneyAmount::fromInt((int) $filters->amountFromMinorUnits, CurrencyCode::fromString($currency));
+        $to = MoneyAmount::fromInt((int) $filters->amountToMinorUnits, CurrencyCode::fromString($currency));
+
+        return $this->trans('expense.history.filters.amount_range', $locale, [
+            '%{from}' => $this->amountFormatter->format($from->toDecimalString(), $currency, $locale),
+            '%{to}' => $this->amountFormatter->format($to->toDecimalString(), $currency, $locale),
+        ]);
     }
 
     /**

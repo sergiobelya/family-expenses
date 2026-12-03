@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Presentation\Telegram\Flow\ExpenseHistory;
+
+use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\ExpenseId;
+use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\StoreId;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Expense\Application\Query\ExpenseHistoryFilters;
+use DateTimeImmutable;
+use Throwable;
+
+final readonly class ExpenseHistoryInteractionStateSerializer
+{
+    public static function restore(UserInteractionState $state): ?ExpenseHistoryInteractionState
+    {
+        if ($state->flow !== ExpenseHistoryInteractionState::FLOW) {
+            return null;
+        }
+
+        $view = ExpenseHistoryView::tryFrom($state->step);
+        if ($view === null) {
+            return null;
+        }
+
+        try {
+            return self::restorePayload($state, $view);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    public static function serialize(ExpenseHistoryInteractionState $state, int $telegramUserId): UserInteractionState
+    {
+        return new UserInteractionState(
+            telegramUserId: $telegramUserId,
+            flow: ExpenseHistoryInteractionState::FLOW,
+            step: $state->view->value,
+            data: [
+                'family_id' => $state->familyId->toRfc4122(),
+                'chat_id' => $state->chatId,
+                'card_message_id' => $state->cardMessageId,
+                'page_number' => $state->pageNumber,
+                'page_size' => $state->pageSize,
+                'previous_cursor' => $state->previousCursor,
+                'next_cursor' => $state->nextCursor,
+                'current_cursor' => $state->currentCursor,
+                'expense_ids' => array_map(
+                    static fn(ExpenseId $id): string => $id->toRfc4122(),
+                    $state->expenseIds,
+                ),
+                'filters' => self::filtersToArray($state->filters),
+                'editing_filters' => $state->editingFilters === null
+                    ? null
+                    : self::filtersToArray($state->editingFilters),
+                'selector_page' => $state->selectorPage,
+                'selector_option_ids' => $state->selectorOptionIds,
+                'editing_currency' => $state->editingCurrency,
+            ],
+        );
+    }
+
+    private static function restorePayload(
+        UserInteractionState $state,
+        ExpenseHistoryView $view,
+    ): ?ExpenseHistoryInteractionState {
+        $data = $state->data;
+        if (!self::hasValidPageData($data) || !self::hasValidCursors($data)) {
+            return null;
+        }
+
+        $filters = self::restoreFilters($data['filters'] ?? null);
+        $editingFilters = self::restoreFilters($data['editing_filters'] ?? null);
+        $expenseIds = self::restoreExpenseIds($data['expense_ids'] ?? null);
+        $selectorPage = $data['selector_page'] ?? 0;
+        $selectorOptionIds = $data['selector_option_ids'] ?? [];
+        $editingCurrency = $data['editing_currency'] ?? null;
+        if (
+            $filters === null
+            || $expenseIds === null
+            || ($view !== ExpenseHistoryView::PAGE && $editingFilters === null)
+            || !is_int($selectorPage)
+            || $selectorPage < 0
+            || !self::isStringList($selectorOptionIds)
+            || ($editingCurrency !== null && !is_string($editingCurrency))
+        ) {
+            return null;
+        }
+
+        return new ExpenseHistoryInteractionState(
+            familyId: FamilyId::fromString($data['family_id']),
+            chatId: $data['chat_id'],
+            cardMessageId: $data['card_message_id'],
+            pageNumber: $data['page_number'],
+            pageSize: $data['page_size'],
+            previousCursor: $data['previous_cursor'],
+            nextCursor: $data['next_cursor'],
+            expenseIds: $expenseIds,
+            filters: $filters,
+            currentCursor: $data['current_cursor'] ?? null,
+            view: $view,
+            editingFilters: $editingFilters,
+            selectorPage: $selectorPage,
+            selectorOptionIds: $selectorOptionIds,
+            editingCurrency: $editingCurrency,
+        );
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function hasValidPageData(array $data): bool
+    {
+        return is_string($data['family_id'] ?? null)
+            && is_int($data['chat_id'] ?? null) && $data['chat_id'] > 0
+            && is_int($data['card_message_id'] ?? null) && $data['card_message_id'] > 0
+            && is_int($data['page_number'] ?? null) && $data['page_number'] > 0
+            && is_int($data['page_size'] ?? null) && $data['page_size'] > 0
+            && is_array($data['filters'] ?? null)
+            && is_array($data['expense_ids'] ?? null)
+            && array_is_list($data['expense_ids']);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function hasValidCursors(array $data): bool
+    {
+        return array_key_exists('previous_cursor', $data)
+            && ($data['previous_cursor'] === null || is_string($data['previous_cursor']))
+            && array_key_exists('next_cursor', $data)
+            && ($data['next_cursor'] === null || is_string($data['next_cursor']))
+            && (!array_key_exists('current_cursor', $data)
+                || $data['current_cursor'] === null
+                || is_string($data['current_cursor']));
+    }
+
+    /**
+     * @param mixed $value
+     * @return list<ExpenseId>|null
+     */
+    private static function restoreExpenseIds(mixed $value): ?array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            return null;
+        }
+
+        $ids = [];
+        foreach ($value as $id) {
+            if (!is_string($id)) {
+                return null;
+            }
+            $ids[] = ExpenseId::fromString($id);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private static function restoreFilters(mixed $value): ?ExpenseHistoryFilters
+    {
+        if ($value === null || !is_array($value) || !self::hasValidFilterData($value)) {
+            return null;
+        }
+
+        return new ExpenseHistoryFilters(
+            storeId: $value['store_id'] !== null ? StoreId::fromString($value['store_id']) : null,
+            categoryId: $value['category_id'] !== null ? CategoryId::fromString($value['category_id']) : null,
+            purchaseDateFrom: $value['purchase_date_from'] !== null
+                ? new DateTimeImmutable($value['purchase_date_from'])
+                : null,
+            purchaseDateTo: $value['purchase_date_to'] !== null
+                ? new DateTimeImmutable($value['purchase_date_to'])
+                : null,
+            amountFromMinorUnits: $value['amount_from_minor_units'],
+            amountToMinorUnits: $value['amount_to_minor_units'],
+            currency: $value['currency'],
+        );
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function hasValidFilterData(array $data): bool
+    {
+        foreach ([
+            'store_id', 'category_id', 'purchase_date_from', 'purchase_date_to',
+            'amount_from_minor_units', 'amount_to_minor_units', 'currency',
+        ] as $key) {
+            if (!array_key_exists($key, $data) || ($data[$key] !== null && !is_string($data[$key]))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @return array<string, string|null> */
+    private static function filtersToArray(ExpenseHistoryFilters $filters): array
+    {
+        return [
+            'store_id' => $filters->storeId?->toRfc4122(),
+            'category_id' => $filters->categoryId?->toRfc4122(),
+            'purchase_date_from' => $filters->purchaseDateFrom?->format(DateTimeImmutable::ATOM),
+            'purchase_date_to' => $filters->purchaseDateTo?->format(DateTimeImmutable::ATOM),
+            'amount_from_minor_units' => $filters->amountFromMinorUnits,
+            'amount_to_minor_units' => $filters->amountToMinorUnits,
+            'currency' => $filters->currency,
+        ];
+    }
+
+    /** @param mixed $value @phpstan-assert-if-true list<string> $value */
+    private static function isStringList(mixed $value): bool
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            return false;
+        }
+        foreach ($value as $item) {
+            if (!is_string($item)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

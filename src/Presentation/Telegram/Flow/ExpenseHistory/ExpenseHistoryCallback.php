@@ -10,5 +10,7 @@ final readonly class ExpenseHistoryCallback
         public ExpenseHistoryAction $action,
         public ?string $cursor = null,
         public ?ExpenseId $expenseId = null,
+        public ?string $value = null,
+        public ?int $page = null,
     ) {}
 }

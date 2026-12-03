@@ -222,6 +222,22 @@ final readonly class CallbackActions
     public const string EXPENSE_HISTORY_BACK = 'eh:b';
     public const string EXPENSE_HISTORY_FILTERS = 'eh:f';
     public const string EXPENSE_HISTORY_CLEAR_FILTERS = 'eh:c';
+    public const string EXPENSE_HISTORY_APPLY_FILTERS = 'eh:apply';
+    public const string EXPENSE_HISTORY_FILTER_BACK = 'eh:fb';
+    public const string EXPENSE_HISTORY_FILTER_STORE = 'eh:store';
+    public const string EXPENSE_HISTORY_FILTER_CATEGORY = 'eh:cat';
+    public const string EXPENSE_HISTORY_FILTER_DATE = 'eh:date';
+    public const string EXPENSE_HISTORY_FILTER_AMOUNT = 'eh:amount';
+    public const string EXPENSE_HISTORY_FILTER_CURRENCY = 'eh:currency';
+    public const string EXPENSE_HISTORY_FILTER_CLEAR_ALL = 'eh:clear';
+    public const string EXPENSE_HISTORY_FILTER_CLEAR_STORE = 'eh:cs';
+    public const string EXPENSE_HISTORY_FILTER_CLEAR_CATEGORY = 'eh:cc';
+    public const string EXPENSE_HISTORY_FILTER_CLEAR_DATE = 'eh:cd';
+    public const string EXPENSE_HISTORY_FILTER_CLEAR_AMOUNT = 'eh:ca';
+    public const string EXPENSE_HISTORY_FILTER_STORE_PREFIX = 'eh:ss:';
+    public const string EXPENSE_HISTORY_FILTER_CATEGORY_PREFIX = 'eh:sc:';
+    public const string EXPENSE_HISTORY_FILTER_CURRENCY_PREFIX = 'eh:su:';
+    public const string EXPENSE_HISTORY_FILTER_PAGE_PREFIX = 'eh:fp:';
 
     // Cancel (AE-16)
     public const string EXPENSE_CANCEL = 'exp:cancel';

@@ -19,6 +19,7 @@ use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
 use App\Expense\Application\Query\GetExpenseDetailsQuery;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
+use App\Expense\Application\Query\SearchExpensesQuery;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -33,18 +34,112 @@ use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsPresenter;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ParseExpenseHistoryCallback;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsHandler;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterHandlerInterface;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFlowHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionStateRepository as HistoryStateRepository;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryPageRenderer;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryScreen;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryView;
 use App\Presentation\Telegram\Pagination\TelegramPaginationKeyboard;
 use PHPUnit\Framework\TestCase;
 use Predis\Client;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use DateTimeImmutable;
 
 final class ExpenseHistoryFlowHandlerTest extends TestCase
 {
+    public function testSearchRenderingForwardsAllCombinedFilters(): void
+    {
+        $context = $this->createContext();
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
+        $dateFrom = new DateTimeImmutable('2024-06-05T00:00:00+00:00');
+        $dateTo = new DateTimeImmutable('2024-06-07T23:59:59.999999+00:00');
+        $filters = new ExpenseHistoryFilters(
+            storeId: $storeId,
+            categoryId: $categoryId,
+            purchaseDateFrom: $dateFrom,
+            purchaseDateTo: $dateTo,
+            amountFromMinorUnits: '1025',
+            amountToMinorUnits: '5000',
+            currency: 'EUR',
+        );
+        $page = new PaginationPage([], 1, 8, false, false, null, null, null);
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
+            static function (object $query) use ($context, $storeId, $categoryId, $dateFrom, $dateTo): bool {
+                self::assertInstanceOf(SearchExpensesQuery::class, $query);
+                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
+                self::assertTrue($query->storeId?->equals($storeId));
+                self::assertTrue($query->categoryId?->equals($categoryId));
+                self::assertSame($dateFrom, $query->purchaseDateFrom);
+                self::assertSame($dateTo, $query->purchaseDateTo);
+                self::assertSame('1025', $query->amountFromMinorUnits);
+                self::assertSame('5000', $query->amountToMinorUnits);
+                self::assertSame('EUR', $query->currency);
+
+                return true;
+            },
+        ))->willReturn($page);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('sendMessage')->willReturn(['result' => ['message_id' => 502]]);
+        $redis = new ExpenseHistoryTestRedisClient();
+        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $renderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
+
+        $renderer->render($context, null, $filters, null);
+
+        $savedState = $states->get($context->telegramUserId);
+        self::assertNotNull($savedState);
+        self::assertTrue($savedState->filters->storeId?->equals($storeId));
+        self::assertTrue($savedState->filters->categoryId?->equals($categoryId));
+        self::assertSame('EUR', $savedState->filters->currency);
+    }
+
+    public function testHistorySlashCommandExitsAwaitedDateInput(): void
+    {
+        $this->assertHistoryCommandOpensPage('/history');
+    }
+
+    public function testLocalizedHistoryCommandExitsAwaitedDateInput(): void
+    {
+        $this->assertHistoryCommandOpensPage('History');
+    }
+
+    public function testAwaitedTextInputIsHandledAfterOneStateRead(): void
+    {
+        $context = $this->createContext();
+        $page = new PaginationPage([], 1, 8, false, false, null, null, null);
+        $pendingState = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            new ExpenseHistoryFilters(),
+        )->transitionTo(ExpenseHistoryView::DATE_INPUT, new ExpenseHistoryFilters());
+        $redis = $this->redisWithState($pendingState->toUserState($context->telegramUserId));
+        $filterHandler = $this->createMock(ExpenseHistoryFilterHandlerInterface::class);
+        $filterHandler->expects(self::once())->method('handleText')->with(
+            self::isInstanceOf(TelegramUpdate::class),
+            $context,
+            self::callback(static fn(ExpenseHistoryInteractionState $state): bool => $state->view === ExpenseHistoryView::DATE_INPUT),
+        );
+        $handler = $this->createHandler(
+            $this->createMock(MessageBusDispatcherInterface::class),
+            $this->createMock(TelegramApiClientInterface::class),
+            $redis,
+            $filterHandler,
+        );
+        $update = $this->messageUpdate('2025-01-02');
+
+        self::assertFalse($handler->supports($update, $context));
+        self::assertSame(0, $redis->getCalls);
+        self::assertTrue($handler->tryHandle($update, $context));
+        self::assertSame(1, $redis->getCalls);
+    }
+
     public function testRendersEscapedHistoryRowsAndSharedCursorNavigation(): void
     {
         $context = $this->createContext();
@@ -83,7 +178,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         $family = $this->createFamily();
         $item = $this->createItem();
-        $filters = new ExpenseHistoryFilters(storeId: StoreId::generate(), currency: 'USD');
+        $storeId = StoreId::generate();
+        $filters = new ExpenseHistoryFilters(storeId: $storeId, currency: 'USD');
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $state = ExpenseHistoryInteractionState::forPage($family->getId(), 111, 501, $page, $filters);
 
@@ -108,7 +204,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         $context = $this->createContext();
         $item = $this->createItem('Market <One>', 'Food & drinks');
-        $filters = new ExpenseHistoryFilters(storeId: StoreId::generate(), currency: 'USD');
+        $storeId = StoreId::generate();
+        $filters = new ExpenseHistoryFilters(storeId: $storeId, currency: 'USD');
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
@@ -129,7 +226,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             true,
             $item->allocations,
         );
-        /** @var list<GetExpenseDetailsQuery|GetExpenseHistoryQuery> $queries */
+        /** @var list<GetExpenseDetailsQuery|SearchExpensesQuery> $queries */
         $queries = [];
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBus->expects(self::exactly(2))->method('dispatchQuery')->willReturnCallback(
@@ -138,7 +235,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 if ($query instanceof GetExpenseDetailsQuery) {
                     return $details;
                 }
-                if ($query instanceof GetExpenseHistoryQuery) {
+                if ($query instanceof SearchExpensesQuery) {
                     return $page;
                 }
                 throw new \LogicException('Unexpected query dispatched.');
@@ -169,8 +266,10 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
 
         self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
         self::assertTrue($queries[0]->familyId->equals($context->activeFamily->getId()));
-        self::assertInstanceOf(GetExpenseHistoryQuery::class, $queries[1]);
+        self::assertInstanceOf(SearchExpensesQuery::class, $queries[1]);
         self::assertSame('current-token', $queries[1]->cursorToken);
+        self::assertNotNull($queries[1]->storeId);
+        self::assertTrue($storeId->equals($queries[1]->storeId));
         self::assertSame([
             ['callback-open', null, false],
             ['callback-back', null, false],
@@ -255,7 +354,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 if ($query instanceof GetExpenseDetailsQuery) {
                     throw new ExpenseNotFoundException((string) $item->expenseId);
                 }
-                self::assertInstanceOf(GetExpenseHistoryQuery::class, $query);
+                self::assertInstanceOf(SearchExpensesQuery::class, $query);
+                self::assertNotNull($query->storeId);
+                self::assertTrue($item->storeId->equals($query->storeId));
 
                 return $page;
             },
@@ -286,8 +387,10 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
 
         self::assertStringContainsString('expense.history.unavailable', $historyText);
         self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
-        self::assertInstanceOf(GetExpenseHistoryQuery::class, $queries[1]);
+        self::assertInstanceOf(SearchExpensesQuery::class, $queries[1]);
         self::assertNull($queries[1]->cursorToken);
+        self::assertNotNull($queries[1]->storeId);
+        self::assertTrue($item->storeId->equals($queries[1]->storeId));
         $saved = UserInteractionState::fromArray(json_decode((string) $redis->serializedState, true, flags: JSON_THROW_ON_ERROR));
         self::assertNull($saved->data['current_cursor']);
         self::assertSame((string) $item->storeId, $saved->data['filters']['store_id']);
@@ -614,6 +717,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $message = match ($id) {
                     'expense.history.header' => '🧾 <b>History · %{family_name}</b>',
                     'expense.history.page' => 'Page %{current}',
+                    'main_menu.history' => 'History',
                     default => $id,
                 };
 
@@ -672,6 +776,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         MessageBusDispatcherInterface $messageBus,
         TelegramApiClientInterface $telegram,
         ExpenseHistoryTestRedisClient $redis,
+        ?ExpenseHistoryFilterHandlerInterface $filterHandler = null,
     ): ExpenseHistoryFlowHandler {
         $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
         $translator = $this->createTranslator();
@@ -684,6 +789,10 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $states,
             $translator,
         );
+        if ($filterHandler === null) {
+            $filterHandler = $this->createMock(ExpenseHistoryFilterHandlerInterface::class);
+            $filterHandler->method('supports')->willReturn(false);
+        }
 
         return new ExpenseHistoryFlowHandler(
             $telegram,
@@ -691,14 +800,50 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             new ParseExpenseHistoryCallback(),
             $states,
             $detailsHandler,
+            $filterHandler,
             $translator,
         );
+    }
+
+    private function assertHistoryCommandOpensPage(string $command): void
+    {
+        $context = $this->createContext();
+        $page = new PaginationPage([], 1, 8, false, false, null, null, null);
+        $pendingState = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            new ExpenseHistoryFilters(),
+        )->transitionTo(ExpenseHistoryView::DATE_INPUT, new ExpenseHistoryFilters());
+        $redis = $this->redisWithState($pendingState->toUserState($context->telegramUserId));
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchQuery')->with(self::isInstanceOf(GetExpenseHistoryQuery::class))
+            ->willReturn($page);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('sendMessage')->willReturn(['result' => ['message_id' => 502]]);
+        $filterHandler = $this->createMock(ExpenseHistoryFilterHandlerInterface::class);
+        $filterHandler->expects(self::never())->method('handleText');
+        $handler = $this->createHandler($messageBus, $telegram, $redis, $filterHandler);
+        $update = $this->messageUpdate($command);
+
+        self::assertTrue($handler->supports($update, $context));
+        $handler->handle($update, $context);
+        self::assertSame(0, $redis->getCalls);
+
+        $restored = ExpenseHistoryInteractionState::fromUserState(UserInteractionState::fromArray(
+            json_decode((string) $redis->serializedState, true, flags: JSON_THROW_ON_ERROR),
+        ));
+        self::assertNotNull($restored);
+        self::assertSame(ExpenseHistoryView::PAGE, $restored->view);
+        self::assertFalse($restored->filters->isActive());
     }
 }
 
 final class ExpenseHistoryTestRedisClient extends Client
 {
     public ?string $serializedState = null;
+    public int $getCalls = 0;
 
     /**
      * @param array<array-key, mixed> $arguments
@@ -707,6 +852,8 @@ final class ExpenseHistoryTestRedisClient extends Client
     public function __call($method, $arguments)
     {
         if ($method === 'get') {
+            ++$this->getCalls;
+
             return $this->serializedState;
         }
         if ($method === 'setex') {

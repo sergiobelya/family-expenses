@@ -36,4 +36,55 @@ final readonly class ExpenseHistoryFilters
             'currency' => $this->currency,
         ], JSON_THROW_ON_ERROR));
     }
+
+    public function isActive(): bool
+    {
+        return $this->storeId !== null
+            || $this->categoryId !== null
+            || $this->purchaseDateFrom !== null
+            || $this->purchaseDateTo !== null
+            || ($this->amountFromMinorUnits !== null && $this->amountToMinorUnits !== null);
+    }
+
+    public function hasAmountRange(): bool
+    {
+        return $this->amountFromMinorUnits !== null && $this->amountToMinorUnits !== null;
+    }
+
+    public function withStoreId(?StoreId $storeId): self
+    {
+        return clone($this, ['storeId' => $storeId]);
+    }
+
+    public function withCategoryId(?CategoryId $categoryId): self
+    {
+        return clone($this, ['categoryId' => $categoryId]);
+    }
+
+    public function withPurchaseDateRange(?DateTimeImmutable $from, ?DateTimeImmutable $to): self
+    {
+        return clone($this, ['purchaseDateFrom' => $from, 'purchaseDateTo' => $to]);
+    }
+
+    /**
+     * @param numeric-string $fromMinorUnits
+     * @param numeric-string $toMinorUnits
+     */
+    public function withAmountRange(string $fromMinorUnits, string $toMinorUnits, string $currency): self
+    {
+        return clone($this, [
+            'amountFromMinorUnits' => $fromMinorUnits,
+            'amountToMinorUnits' => $toMinorUnits,
+            'currency' => $currency,
+        ]);
+    }
+
+    public function withoutAmountRange(): self
+    {
+        return clone($this, [
+            'amountFromMinorUnits' => null,
+            'amountToMinorUnits' => null,
+            'currency' => null,
+        ]);
+    }
 }

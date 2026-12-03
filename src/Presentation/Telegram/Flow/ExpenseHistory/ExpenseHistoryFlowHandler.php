@@ -10,10 +10,10 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
-use App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface;
+use App\Presentation\Telegram\Flow\InterceptingFamilyContextFlowHandlerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandlerInterface
+final readonly class ExpenseHistoryFlowHandler implements InterceptingFamilyContextFlowHandlerInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
@@ -21,21 +21,36 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         private ParseExpenseHistoryCallback $parseExpenseHistoryCallback,
         private ExpenseHistoryInteractionStateRepository $stateRepository,
         private ExpenseHistoryDetailsHandler $detailsHandler,
+        private ExpenseHistoryFilterHandlerInterface $filterHandler,
         private TranslatorInterface $translator,
     ) {}
 
     #[\Override]
     public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
     {
-        if ($update->callbackQueryId !== null && str_starts_with(
+        return ($update->callbackQueryId !== null && str_starts_with(
             $update->callbackData ?? '',
             CallbackActions::EXPENSE_HISTORY_PREFIX,
-        )) {
-            return true;
+        )) || $this->isHistoryCommand($update, $context);
+    }
+
+    #[\Override]
+    public function tryHandle(TelegramUpdate $update, TelegramFamilyMemberContext $context): bool
+    {
+        if ($update->text === null || str_starts_with(trim($update->text), '/')) {
+            return false;
         }
 
-        return $update->text === '/history'
-            || $update->text === $this->translator->trans('main_menu.history', [], null, $context->language);
+        $state = $this->stateRepository->get($context->telegramUserId);
+        if ($state === null || !$state->view->awaitsTextInput()
+            || !$state->familyId->equals($context->activeFamily->getId())
+            || $state->chatId !== $context->chatId) {
+            return false;
+        }
+
+        $this->filterHandler->handleText($update, $context, $state);
+
+        return true;
     }
 
     #[\Override]
@@ -44,6 +59,18 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         if ($update->isCallbackQuery()) {
             $this->handleCallback($update, $context);
 
+            return;
+        }
+
+        if ($this->isHistoryCommand($update, $context)) {
+            $this->showFirstPage($context, null, new ExpenseHistoryFilters());
+
+            return;
+        }
+
+        $state = $this->stateRepository->get($context->telegramUserId);
+        if ($state !== null && $state->view->awaitsTextInput()) {
+            $this->filterHandler->handleText($update, $context, $state);
             return;
         }
 
@@ -59,8 +86,13 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             return;
         }
 
-        if ($callback->action === ExpenseHistoryAction::FILTERS) {
-            $this->openFilters($update, $context);
+        if ($this->filterHandler->supports($callback->action)) {
+            $this->filterHandler->handleCallback(
+                $update,
+                $context,
+                $callback,
+                $this->stateRepository->get($context->telegramUserId),
+            );
 
             return;
         }
@@ -101,6 +133,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         $messageId = $update->callbackMessageId;
         if (
             $state === null
+            || $state->view !== ExpenseHistoryView::PAGE
             || $messageId === null
             || $cursor === null
             || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
@@ -152,6 +185,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         if (
             $expenseId === null
             || $state === null
+            || $state->view !== ExpenseHistoryView::PAGE
             || $messageId === null
             || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
             || !$state->containsExpense($expenseId)
@@ -171,6 +205,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         $messageId = $update->callbackMessageId;
         if (
             $state === null
+            || $state->view !== ExpenseHistoryView::PAGE
             || $messageId === null
             || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
         ) {
@@ -181,23 +216,6 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
 
         $this->answer($update);
         $this->showFirstPage($context, $messageId, new ExpenseHistoryFilters());
-    }
-
-    private function openFilters(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
-        $state = $this->stateRepository->get($context->telegramUserId);
-        $messageId = $update->callbackMessageId;
-        if (
-            $state === null
-            || $messageId === null
-            || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
-        ) {
-            $this->handleStaleCallback($update, $context, $state);
-
-            return;
-        }
-
-        $this->answer($update, $this->trans('expense.history.filters_coming_soon', $context), true);
     }
 
     private function handleStaleCallback(
@@ -242,6 +260,12 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         ?string $noticeKey = null,
     ): void {
         $this->pageRenderer->render($context, null, $filters, $messageId, $noticeKey);
+    }
+
+    private function isHistoryCommand(TelegramUpdate $update, TelegramUserContext $context): bool
+    {
+        return $update->text === '/history'
+            || $update->text === $this->translator->trans('main_menu.history', [], null, $context->language);
     }
 
     private function answer(TelegramUpdate $update, ?string $text = null, bool $showAlert = false): void

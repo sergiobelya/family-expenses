@@ -46,6 +46,24 @@ readonly class TelegramUpdateRouter
         }
 
         foreach ($this->handlers as $handler) {
+            if ($handler instanceof InterceptingFamilyContextFlowHandlerInterface) {
+                if (!$context instanceof TelegramFamilyMemberContext) {
+                    continue;
+                }
+                try {
+                    if ($handler->supports($update, $context)) {
+                        $handler->handle($update, $context);
+                        return;
+                    }
+                    if (!$handler->tryHandle($update, $context)) {
+                        continue;
+                    }
+                } catch (Throwable $e) {
+                    $this->handleUnhandledException($context, $e);
+                }
+                return;
+            }
+
             if ($handler instanceof FamilyContextFlowHandlerInterface) {
                 if (!$context instanceof TelegramFamilyMemberContext) {
                     continue;
