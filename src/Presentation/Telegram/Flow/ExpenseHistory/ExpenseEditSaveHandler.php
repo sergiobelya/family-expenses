@@ -15,6 +15,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\Expense\DateParser;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
@@ -27,6 +28,7 @@ final readonly class ExpenseEditSaveHandler
         private ExpenseEditSessionValidator $sessionValidator,
         private DateParser $dateParser,
         private MapExceptionToTranslatableMessage $exceptionToMessage,
+        private LoggerInterface $logger,
         private TranslatorInterface $translator,
     ) {}
 
@@ -84,6 +86,12 @@ final readonly class ExpenseEditSaveHandler
             $this->sessionPresenter->render($context, $state, $session, error: $error);
             return;
         } catch (Throwable $exception) {
+            $this->logger->error('Failed to save edited expense.', [
+                'expenseId' => (string) $session->expenseId,
+                'familyId' => (string) $context->activeFamily->getId(),
+                'userId' => (string) $context->user->getId(),
+                'exception' => $exception,
+            ]);
             $error = $this->exceptionText($exception, $context);
             $this->answer($update, $context, 'expense.history.edit.save_failed', true);
             $this->sessionPresenter->render($context, $state, $session, error: $error);

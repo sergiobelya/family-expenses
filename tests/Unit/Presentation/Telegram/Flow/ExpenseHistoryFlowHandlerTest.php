@@ -75,6 +75,8 @@ use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
 use PHPUnit\Framework\TestCase;
 use Predis\Client;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use DateTimeImmutable;
 
@@ -1626,6 +1628,69 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
     }
 
+    public function testEditSaveLogsUnexpectedCommandFailure(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $exception = new \RuntimeException('Persistence failed.');
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())
+            ->method('dispatchCommand')
+            ->with(self::isInstanceOf(EditExpenseCommand::class))
+            ->willThrowException($exception);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(
+            'Failed to save edited expense.',
+            self::callback(static function (array $contextData) use ($context, $exception, $item): bool {
+                self::assertSame((string) $item->expenseId, $contextData['expenseId']);
+                self::assertSame((string) $context->activeFamily->getId(), $contextData['familyId']);
+                self::assertSame((string) $context->user->getId(), $contextData['userId']);
+                self::assertSame($exception, $contextData['exception']);
+
+                return true;
+            }),
+        );
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')->with(
+            'save-failed',
+            'expense.history.edit.save_failed',
+            true,
+        );
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(502);
+        $redis = new ExpenseHistoryTestRedisClient();
+        $session = new ExpenseEditSession(
+            token: 'abcdef123456abcdef123456',
+            expenseId: $item->expenseId,
+            storeId: $item->storeId,
+            storeName: $item->storeName,
+            amount: $item->amount,
+            currency: $item->currency,
+            purchaseDate: $item->purchaseDate,
+            allocations: [
+                new ExpenseEditAllocation(
+                    $item->allocations[0]->categoryId,
+                    $item->allocations[0]->categoryName,
+                    $item->allocations[0]->amount,
+                ),
+            ],
+            view: ExpenseEditView::REVIEW,
+        );
+        $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            ExpenseHistoryPageRenderer::PAGE_SIZE,
+            $item->expenseId,
+        )->withEditSession($session);
+        $handler = $this->createActualEditHandler($messageBus, $telegram, $redis, $logger);
+
+        $handler->handleCallback(
+            $this->callbackUpdate('save-failed', (new ExpenseEditCallbackData())->forSession($session, 'save'), 501),
+            $context,
+            $state,
+        );
+    }
+
     private function createScreen(TelegramApiClientInterface $telegram): ExpenseHistoryScreen
     {
         return new ExpenseHistoryScreen(
@@ -1813,6 +1878,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         MessageBusDispatcherInterface $messageBus,
         TelegramApiClientInterface $telegram,
         ExpenseHistoryTestRedisClient $redis,
+        ?LoggerInterface $logger = null,
     ): ExpenseEditHandler {
         $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
         $translator = $this->createTranslator();
@@ -1857,6 +1923,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $sessionValidator,
             new DateParser(),
             $exceptionMapper,
+            $logger ?? new NullLogger(),
             $translator,
         );
         $callbackHandler = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditCallbackHandler(

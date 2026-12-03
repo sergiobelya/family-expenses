@@ -11,12 +11,12 @@ use App\Core\Domain\ValueObject\FamilyId;
  * Contains only the fields needed for display (id + name) without
  * the full Catalog Category aggregate behavior (rename, delete, etc.).
  */
-final readonly class ExpenseCategory
+final class ExpenseCategory
 {
     public function __construct(
         private CategoryId $id,
-        private string $name,
-        private FamilyId $familyId,
+        private readonly string $name,
+        private readonly FamilyId $familyId,
     ) {}
 
     public function getId(): CategoryId
