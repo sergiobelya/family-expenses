@@ -132,6 +132,36 @@ final class ExpenseHistoryInteractionStateSerializerTest extends TestCase
         self::assertSame('42.50', $restored->editSession->allocations[0]->amount);
     }
 
+    public function testRoundTripsDeleteConfirmationAndHistoryContext(): void
+    {
+        $familyId = FamilyId::generate();
+        $expenseId = ExpenseId::generate();
+        $storeId = StoreId::generate();
+        $filters = new ExpenseHistoryFilters(storeIds: [$storeId]);
+        $state = new ExpenseHistoryInteractionState(
+            familyId: $familyId,
+            chatId: 111,
+            cardMessageId: 501,
+            pageNumber: 2,
+            pageSize: 8,
+            previousCursor: 'previous',
+            nextCursor: 'next',
+            expenseIds: [$expenseId],
+            filters: $filters,
+            currentCursor: 'current',
+        )->withDeleteConfirmation($expenseId);
+
+        $restored = ExpenseHistoryInteractionState::fromUserState($state->toUserState(123456));
+
+        self::assertNotNull($restored);
+        self::assertSame(ExpenseHistoryView::DELETE_CONFIRMATION, $restored->view);
+        self::assertTrue($familyId->equals($restored->familyId));
+        self::assertNotNull($restored->pendingDeleteExpenseId);
+        self::assertTrue($expenseId->equals($restored->pendingDeleteExpenseId));
+        self::assertSame('current', $restored->currentCursor);
+        self::assertEquals([$storeId], $restored->filters->storeIds);
+    }
+
     public function testRejectsEditSessionPointingAtANonexistentAllocation(): void
     {
         $familyId = FamilyId::generate();

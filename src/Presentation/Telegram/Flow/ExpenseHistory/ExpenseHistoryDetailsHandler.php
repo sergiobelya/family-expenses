@@ -8,7 +8,6 @@ use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetailsOpenerInterface
 {
@@ -17,7 +16,6 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         private ExpenseDetailsPresenter $detailsPresenter,
         private ExpenseHistoryPageRenderer $pageRenderer,
         private ExpenseHistoryInteractionStateRepository $stateRepository,
-        private TranslatorInterface $translator,
     ) {}
 
     public function openFromHistory(
@@ -57,26 +55,6 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         );
     }
 
-    public function handleAuthorAction(
-        TelegramUpdate $update,
-        TelegramFamilyMemberContext $context,
-        ExpenseId $expenseId,
-        ExpenseHistoryAction $action,
-        ?ExpenseHistoryInteractionState $state = null,
-    ): void {
-        if ($update->callbackQueryId === null) {
-            return;
-        }
-        $isAuthor = $this->detailsPresenter->isAuthor($context, $expenseId);
-        $this->answerAuthorAction($update, $context, $action, $isAuthor);
-        if ($isAuthor === null) {
-            $messageId = $update->callbackMessageId;
-            if ($messageId !== null) {
-                $this->renderUnavailable($context, $state, $messageId);
-            }
-        }
-    }
-
     public function handleBack(
         TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
@@ -97,26 +75,6 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
 
         $this->pageRenderer->render($context, null, new ExpenseHistoryFilters(), $messageId);
     }
-
-    private function answerAuthorAction(
-        TelegramUpdate $update,
-        TelegramFamilyMemberContext $context,
-        ExpenseHistoryAction $action,
-        ?bool $isAuthor,
-    ): void {
-        $messageKey = match (true) {
-            $isAuthor === null => 'expense.history.unavailable',
-            !$isAuthor => 'expense.not_author',
-            $action === ExpenseHistoryAction::EDIT => 'expense.history.edit_coming_soon',
-            default => 'expense.history.delete_coming_soon',
-        };
-        $this->telegramClient->answerCallbackQuery(
-            (string) $update->callbackQueryId,
-            $this->trans($messageKey, $context),
-            true,
-        );
-    }
-
 
     private function renderUnavailable(
         TelegramFamilyMemberContext $context,
@@ -163,8 +121,4 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
             && $state->chatId === $context->chatId;
     }
 
-    private function trans(string $key, TelegramFamilyMemberContext $context): string
-    {
-        return $this->translator->trans($key, [], null, $context->language);
-    }
 }

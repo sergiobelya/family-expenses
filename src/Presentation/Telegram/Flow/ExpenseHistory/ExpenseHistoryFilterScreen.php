@@ -73,6 +73,7 @@ final readonly class ExpenseHistoryFilterScreen
                 '%{currency}' => $state->editingCurrency ?? (string) $context->activeFamily->getReportingCurrency(),
             ]),
             ExpenseHistoryView::PAGE => throw new UnexpectedValueException('History page is not a filter view.'),
+            ExpenseHistoryView::DELETE_CONFIRMATION => throw new UnexpectedValueException('Delete confirmation is not a filter view.'),
         };
     }
 

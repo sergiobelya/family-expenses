@@ -220,6 +220,8 @@ final readonly class CallbackActions
     public const string EXPENSE_HISTORY_EDIT_PREFIX = 'eh:ed:';
     public const string EXPENSE_HISTORY_EDIT_SESSION_PREFIX = 'eh:x:';
     public const string EXPENSE_HISTORY_DELETE_PREFIX = 'eh:d:';
+    public const string EXPENSE_HISTORY_DELETE_CONFIRM = 'eh:dc';
+    public const string EXPENSE_HISTORY_DELETE_KEEP = 'eh:dk';
     public const string EXPENSE_HISTORY_BACK = 'eh:b';
     public const string EXPENSE_HISTORY_FILTERS = 'eh:f';
     public const string EXPENSE_HISTORY_CLEAR_FILTERS = 'eh:c';

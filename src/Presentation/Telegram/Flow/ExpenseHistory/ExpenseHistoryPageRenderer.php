@@ -43,6 +43,25 @@ final readonly class ExpenseHistoryPageRenderer
         return $cardMessageId;
     }
 
+    public function renderAccessNotice(
+        TelegramFamilyMemberContext $context,
+        int $messageId,
+        string $noticeKey,
+    ): int {
+        $cardMessageId = $this->screen->renderAccessNotice($context, $messageId, $noticeKey);
+        $page = new PaginationPage([], 1, self::PAGE_SIZE, false, false, null, null, null);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            $cardMessageId,
+            $page,
+            new ExpenseHistoryFilters(),
+        );
+        $this->stateRepository->save($context->telegramUserId, $state);
+
+        return $cardMessageId;
+    }
+
     /**
      * @return PaginationPage<ExpenseHistoryItem>
      */

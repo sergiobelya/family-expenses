@@ -48,6 +48,24 @@ final readonly class ExpenseHistoryScreen
         return $this->editCard($context->chatId, $messageId, $text, $keyboard, $context->language);
     }
 
+    public function renderAccessNotice(
+        TelegramFamilyMemberContext $context,
+        int $messageId,
+        string $noticeKey,
+    ): int {
+        $text = $this->trans('expense.history.header', $context->language, [
+            '%{family_name}' => $this->escape((string) $context->activeFamily->getName()),
+        ]) . "\n\n" . $this->trans($noticeKey, $context->language);
+
+        return $this->editCard(
+            $context->chatId,
+            $messageId,
+            $text,
+            ['inline_keyboard' => []],
+            $context->language,
+        );
+    }
+
     /**
      * @param PaginationPage<ExpenseHistoryItem> $page
      */

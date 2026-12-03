@@ -267,7 +267,14 @@ expense:
             access_lost: "Ten wydatek nie jest już dostępny do edycji."
             save_failed: "Nie udało się zapisać wydatku. Spróbuj ponownie."
             updated: "✅ Wydatek został zaktualizowany."
-        delete_coming_soon: "Usuwanie wydatków będzie dostępne wkrótce."
+        delete:
+            prompt: "Usunąć ten wydatek? Zostanie usunięty z historii i raportów."
+            confirm_button: "🗑 Usuń wydatek"
+            keep_button: "⬅️ Zachowaj wydatek"
+            stale: "To potwierdzenie usunięcia jest nieaktualne. Otwórz wydatek ponownie."
+            access_lost: "Nie masz już dostępu do usunięcia tego wydatku."
+            failed: "Nie udało się usunąć wydatku. Spróbuj ponownie."
+            deleted: "Wydatek został usunięty."
         details:
             header: "🧾 <b>Szczegóły wydatku · %{family_name}</b>"
             store: "🏪 Sklep: %{store_name}"

@@ -38,6 +38,7 @@ final readonly class ExpenseHistoryFilterKeyboard
             ExpenseHistoryView::DATE_INPUT => $this->buildDateInput($context),
             ExpenseHistoryView::AMOUNT_INPUT => $this->buildAmountInput($context),
             ExpenseHistoryView::PAGE => throw new UnexpectedValueException('History filter screen requires a filter view.'),
+            ExpenseHistoryView::DELETE_CONFIRMATION => throw new UnexpectedValueException('Delete confirmation is not a filter view.'),
         };
     }
 

@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
+use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
@@ -21,11 +22,13 @@ use App\Expense\Application\Query\ExpenseHistoryItem;
 use App\Expense\Application\Query\GetExpenseDetailsQuery;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
 use App\Expense\Application\Query\SearchExpensesQuery;
+use App\Expense\Application\Command\DeleteExpenseCommand;
 use App\Expense\Application\Command\EditExpenseCommand;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
+use App\Expense\Domain\Exception\ExpenseNotAuthorException;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -39,6 +42,8 @@ use App\Presentation\Telegram\Flow\Expense\DateParser;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryAction;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsPresenter;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsScreen;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDeleteScreen;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDeleteHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ParseExpenseHistoryCallback;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterHandlerInterface;
@@ -588,6 +593,22 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 return true;
             },
         );
+        $confirmationText = '';
+        $confirmationKeyboard = [];
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$confirmationText, &$confirmationKeyboard): int {
+                $confirmationText = $text;
+                $confirmationKeyboard = $replyMarkup;
+
+                return $messageId;
+            },
+        );
         $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
         $state = ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
@@ -604,10 +625,11 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $item->expenseId,
             self::isInstanceOf(ExpenseHistoryInteractionState::class),
         );
+        $redis = new ExpenseHistoryTestRedisClient();
         $handler = $this->createHandler(
             $messageBus,
             $telegram,
-            new ExpenseHistoryTestRedisClient(),
+            $redis,
             editHandler: $editHandler,
         );
 
@@ -622,9 +644,284 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $state->toUserState($context->telegramUserId),
         );
 
-        self::assertSame([
-            ['callback-delete', 'expense.history.delete_coming_soon', true],
-        ], $answers);
+        self::assertSame([['callback-delete', null, false]], $answers);
+        self::assertSame('expense.history.delete.prompt', $confirmationText);
+        self::assertSame(
+            CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM,
+            $confirmationKeyboard['inline_keyboard'][0][0]['callback_data'],
+        );
+        self::assertSame(
+            CallbackActions::EXPENSE_HISTORY_DELETE_KEEP,
+            $confirmationKeyboard['inline_keyboard'][0][1]['callback_data'],
+        );
+        $savedState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertNotNull($savedState);
+        self::assertSame(ExpenseHistoryView::DELETE_CONFIRMATION, $savedState->view);
+        self::assertNotNull($savedState->pendingDeleteExpenseId);
+        self::assertTrue($item->expenseId->equals($savedState->pendingDeleteExpenseId));
+    }
+
+    public function testConfirmDeleteSoftDeletesAndReturnsToFilteredHistoryPage(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
+        $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            $filters,
+            'current-token',
+        )->withDeleteConfirmation($item->expenseId);
+        $redis = $this->redisWithState($state->toUserState($context->telegramUserId));
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchCommand')->willReturnCallback(
+            static function (object $command) use ($context, $item): null {
+                self::assertInstanceOf(DeleteExpenseCommand::class, $command);
+                self::assertTrue($command->expenseId->equals($item->expenseId));
+                self::assertTrue($command->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($command->userId->equals($context->user->getId()));
+
+                return null;
+            },
+        );
+        $emptyPage = new PaginationPage([], 3, 8, true, false, 'previous-token', null, null);
+        $messageBus->expects(self::once())->method('dispatchQuery')->willReturnCallback(
+            static function (object $query) use ($context, $filters, $emptyPage): PaginationPage {
+                self::assertInstanceOf(SearchExpensesQuery::class, $query);
+                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertSame('current-token', $query->cursorToken);
+                self::assertEquals($filters->storeIds, $query->storeIds);
+
+                return $emptyPage;
+            },
+        );
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $historyText = '';
+        $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-confirm', null, false)->willReturn(true);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$historyText): int {
+                $historyText = $text;
+
+                return $messageId;
+            },
+        );
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
+
+        $handler->handle(
+            $this->callbackUpdate('callback-confirm', CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM, 501),
+            $context,
+            $this->stateFromRedis($redis),
+        );
+
+        self::assertStringContainsString('expense.history.delete.deleted', $historyText);
+        $savedState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertNotNull($savedState);
+        self::assertSame(ExpenseHistoryView::PAGE, $savedState->view);
+        self::assertNull($savedState->pendingDeleteExpenseId);
+        self::assertSame('current-token', $savedState->currentCursor);
+        self::assertEquals($filters->storeIds, $savedState->filters->storeIds);
+    }
+
+    public function testKeepDeleteReturnsToDetailsAndClearsPendingState(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
+        $page = new PaginationPage([$item], 2, 8, true, true, 'previous-token', 'next-token', null);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            $filters,
+            'current-token',
+        )->withDeleteConfirmation($item->expenseId);
+        $redis = $this->redisWithState($state->toUserState($context->telegramUserId));
+        $details = new ExpenseDetails(
+            $item->expenseId,
+            $item->storeId,
+            $item->storeName,
+            $item->amount,
+            $item->currency,
+            $item->purchaseDate,
+            $context->user->getId(),
+            true,
+            $item->allocations,
+        );
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
+            static function (object $query) use ($item): bool {
+                return $query instanceof GetExpenseDetailsQuery
+                    && $query->expenseId->equals($item->expenseId);
+            },
+        ))->willReturn($details);
+        $messageBus->expects(self::never())->method('dispatchCommand');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-keep', null, false)->willReturn(true);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(501);
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
+
+        $handler->handle(
+            $this->callbackUpdate('callback-keep', CallbackActions::EXPENSE_HISTORY_DELETE_KEEP, 501),
+            $context,
+            $this->stateFromRedis($redis),
+        );
+
+        $savedState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertNotNull($savedState);
+        self::assertSame(ExpenseHistoryView::PAGE, $savedState->view);
+        self::assertNull($savedState->pendingDeleteExpenseId);
+        self::assertSame('current-token', $savedState->currentCursor);
+        self::assertEquals($filters->storeIds, $savedState->filters->storeIds);
+    }
+
+    public function testStaleDeleteConfirmationDoesNotDispatchCommand(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            new ExpenseHistoryFilters(),
+        );
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::never())->method('dispatchCommand');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')
+            ->with('callback-stale', 'expense.history.delete.stale', true)
+            ->willReturn(true);
+        $handler = $this->createHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
+
+        $handler->handle(
+            $this->callbackUpdate('callback-stale', CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM, 501),
+            $context,
+            $state->toUserState($context->telegramUserId),
+        );
+    }
+
+    public function testMembershipLossDuringDeleteRendersAccessNoticeWithoutReadingHistory(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            new ExpenseHistoryFilters(),
+        )->withDeleteConfirmation($item->expenseId);
+        $redis = $this->redisWithState($state->toUserState($context->telegramUserId));
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchCommand')->willThrowException(
+            NotFamilyMemberException::forFamily(
+                $context->activeFamily->getId()->toRfc4122(),
+                $context->user->getId()->toRfc4122(),
+            ),
+        );
+        $messageBus->expects(self::never())->method('dispatchQuery');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $historyText = '';
+        $telegram->expects(self::once())->method('answerCallbackQuery')
+            ->with('callback-access-lost', 'expense.history.delete.access_lost', true)
+            ->willReturn(true);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$historyText): int {
+                $historyText = $text;
+
+                return 502;
+            },
+        );
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
+
+        $handler->handle(
+            $this->callbackUpdate('callback-access-lost', CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM, 501),
+            $context,
+            $this->stateFromRedis($redis),
+        );
+
+        self::assertStringContainsString('expense.history.delete.access_lost', $historyText);
+        self::assertStringNotContainsString('expense.history.empty', $historyText);
+        $savedState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertNotNull($savedState);
+        self::assertSame(ExpenseHistoryView::PAGE, $savedState->view);
+        self::assertSame([], $savedState->expenseIds);
+        self::assertNull($savedState->pendingDeleteExpenseId);
+        self::assertNull($savedState->currentCursor);
+    }
+
+    public function testAuthorLossDuringDeleteReturnsToHistoryWithAccessNotice(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $page = new PaginationPage([$item], 2, 8, true, true, 'previous', 'next', null);
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            $page,
+            new ExpenseHistoryFilters(),
+            'current',
+        )->withDeleteConfirmation($item->expenseId);
+        $redis = $this->redisWithState($state->toUserState($context->telegramUserId));
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())->method('dispatchCommand')->willThrowException(
+            new ExpenseNotAuthorException(
+                $item->expenseId->toRfc4122(),
+                $context->user->getId()->toRfc4122(),
+            ),
+        );
+        $emptyPage = new PaginationPage([], 1, 8, false, false, null, null, null);
+        $messageBus->expects(self::once())->method('dispatchQuery')->willReturn($emptyPage);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $historyText = '';
+        $telegram->expects(self::once())->method('answerCallbackQuery')
+            ->with('callback-author-lost', 'expense.history.delete.access_lost', true)
+            ->willReturn(true);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (
+                int|string $chatId,
+                int $messageId,
+                string $text,
+                array $replyMarkup,
+                string $replacedCardText,
+            ) use (&$historyText): int {
+                $historyText = $text;
+
+                return $messageId;
+            },
+        );
+        $handler = $this->createHandler($messageBus, $telegram, $redis);
+
+        $handler->handle(
+            $this->callbackUpdate('callback-author-lost', CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM, 501),
+            $context,
+            $this->stateFromRedis($redis),
+        );
+
+        self::assertStringContainsString('expense.history.delete.access_lost', $historyText);
+        $savedState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertNotNull($savedState);
+        self::assertSame(ExpenseHistoryView::PAGE, $savedState->view);
+        self::assertNull($savedState->pendingDeleteExpenseId);
     }
 
     public function testUnavailableExpenseReturnsToHistoryWithNotice(): void
@@ -1087,9 +1384,18 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $translator = $this->createTranslator();
         $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
         $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
+        $detailsPresenter = new ExpenseDetailsPresenter($messageBus, $detailsScreen);
         $detailsHandler = new ExpenseHistoryDetailsHandler(
             $telegram,
-            new ExpenseDetailsPresenter($messageBus, $detailsScreen),
+            $detailsPresenter,
+            $pageRenderer,
+            $states,
+        );
+        $deleteHandler = new ExpenseDeleteHandler(
+            $telegram,
+            $messageBus,
+            $detailsPresenter,
+            new ExpenseDeleteScreen($telegram, $translator),
             $pageRenderer,
             $states,
             $translator,
@@ -1109,6 +1415,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             new ParseExpenseHistoryCallback(),
             $detailsHandler,
             $editHandler,
+            $deleteHandler,
             $filterHandler,
             $translator,
         );

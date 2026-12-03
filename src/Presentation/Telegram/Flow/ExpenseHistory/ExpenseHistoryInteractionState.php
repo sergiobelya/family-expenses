@@ -34,6 +34,7 @@ final readonly class ExpenseHistoryInteractionState
         public array $selectorOptionIds = [],
         public ?string $editingCurrency = null,
         public ?ExpenseEditSession $editSession = null,
+        public ?ExpenseId $pendingDeleteExpenseId = null,
     ) {}
 
     /**
@@ -121,6 +122,27 @@ final readonly class ExpenseHistoryInteractionState
         return clone($this, ['editSession' => $editSession]);
     }
 
+    public function withDeleteConfirmation(ExpenseId $expenseId): self
+    {
+        return clone($this, [
+            'view' => ExpenseHistoryView::DELETE_CONFIRMATION,
+            'editingFilters' => null,
+            'selectorPage' => 0,
+            'selectorOptionIds' => [],
+            'editingCurrency' => null,
+            'editSession' => null,
+            'pendingDeleteExpenseId' => $expenseId,
+        ]);
+    }
+
+    public function clearDeleteConfirmation(): self
+    {
+        return clone($this, [
+            'view' => ExpenseHistoryView::PAGE,
+            'pendingDeleteExpenseId' => null,
+        ]);
+    }
+
     /**
      * @param list<string> $selectorOptionIds
      */
@@ -137,6 +159,7 @@ final readonly class ExpenseHistoryInteractionState
             'selectorPage' => $selectorPage,
             'selectorOptionIds' => $selectorOptionIds,
             'editingCurrency' => $editingCurrency,
+            'pendingDeleteExpenseId' => null,
         ]);
     }
 

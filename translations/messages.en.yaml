@@ -267,7 +267,14 @@ expense:
             access_lost: "This expense is no longer available for editing."
             save_failed: "The expense could not be saved. Please try again."
             updated: "✅ Expense updated."
-        delete_coming_soon: "Expense deletion is coming soon."
+        delete:
+            prompt: "Delete this expense? It will be removed from history and reports."
+            confirm_button: "🗑 Delete expense"
+            keep_button: "⬅️ Keep expense"
+            stale: "This delete confirmation is out of date. Open the expense again."
+            access_lost: "You no longer have access to delete this expense."
+            failed: "The expense could not be deleted. Please try again."
+            deleted: "Expense deleted."
         details:
             header: "🧾 <b>Expense details · %{family_name}</b>"
             store: "🏪 Store: %{store_name}"

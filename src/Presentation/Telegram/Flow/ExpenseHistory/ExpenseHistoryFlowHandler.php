@@ -22,6 +22,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         private ParseExpenseHistoryCallback $parseExpenseHistoryCallback,
         private ExpenseHistoryDetailsHandler $detailsHandler,
         private ExpenseEditHandlerInterface $editHandler,
+        private ExpenseDeleteHandlerInterface $deleteHandler,
         private ExpenseHistoryFilterHandlerInterface $filterHandler,
         private TranslatorInterface $translator,
     ) {}
@@ -142,13 +143,21 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
         }
         if ($callback->action === ExpenseHistoryAction::DELETE
             && $callback->expenseId !== null) {
-            $this->detailsHandler->handleAuthorAction(
+            $this->deleteHandler->start(
                 $update,
                 $context,
                 $callback->expenseId,
-                $callback->action,
                 $state,
+                $stateBelongsToAnotherFlow,
             );
+
+            return;
+        }
+        if (
+            $callback->action === ExpenseHistoryAction::DELETE_CONFIRM
+            || $callback->action === ExpenseHistoryAction::DELETE_KEEP
+        ) {
+            $this->deleteHandler->handleCallback($update, $context, $callback, $state, $stateBelongsToAnotherFlow);
 
             return;
         }

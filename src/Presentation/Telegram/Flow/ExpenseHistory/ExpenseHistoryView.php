@@ -11,6 +11,7 @@ enum ExpenseHistoryView: string
     case CURRENCY_SELECTOR = 'currency_selector';
     case DATE_INPUT = 'date_input';
     case AMOUNT_INPUT = 'amount_input';
+    case DELETE_CONFIRMATION = 'delete_confirmation';
 
     public function awaitsTextInput(): bool
     {

@@ -27,4 +27,18 @@ final class ParseExpenseHistoryCallbackTest extends TestCase
 
         self::assertNull($callback);
     }
+
+    public function testItParsesDeleteConfirmationActions(): void
+    {
+        $parser = new ParseExpenseHistoryCallback();
+        foreach ([
+            CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM => ExpenseHistoryAction::DELETE_CONFIRM,
+            CallbackActions::EXPENSE_HISTORY_DELETE_KEEP => ExpenseHistoryAction::DELETE_KEEP,
+        ] as $data => $action) {
+            $callback = $parser($data);
+
+            self::assertNotNull($callback);
+            self::assertSame($action, $callback->action);
+        }
+    }
 }

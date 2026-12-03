@@ -60,6 +60,7 @@ final readonly class ExpenseHistoryInteractionStateSerializer
                 'edit_session' => $state->editSession === null
                     ? null
                     : ExpenseEditSessionSerializer::serialize($state->editSession),
+                'pending_delete_expense_id' => $state->pendingDeleteExpenseId?->toRfc4122(),
             ],
         );
     }
@@ -80,17 +81,25 @@ final readonly class ExpenseHistoryInteractionStateSerializer
         $selectorOptionIds = $data['selector_option_ids'] ?? [];
         $editingCurrency = $data['editing_currency'] ?? null;
         $editSessionData = $data['edit_session'] ?? null;
+        $pendingDeleteIdData = $data['pending_delete_expense_id'] ?? null;
         $editSession = $editSessionData === null || !is_array($editSessionData)
             ? null
             : ExpenseEditSessionSerializer::restore($editSessionData);
+        $pendingDeleteExpenseId = is_string($pendingDeleteIdData)
+            ? ExpenseId::fromString($pendingDeleteIdData)
+            : null;
         if (
             $filters === null
             || $expenseIds === null
-            || ($view !== ExpenseHistoryView::PAGE && $editingFilters === null)
+            || ($view !== ExpenseHistoryView::PAGE
+                && $view !== ExpenseHistoryView::DELETE_CONFIRMATION
+                && $editingFilters === null)
             || !is_int($selectorPage)
             || $selectorPage < 0
             || !self::isStringList($selectorOptionIds)
             || ($editingCurrency !== null && !is_string($editingCurrency))
+            || ($pendingDeleteIdData !== null && !is_string($pendingDeleteIdData))
+            || (($view === ExpenseHistoryView::DELETE_CONFIRMATION) !== ($pendingDeleteExpenseId !== null))
             || ($editSessionData !== null && ($editSession === null || $view !== ExpenseHistoryView::PAGE))
         ) {
             return null;
@@ -113,6 +122,7 @@ final readonly class ExpenseHistoryInteractionStateSerializer
             selectorOptionIds: $selectorOptionIds,
             editingCurrency: $editingCurrency,
             editSession: $editSession,
+            pendingDeleteExpenseId: $pendingDeleteExpenseId,
         );
     }
 

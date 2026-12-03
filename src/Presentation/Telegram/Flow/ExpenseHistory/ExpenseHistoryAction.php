@@ -10,6 +10,8 @@ enum ExpenseHistoryAction: string
     case BACK = 'back';
     case EDIT = 'edit';
     case DELETE = 'delete';
+    case DELETE_CONFIRM = 'delete_confirm';
+    case DELETE_KEEP = 'delete_keep';
     case FILTERS = 'filters';
     case CLEAR_FILTERS = 'clear_filters';
     case APPLY_FILTERS = 'apply_filters';

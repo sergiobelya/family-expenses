@@ -19,6 +19,12 @@ final readonly class ParseExpenseHistoryCallback
         if ($data === CallbackActions::EXPENSE_HISTORY_BACK) {
             return new ExpenseHistoryCallback(ExpenseHistoryAction::BACK);
         }
+        if ($data === CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM) {
+            return new ExpenseHistoryCallback(ExpenseHistoryAction::DELETE_CONFIRM);
+        }
+        if ($data === CallbackActions::EXPENSE_HISTORY_DELETE_KEEP) {
+            return new ExpenseHistoryCallback(ExpenseHistoryAction::DELETE_KEEP);
+        }
         if ($data === CallbackActions::EXPENSE_HISTORY_APPLY_FILTERS) {
             return new ExpenseHistoryCallback(ExpenseHistoryAction::APPLY_FILTERS);
         }
