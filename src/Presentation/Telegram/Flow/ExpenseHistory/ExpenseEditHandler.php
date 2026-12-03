@@ -30,7 +30,9 @@ final readonly class ExpenseEditHandler implements ExpenseEditHandlerInterface
         if (
             $update->callbackQueryId === null
             || $state === null
+            || $state->view !== ExpenseHistoryView::PAGE
             || $state->editSession !== null
+            || !$state->containsExpense($expenseId)
             || !$this->stateMatchesUpdate($state, $context, $update)
         ) {
             $this->answer($update, $context, 'expense.history.edit.stale', true);

@@ -266,6 +266,60 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         self::assertSame(ExpenseEditView::EDIT, $restored->editSession->view);
     }
 
+    public function testStartingEditRejectsCallbackWhenCardIsNotOnHistoryPage(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::never())->method('dispatchQuery');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')
+            ->with('edit-stale-view', 'expense.history.edit.stale', true)
+            ->willReturn(true);
+        $handler = $this->createActualEditHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            new PaginationPage([$item], 1, 8, false, false, null, null, null),
+            new ExpenseHistoryFilters(),
+        )->transitionTo(ExpenseHistoryView::FILTERS);
+
+        $handler->start(
+            $this->callbackUpdate('edit-stale-view', 'eh:ed:' . $item->expenseId->toRfc4122(), 501),
+            $context,
+            $item->expenseId,
+            $state,
+        );
+    }
+
+    public function testStartingEditRejectsExpenseOutsideCurrentHistoryPage(): void
+    {
+        $context = $this->createContext();
+        $item = $this->createItem();
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::never())->method('dispatchQuery');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')
+            ->with('edit-stale-expense', 'expense.history.edit.stale', true)
+            ->willReturn(true);
+        $handler = $this->createActualEditHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
+        $state = ExpenseHistoryInteractionState::forPage(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            new PaginationPage([], 1, 8, false, false, null, null, null),
+            new ExpenseHistoryFilters(),
+        );
+
+        $handler->start(
+            $this->callbackUpdate('edit-stale-expense', 'eh:ed:' . $item->expenseId->toRfc4122(), 501),
+            $context,
+            $item->expenseId,
+            $state,
+        );
+    }
+
     public function testStartingEditRejectsNonAuthorWithoutRenderingTheEditCard(): void
     {
         $context = $this->createContext();
