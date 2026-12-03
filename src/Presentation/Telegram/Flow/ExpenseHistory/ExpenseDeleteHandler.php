@@ -67,7 +67,7 @@ final readonly class ExpenseDeleteHandler implements ExpenseDeleteHandlerInterfa
         }
 
         $this->answer($update);
-        $newMessageId = $this->deleteScreen->render($context, $messageId);
+        $newMessageId = $this->deleteScreen->render($context, $details, $messageId);
         $this->stateRepository->save(
             $context->telegramUserId,
             $state->withCardMessageId($newMessageId)->withDeleteConfirmation($expenseId),

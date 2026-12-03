@@ -82,7 +82,7 @@ Open an edit card populated with the saved values. The original expense remains 
 
 ### HS-05 — Delete confirmation
 
-Text: `Delete this expense? It will be removed from history and reports.`
+Show the active family, store, purchase date, and original amount/currency before the prompt: `Delete this expense? It will be removed from history and reports.`
 
 **Controls:** `🗑 Delete expense` · `⬅️ Keep expense`.
 

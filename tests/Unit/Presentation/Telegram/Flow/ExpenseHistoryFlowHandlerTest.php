@@ -561,7 +561,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     public function testAuthorActionsRevalidateDetailsBeforeShowingTheirPendingAction(): void
     {
         $context = $this->createContext();
-        $item = $this->createItem();
+        $item = $this->createItem('Market <Shop>');
         $details = new ExpenseDetails(
             $item->expenseId,
             $item->storeId,
@@ -646,6 +646,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
 
         self::assertSame([['callback-delete', null, false]], $answers);
         self::assertStringContainsString('History · Smith &lt;Family&gt;', $confirmationText);
+        self::assertStringContainsString('Store: Market &lt;Shop&gt;', $confirmationText);
+        self::assertStringContainsString('Purchase date: Mar 10, 2026', $confirmationText);
+        self::assertStringContainsString('Original amount: 12.50 USD', $confirmationText);
         self::assertStringContainsString('expense.history.delete.prompt', $confirmationText);
         self::assertSame(
             CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM,
@@ -1321,6 +1324,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (string $id, array $parameters = []): string {
                 $message = match ($id) {
                     'expense.history.header' => '🧾 <b>History · %{family_name}</b>',
+                    'expense.history.details.store' => '🏪 Store: %{store_name}',
+                    'expense.history.details.date' => '📅 Purchase date: %{date}',
+                    'expense.history.details.original_amount' => '💰 Original amount: %{amount}',
                     'expense.history.page' => 'Page %{current}',
                     'main_menu.history' => 'History',
                     default => $id,
@@ -1410,7 +1416,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $telegram,
             $messageBus,
             $detailsPresenter,
-            new ExpenseDeleteScreen($telegram, $translator),
+            new ExpenseDeleteScreen($telegram, $translator, new MoneyAmountFormatter()),
             $pageRenderer,
             $states,
             $translator,
