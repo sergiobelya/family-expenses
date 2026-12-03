@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Application\Pagination\PaginationPage;
+use App\Core\Application\Pagination\StalePaginationCursorException;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
@@ -29,6 +30,47 @@ final readonly class ExpenseHistoryPageRenderer
         ?string $noticeKey = null,
     ): int {
         $page = $this->loadPage($context, $cursor, $filters);
+        return $this->renderPage($context, $page, $filters, $messageId, $cursor, $noticeKey);
+    }
+
+    public function renderAfterDeletion(
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryInteractionState $state,
+        string $noticeKey,
+    ): int {
+        $cursor = $state->currentCursor;
+        try {
+            $page = $this->loadPage($context, $cursor, $state->filters);
+        } catch (StalePaginationCursorException) {
+            return $this->render($context, null, $state->filters, $state->cardMessageId, $noticeKey);
+        }
+
+        if ($page->items === []) {
+            $fallbackCursor = $state->previousCursor ?? $state->nextCursor;
+            if ($fallbackCursor !== null) {
+                $cursor = $fallbackCursor;
+                try {
+                    $page = $this->loadPage($context, $cursor, $state->filters);
+                } catch (StalePaginationCursorException) {
+                    return $this->render($context, null, $state->filters, $state->cardMessageId, $noticeKey);
+                }
+            }
+        }
+
+        return $this->renderPage($context, $page, $state->filters, $state->cardMessageId, $cursor, $noticeKey);
+    }
+
+    /**
+     * @param PaginationPage<ExpenseHistoryItem> $page
+     */
+    private function renderPage(
+        TelegramFamilyMemberContext $context,
+        PaginationPage $page,
+        ExpenseHistoryFilters $filters,
+        ?int $messageId,
+        ?string $cursor,
+        ?string $noticeKey,
+    ): int {
         $cardMessageId = $this->screen->render($context, $page, $filters, $messageId, $noticeKey);
         $state = ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),

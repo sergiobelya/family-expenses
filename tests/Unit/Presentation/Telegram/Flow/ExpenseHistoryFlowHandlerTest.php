@@ -645,7 +645,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
 
         self::assertSame([['callback-delete', null, false]], $answers);
-        self::assertSame('expense.history.delete.prompt', $confirmationText);
+        self::assertStringContainsString('History · Smith &lt;Family&gt;', $confirmationText);
+        self::assertStringContainsString('expense.history.delete.prompt', $confirmationText);
         self::assertSame(
             CallbackActions::EXPENSE_HISTORY_DELETE_CONFIRM,
             $confirmationKeyboard['inline_keyboard'][0][0]['callback_data'],
@@ -665,6 +666,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         $context = $this->createContext();
         $item = $this->createItem();
+        $previousItem = $this->createItem('Previous market');
         $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $state = ExpenseHistoryInteractionState::forPage(
@@ -688,14 +690,24 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             },
         );
         $emptyPage = new PaginationPage([], 3, 8, true, false, 'previous-token', null, null);
-        $messageBus->expects(self::once())->method('dispatchQuery')->willReturnCallback(
-            static function (object $query) use ($context, $filters, $emptyPage): PaginationPage {
+        $previousPage = new PaginationPage([$previousItem], 2, 8, true, true, 'older-token', 'next-token', null);
+        $queryNumber = 0;
+        $messageBus->expects(self::exactly(2))->method('dispatchQuery')->willReturnCallback(
+            static function (object $query) use ($context, $filters, $emptyPage, $previousPage, &$queryNumber): PaginationPage {
+                ++$queryNumber;
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
                 self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
-                self::assertSame('current-token', $query->cursorToken);
                 self::assertEquals($filters->storeIds, $query->storeIds);
 
-                return $emptyPage;
+                if ($queryNumber === 1) {
+                    self::assertSame('current-token', $query->cursorToken);
+
+                    return $emptyPage;
+                }
+
+                self::assertSame('previous-token', $query->cursorToken);
+
+                return $previousPage;
             },
         );
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -722,12 +734,15 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $this->stateFromRedis($redis),
         );
 
+        self::assertStringContainsString('Previous market', $historyText);
         self::assertStringContainsString('expense.history.delete.deleted', $historyText);
+        self::assertStringNotContainsString('expense.history.empty_filtered', $historyText);
         $savedState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
         self::assertNotNull($savedState);
         self::assertSame(ExpenseHistoryView::PAGE, $savedState->view);
         self::assertNull($savedState->pendingDeleteExpenseId);
-        self::assertSame('current-token', $savedState->currentCursor);
+        self::assertSame('previous-token', $savedState->currentCursor);
+        self::assertSame(2, $savedState->pageNumber);
         self::assertEquals($filters->storeIds, $savedState->filters->storeIds);
     }
 

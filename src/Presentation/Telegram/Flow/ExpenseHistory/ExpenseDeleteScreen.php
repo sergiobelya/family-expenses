@@ -29,14 +29,23 @@ final readonly class ExpenseDeleteScreen
         return $this->telegramClient->editMessageOrReplace(
             $context->chatId,
             $messageId,
-            $this->trans('expense.history.delete.prompt', $context),
+            $this->trans('expense.history.header', $context, [
+                '%{family_name}' => htmlspecialchars(
+                    (string) $context->activeFamily->getName(),
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    'UTF-8',
+                ),
+            ]) . "\n\n" . $this->trans('expense.history.delete.prompt', $context),
             $keyboard->toArray(),
             $this->trans('expense.history.card_moved', $context),
         );
     }
 
-    private function trans(string $key, TelegramFamilyMemberContext $context): string
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function trans(string $key, TelegramFamilyMemberContext $context, array $parameters = []): string
     {
-        return $this->translator->trans($key, [], null, $context->language);
+        return $this->translator->trans($key, $parameters, null, $context->language);
     }
 }

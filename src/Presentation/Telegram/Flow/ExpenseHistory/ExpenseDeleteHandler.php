@@ -141,7 +141,7 @@ final readonly class ExpenseDeleteHandler implements ExpenseDeleteHandlerInterfa
         }
 
         $this->answer($update);
-        $this->returnToHistory($context, $state, 'expense.history.delete.deleted');
+        $this->pageRenderer->renderAfterDeletion($context, $state, 'expense.history.delete.deleted');
     }
 
     private function keepExpense(
