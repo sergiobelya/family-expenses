@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -20,7 +21,7 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         return str_starts_with(
             $update->callbackData ?? '',
@@ -29,13 +30,15 @@ final readonly class ExpenseCategoryCreationReturnHandler implements FamilyConte
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
         $returnContextData = $state?->data['expense_return_context'] ?? null;
         $returnContext = is_array($returnContextData)
             ? ExpenseCategoryCreationReturnContext::fromArray($returnContextData)

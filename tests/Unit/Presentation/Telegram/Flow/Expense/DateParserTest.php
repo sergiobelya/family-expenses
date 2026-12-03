@@ -22,6 +22,19 @@ final class DateParserTest extends TestCase
         self::assertSame('2026-11-29', $result['date']->format('Y-m-d'));
     }
 
+    public function testItAcceptsTodayAsACalendarDate(): void
+    {
+        $timezone = new DateTimeZone('Pacific/Kiritimati');
+        $today = new \DateTimeImmutable('now', $timezone)->format('Y-m-d');
+        $result = (new DateParser())->parse($today, $timezone);
+
+        if (!isset($result['date'])) {
+            self::fail('Expected today to be parsed as a valid date.');
+        }
+        self::assertSame($today, $result['date']->format('Y-m-d'));
+        self::assertSame('00:00:00', $result['date']->format('H:i:s'));
+    }
+
     public function testItRejectsFutureDateInFamilyTimezone(): void
     {
         $timezone = new DateTimeZone('Pacific/Kiritimati');

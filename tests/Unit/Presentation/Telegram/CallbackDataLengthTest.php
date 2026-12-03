@@ -58,6 +58,11 @@ class CallbackDataLengthTest extends TestCase
         CallbackActions::EXPENSE_STORE_CREATE_QUERY,
         CallbackActions::EXPENSE_CURRENCY_PAGE_PREFIX,
         CallbackActions::EXPENSE_CATEGORY_PAGE_PREFIX,
+        CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX,
+        CallbackActions::EXPENSE_HISTORY_EDIT_PREFIX,
+        CallbackActions::EXPENSE_HISTORY_DELETE_PREFIX,
+        CallbackActions::EXPENSE_HISTORY_FILTER_STORE_PREFIX,
+        CallbackActions::EXPENSE_HISTORY_FILTER_CATEGORY_PREFIX,
         // Dynamic patterns (built by concatenating CATALOG_PREFIX with action suffixes)
         'catalog:select:store:',  // StoreEntryScreen::buildListKeyboard
         'catalog:select:category:', // CategoryEntryScreen::buildListKeyboard
@@ -153,7 +158,7 @@ class CallbackDataLengthTest extends TestCase
             }
             // Check if this prefix looks like it's used with UUID
             // (contains common UUID-related suffixes)
-            $uuidIndicators = ['store:', 'category:', 'alias:', 'delete:', 'rename:', 'select:', 'search:', 'page:', 'return:', 'revoke:', 'view:', 'confirm:'];
+            $uuidIndicators = ['store:', 'category:', 'alias:', 'delete:', 'rename:', 'select:', 'search:', 'page:', 'return:', 'revoke:', 'view:', 'confirm:', 'eh:e:', 'eh:ed:', 'eh:d:', 'eh:ss:', 'eh:sc:'];
             foreach ($uuidIndicators as $indicator) {
                 if (str_contains($value, $indicator) && !isset($uuidPrefixesSet[$value])) {
                     $missing[] = sprintf('%s = "%s"', $name, $value);

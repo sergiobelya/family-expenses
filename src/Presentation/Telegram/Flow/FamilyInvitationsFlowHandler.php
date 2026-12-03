@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
@@ -33,7 +34,7 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if ($update->callbackData === CallbackActions::FAMILY_INVITE_CREATE
             || $update->callbackData === CallbackActions::FAMILY_INVITATIONS_LIST) {
@@ -50,8 +51,11 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }

@@ -516,9 +516,7 @@ class TelegramFlowHandlersTest extends TestCase
             ->with(111, 'family.create.unsupported_provider', $this->anything());
 
         $stateRepo = $this->createMock(UserInteractionStateRepository::class);
-        $stateRepo->method('get')->willReturn(
-            new UserInteractionState(123456, 'family_create', 'provider', []),
-        );
+        $stateRepo->expects($this->never())->method('get');
         $stateRepo->expects($this->never())->method('set');
 
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
@@ -544,7 +542,7 @@ class TelegramFlowHandlersTest extends TestCase
             ],
         ]);
 
-        $handler->handle($update, $context);
+        $handler->handle($update, $context, new UserInteractionState(123456, 'family_create', 'provider', []));
     }
 
     public function testLanguageSelectorUsesTheFourSupportedLanguagesWithoutSearch(): void
@@ -664,10 +662,13 @@ class TelegramFlowHandlersTest extends TestCase
             });
 
         $stateRepo = $this->createMock(UserInteractionStateRepository::class);
-        $stateRepo->method('get')->willReturn(
-            new UserInteractionState(123456, 'settings_timezone_selector', 'search', ['query' => '', 'page' => 0]),
+        $stateRepo->expects($this->never())->method('get');
+        $savedStates = [];
+        $stateRepo->expects($this->exactly(2))->method('set')->willReturnCallback(
+            static function (UserInteractionState $state) use (&$savedStates): void {
+                $savedStates[] = $state;
+            },
         );
-        $stateRepo->expects($this->exactly(2))->method('set');
 
         $translator = $this->createTranslator();
         $handler = $this->createFamilySettingsFlowHandler(
@@ -688,8 +689,12 @@ class TelegramFlowHandlersTest extends TestCase
             'message' => ['message_id' => 11, 'chat' => ['id' => 111], 'text' => 'America/New_York'],
         ]);
 
-        $handler->handle($searchCallback, $context);
-        $handler->handle($searchText, $context);
+        $handler->handle(
+            $searchCallback,
+            $context,
+            new UserInteractionState(123456, 'settings_timezone_selector', 'select', ['query' => '', 'page' => 0]),
+        );
+        $handler->handle($searchText, $context, $savedStates[0]);
 
         $buttons = $messages[1]['reply_markup']['inline_keyboard'];
         $this->assertSame('America/New_York', $buttons[2][0]['text']);
@@ -708,13 +713,13 @@ class TelegramFlowHandlersTest extends TestCase
             });
 
         $stateRepo = $this->createMock(UserInteractionStateRepository::class);
-        $stateRepo->expects($this->exactly(2))
-            ->method('get')
-            ->willReturnOnConsecutiveCalls(
-                new UserInteractionState(123456, 'family_create', 'timezone', ['name' => 'Smiths']),
-                new UserInteractionState(123456, 'family_create', 'timezone_search', ['name' => 'Smiths', 'query' => '', 'page' => 0]),
-            );
-        $stateRepo->expects($this->exactly(2))->method('set');
+        $stateRepo->expects($this->never())->method('get');
+        $savedStates = [];
+        $stateRepo->expects($this->exactly(2))->method('set')->willReturnCallback(
+            static function (UserInteractionState $state) use (&$savedStates): void {
+                $savedStates[] = $state;
+            },
+        );
 
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
         $translator = $this->createTranslator();
@@ -739,8 +744,12 @@ class TelegramFlowHandlersTest extends TestCase
             'message' => ['message_id' => 11, 'chat' => ['id' => 111], 'text' => 'America/New_York'],
         ]);
 
-        $handler->handle($searchCallback, $context);
-        $handler->handle($searchText, $context);
+        $handler->handle(
+            $searchCallback,
+            $context,
+            new UserInteractionState(123456, 'family_create', 'timezone', ['name' => 'Smiths']),
+        );
+        $handler->handle($searchText, $context, $savedStates[0]);
 
         $buttons = $messages[1]['reply_markup']['inline_keyboard'];
         $this->assertSame('America/New_York', $buttons[2][0]['text']);

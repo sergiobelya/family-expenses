@@ -61,7 +61,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $callbackData = new ExpenseDraftCallbackData();
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->willReturn(true);
-        $telegram->expects(self::once())->method('editMessageText')->willReturn(['ok' => true]);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(51);
         $step = $this->createCategoryStep($telegram, $dispatcher, $callbackData);
 
         $step->handle($this->callbackUpdate($callbackData->forCategory($draft, $category->getId())), $context, $draft);
@@ -83,7 +83,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $callbackData = new ExpenseDraftCallbackData();
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::exactly(3))->method('answerCallbackQuery')->willReturn(true);
-        $telegram->expects(self::exactly(3))->method('editMessageText')->willReturn(['ok' => true]);
+        $telegram->expects(self::exactly(3))->method('editMessageOrReplace')->willReturn(51);
         $step = $this->createSplitStep($telegram, $dispatcher, $callbackData);
 
         $step->handle(
@@ -116,16 +116,17 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $keyboard = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup,
-            ) use (&$keyboard): array {
+                array $replyMarkup,
+                string $replacedText,
+            ) use (&$keyboard): int {
                 $keyboard = $replyMarkup;
 
-                return ['ok' => true];
+                return $messageId;
             });
         [, , , $splitScreen] = $this->screens($telegram, $this->dispatcher([]), new ExpenseDraftCallbackData());
         $draft = $this->createDraft($context, ExpenseDraftStep::SPLIT);
@@ -156,15 +157,17 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->willReturn(true);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+                array $replyMarkup,
+                string $replacedText,
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true];
+                return $messageId;
             });
         $step = $this->createSplitStep($telegram, $dispatcher, $callbackData);
 

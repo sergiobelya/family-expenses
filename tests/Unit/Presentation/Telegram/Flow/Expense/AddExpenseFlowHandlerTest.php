@@ -4,6 +4,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
@@ -13,7 +14,9 @@ use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -35,10 +38,12 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositor
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
+use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsOpenerInterface;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use PHPUnit\Framework\TestCase;
+use DateTimeImmutable;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AddExpenseFlowHandlerTest extends TestCase
@@ -271,9 +276,15 @@ final class AddExpenseFlowHandlerTest extends TestCase
             ->method('answerCallbackQuery')
             ->with('callback-id');
         $telegram->expects(self::once())
-            ->method('editMessageText')
-            ->with(111, 51, self::stringContains('expense.add.store.prompt'), ['inline_keyboard' => []])
-            ->willReturn(['result' => ['message_id' => 51]]);
+            ->method('editMessageOrReplace')
+            ->with(
+                111,
+                51,
+                self::stringContains('expense.add.store.prompt'),
+                ['inline_keyboard' => []],
+                'expense.add.card.moved',
+            )
+            ->willReturn(51);
 
         $handler = $this->createHandler(
             $repository,
@@ -288,6 +299,60 @@ final class AddExpenseFlowHandlerTest extends TestCase
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
         self::assertNotSame($terminalDraft->draft->idempotencyKey, $savedDraft->idempotencyKey);
+    }
+
+    public function testOpenExpenseCallbackUsesCompletedSaveAttemptAndOpensDetails(): void
+    {
+        $context = $this->createContext();
+        $session = ExpenseDraftSession::createNew($context);
+        $session->draft->setStatus(ExpenseDraftStatus::SAVED);
+        $session->interaction->setStep(ExpenseDraftStep::REVIEW);
+        $session->interaction->setCardMessage(51);
+        $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
+        $expenseId = ExpenseId::generate();
+        $attempt = ExpenseSaveAttempt::pending(
+            ExpenseSaveAttemptId::generate(),
+            $context->user->getId(),
+            $context->activeFamily->getId(),
+            $session->draft->idempotencyKey,
+            new DateTimeImmutable(),
+        );
+        $attempt->markCompleted($expenseId, new DateTimeImmutable());
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($session->draft);
+        $attemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
+        $attemptRepository->expects(self::once())
+            ->method('findByIdempotencyKey')
+            ->with($session->draft->idempotencyKey, $context->activeFamily->getId())
+            ->willReturn($attempt);
+        $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
+        $interactionRepository->method('findInteractionState')->willReturn($session->interaction);
+        $detailsOpener = $this->createMock(ExpenseHistoryDetailsOpenerInterface::class);
+        $detailsOpener->expects(self::once())
+            ->method('openSavedExpense')
+            ->with($context, $expenseId, 51);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('answerCallbackQuery')
+            ->with('callback-id')
+            ->willReturn(true);
+
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            session: $session,
+            interactionRepository: $interactionRepository,
+            saveAttemptRepository: $attemptRepository,
+            detailsOpener: $detailsOpener,
+        );
+        $callbackData = (new ExpenseDraftCallbackData())->forDraftSession(
+            $session,
+            CallbackActions::EXPENSE_OPEN_EXPENSE,
+        );
+
+        $handler->handle($this->callbackUpdate($callbackData, 51), $context);
     }
 
     public function testContinueResumesPausedDraftAndMovesTheCard(): void
@@ -553,6 +618,8 @@ final class AddExpenseFlowHandlerTest extends TestCase
         array $steps = [],
         ?ExpenseDraftSession $session = null,
         ?ExpenseDraftInteractionStateRepositoryInterface $interactionRepository = null,
+        ?ExpenseSaveAttemptRepositoryInterface $saveAttemptRepository = null,
+        ?ExpenseHistoryDetailsOpenerInterface $detailsOpener = null,
     ): AddExpenseFlowHandler {
         if ($interactionRepository === null) {
             $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
@@ -566,7 +633,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $draftService = new ExpenseDraftService(
             $repository,
             $this->createMock(ExpenseAuthorizationService::class),
-            $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
+            $saveAttemptRepository ?? $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter()),
@@ -605,6 +672,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
                     $this->createMock(MessageBusDispatcherInterface::class),
                     $this->createMock(\Psr\Log\LoggerInterface::class),
                 ),
+                $detailsOpener ?? $this->createMock(ExpenseHistoryDetailsOpenerInterface::class),
             ),
         );
     }

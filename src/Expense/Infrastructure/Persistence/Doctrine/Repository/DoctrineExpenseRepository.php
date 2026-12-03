@@ -2,10 +2,10 @@
 
 namespace App\Expense\Infrastructure\Persistence\Doctrine\Repository;
 
-use App\Expense\Domain\Entity\Expense;
-use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Expense\Domain\Entity\Expense;
+use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineExpenseRepository implements ExpenseRepositoryInterface

@@ -109,9 +109,9 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('store-callback', null);
         $telegram->expects(self::once())
-            ->method('editMessageText')
-            ->with(111, 51, self::stringContains('expense.amount.prompt'), self::anything())
-            ->willReturn(['ok' => true, 'result' => ['message_id' => 51]]);
+            ->method('editMessageOrReplace')
+            ->with(111, 51, self::stringContains('expense.amount.prompt'), self::anything(), self::anything())
+            ->willReturn(51);
 
         $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
         $callbackData = new ExpenseDraftCallbackData();
@@ -144,7 +144,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draftRepository->expects(self::never())->method('save');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->with(
                 111,
                 51,
@@ -153,8 +153,9 @@ final class ExpenseStoreSelectionStepTest extends TestCase
                     self::stringContains('expense.add.store.search.none'),
                 ),
                 self::anything(),
+                self::anything(),
             )
-            ->willReturn(['ok' => true, 'result' => ['message_id' => 51]]);
+            ->willReturn(51);
 
         $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
         $step->handle($this->message('  market  '), $context, $draft);
@@ -202,12 +203,12 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $renderedText = null;
         $telegram->expects(self::once())
-            ->method('editMessageText')
-            ->with(111, 51, self::anything(), self::anything())
-            ->willReturnCallback(static function (...$arguments) use (&$renderedText): array {
+            ->method('editMessageOrReplace')
+            ->with(111, 51, self::anything(), self::anything(), self::anything())
+            ->willReturnCallback(static function (...$arguments) use (&$renderedText): int {
                 $renderedText = $arguments[2];
 
-                return ['ok' => true, 'result' => ['message_id' => 51]];
+                return 51;
             });
 
         $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
@@ -234,9 +235,15 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draftRepository->expects(self::never())->method('save');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
-            ->with(111, 51, self::stringContains('expense.add.store.search.too_long'), self::anything())
-            ->willReturn(['ok' => true, 'result' => ['message_id' => 51]]);
+            ->method('editMessageOrReplace')
+            ->with(
+                111,
+                51,
+                self::stringContains('expense.add.store.search.too_long'),
+                self::anything(),
+                self::anything(),
+            )
+            ->willReturn(51);
 
         $translationParameters = null;
         $translationDomain = null;

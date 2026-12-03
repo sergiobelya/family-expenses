@@ -65,7 +65,7 @@ final readonly class DateParser
 
     private function parseStrict(string $raw, string $format, DateTimeZone $timezone): ?DateTimeImmutable
     {
-        $date = DateTimeImmutable::createFromFormat($format, $raw, $timezone);
+        $date = DateTimeImmutable::createFromFormat('!' . $format, $raw, $timezone);
 
         // createFromFormat returns false on failure, but also creates invalid dates
         // (e.g., 31.02.2026 creates March 3). Verify by reformatting.

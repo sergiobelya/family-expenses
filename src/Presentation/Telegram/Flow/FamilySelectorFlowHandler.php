@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Family\Application\Query\GetUserFamiliesQuery;
 use App\Expense\Application\ExpenseDraftService;
 use App\Identity\Application\Command\SwitchActiveFamilyCommand;
@@ -30,7 +31,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if ($update->text === '/switch' || $update->text === $this->translator->trans('main_menu.switch_family')) {
             return true;
@@ -62,7 +63,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramUserContext $context): void
+    public function handle(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): void
     {
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);

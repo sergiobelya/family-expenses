@@ -101,6 +101,38 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
     }
 
     #[\Override]
+    public function editMessageOrReplace(
+        int|string $chatId,
+        int $messageId,
+        string $text,
+        array $replyMarkup,
+        string $replacedCardText,
+        bool $deletePreviousOnFailure = false,
+    ): int {
+        try {
+            $response = $this->editMessageText($chatId, $messageId, $text, $replyMarkup);
+        } catch (Throwable $exception) {
+            $response = ['ok' => false, 'description' => $exception->getMessage()];
+        }
+
+        if (
+            $this->isSuccessful($response)
+            || $this->isMessageNotModified((string) ($response['description'] ?? ''))
+        ) {
+            return $messageId;
+        }
+
+        return $this->sendReplacementMessage(
+            $chatId,
+            $messageId,
+            $text,
+            $replyMarkup,
+            $replacedCardText,
+            $deletePreviousOnFailure,
+        );
+    }
+
+    #[\Override]
     public function answerCallbackQuery(
         string $callbackQueryId,
         ?string $text = null,
@@ -166,6 +198,106 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
             ]);
 
             return ['ok' => false, 'description' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     */
+    private function isSuccessful(array $response): bool
+    {
+        return ($response['ok'] ?? false) === true;
+    }
+
+    private function isMessageNotModified(string $description): bool
+    {
+        return str_contains(strtolower($description), 'message is not modified');
+    }
+
+    /**
+     * @param array<string, mixed> $replyMarkup
+     */
+    private function sendReplacementMessage(
+        int|string $chatId,
+        int $previousMessageId,
+        string $text,
+        array $replyMarkup,
+        string $replacedCardText,
+        bool $deletePreviousOnFailure,
+    ): int {
+        $response = $this->sendMessage($chatId, $text, $replyMarkup);
+        if (!$this->isSuccessful($response)) {
+            throw new RuntimeException(sprintf(
+                'Unable to send replacement Telegram message: %s',
+                $response['description'] ?? 'unknown Telegram API error',
+            ));
+        }
+
+        $replacementMessageId = $this->sentMessageId($response);
+        if ($replacementMessageId !== $previousMessageId) {
+            $this->cleanupReplacedMessage(
+                $chatId,
+                $previousMessageId,
+                $replacedCardText,
+                $deletePreviousOnFailure,
+            );
+        }
+
+        return $replacementMessageId;
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     */
+    private function sentMessageId(array $response): int
+    {
+        $messageId = $response['result']['message_id'] ?? null;
+        if (is_int($messageId) && $messageId > 0) {
+            return $messageId;
+        }
+        if (is_string($messageId) && ctype_digit($messageId) && (int) $messageId > 0) {
+            return (int) $messageId;
+        }
+
+        throw new RuntimeException('Telegram did not return the sent replacement message ID.');
+    }
+
+    private function cleanupReplacedMessage(
+        int|string $chatId,
+        int $messageId,
+        string $replacementText,
+        bool $deletePreviousOnFailure,
+    ): void {
+        if ($deletePreviousOnFailure && $this->deleteMessage($chatId, $messageId)) {
+            return;
+        }
+
+        try {
+            $this->closeReplacedMessage($chatId, $messageId, $replacementText);
+        } catch (Throwable $exception) {
+            $this->logger->warning('Unable to close replaced Telegram message', [
+                'message_id' => $messageId,
+                'exception' => $exception,
+            ]);
+        }
+    }
+
+    private function closeReplacedMessage(int|string $chatId, int $messageId, string $replacementText): void
+    {
+        $response = $this->editMessageText(
+            $chatId,
+            $messageId,
+            $replacementText,
+            ['inline_keyboard' => []],
+        );
+        if (
+            !$this->isSuccessful($response)
+            && !$this->isMessageNotModified((string) ($response['description'] ?? ''))
+        ) {
+            $this->logger->warning('Unable to close replaced Telegram message', [
+                'message_id' => $messageId,
+                'description' => $response['description'] ?? 'unknown Telegram API error',
+            ]);
         }
     }
 }

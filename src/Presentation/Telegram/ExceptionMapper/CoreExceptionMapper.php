@@ -55,6 +55,10 @@ final readonly class CoreExceptionMapper implements ExceptionMapperInterface
             ErrorType::EXPENSE_ALLOCATION_TOTAL_EXCEEDED => new TranslatableMessage('expense.add.split.error.over'),
             ErrorType::EXPENSE_ALLOCATION_TOTAL_MISMATCH => new TranslatableMessage('expense.add.split.error.mismatch'),
             ErrorType::PURCHASE_DATE_IN_FUTURE => new TranslatableMessage('expense.future_date'),
+            ErrorType::EXPENSE_SEARCH_DATE_RANGE_INVALID => new TranslatableMessage('expense.history.date_range_invalid'),
+            ErrorType::EXPENSE_SEARCH_AMOUNT_RANGE_INCOMPLETE => new TranslatableMessage('expense.history.amount_range_incomplete'),
+            ErrorType::EXPENSE_SEARCH_AMOUNT_RANGE_INVALID => new TranslatableMessage('expense.history.amount_range_invalid'),
+            ErrorType::EXPENSE_SEARCH_AMOUNT_CURRENCY_REQUIRED => new TranslatableMessage('expense.history.amount_currency_required'),
         };
     }
 }

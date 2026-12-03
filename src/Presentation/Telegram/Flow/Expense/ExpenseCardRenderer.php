@@ -42,30 +42,13 @@ final readonly class ExpenseCardRenderer
         $keyboard = $this->buildKeyboard($buttons);
 
         if ($messageId !== null) {
-            try {
-                $response = $this->telegramClient->editMessageText(
-                    chatId: $chatId,
-                    messageId: $messageId,
-                    text: $text,
-                    replyMarkup: $keyboard ?? ['inline_keyboard' => []],
-                );
-
-                if (($response['ok'] ?? true) === false) {
-                    if (str_contains(strtolower((string) ($response['description'] ?? '')), 'message is not modified')) {
-                        return $messageId;
-                    }
-
-                    return $this->sendReplacementCard($chatId, $messageId, $text, $keyboard);
-                }
-
-                return (int) ($response['result']['message_id'] ?? $messageId);
-            } catch (\Throwable $exception) {
-                if (str_contains(strtolower($exception->getMessage()), 'message is not modified')) {
-                    return $messageId;
-                }
-
-                return $this->sendReplacementCard($chatId, $messageId, $text, $keyboard);
-            }
+            return $this->telegramClient->editMessageOrReplace(
+                $chatId,
+                $messageId,
+                $text,
+                $keyboard ?? ['inline_keyboard' => []],
+                $this->translator->trans('expense.add.card.moved'),
+            );
         }
 
         return $this->sendNewCard($chatId, $text, $keyboard);
@@ -194,19 +177,6 @@ final readonly class ExpenseCardRenderer
             );
         } catch (\Throwable) {
         }
-    }
-
-    /**
-     * @param array<string, mixed>|null $keyboard
-     */
-    private function sendReplacementCard(int $chatId, int $previousMessageId, string $text, ?array $keyboard): int
-    {
-        $newMessageId = $this->sendNewCard($chatId, $text, $keyboard);
-        if ($newMessageId !== $previousMessageId) {
-            $this->closeMovedCard($chatId, $previousMessageId);
-        }
-
-        return $newMessageId;
     }
 
     /**

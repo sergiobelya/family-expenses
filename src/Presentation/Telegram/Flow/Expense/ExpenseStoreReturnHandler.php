@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -19,19 +20,21 @@ final readonly class ExpenseStoreReturnHandler implements FamilyContextFlowHandl
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         return $update->callbackData === CallbackActions::CATALOG_RETURN_PREFIX . 'expense';
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
         $returnContext = $state?->data['expense_return_context'] ?? null;
         $storeId = $state?->data['store_id'] ?? null;
 

@@ -60,7 +60,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::exactly(3))->method('answerCallbackQuery')->willReturn(true);
-        $telegram->expects(self::exactly(3))->method('editMessageText')->willReturn(['ok' => true]);
+        $telegram->expects(self::exactly(3))->method('editMessageOrReplace')->willReturn(51);
         [$categoryStep, $splitStep, $callbackData] = $this->steps($telegram, [$category]);
         $draft = $this->createDraft($context);
         $draft->draft->setAmount('25.50', 'PLN');
@@ -92,16 +92,17 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $keyboard = null;
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup,
-            ) use (&$keyboard): array {
+                array $replyMarkup,
+                string $replacedText,
+            ) use (&$keyboard): int {
                 $keyboard = $replyMarkup;
 
-                return ['ok' => true];
+                return $messageId;
             });
         [, $splitStep] = $this->steps($telegram, [$category]);
         $draft = $this->createDraft($context);
@@ -131,16 +132,17 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $telegram->expects(self::once())->method('answerCallbackQuery')->willReturn(true);
         $keyboard = null;
         $telegram->expects(self::exactly(2))
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup,
-            ) use (&$keyboard): array {
+                array $replyMarkup,
+                string $replacedText,
+            ) use (&$keyboard): int {
                 $keyboard = $replyMarkup;
 
-                return ['ok' => true];
+                return $messageId;
             });
         [$categoryStep, , $callbackData] = $this->steps($telegram, $categories);
         $draft = $this->createDraft($context);
@@ -179,16 +181,17 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $keyboard = null;
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $text,
-                ?array $replyMarkup,
-            ) use (&$keyboard): array {
+                array $replyMarkup,
+                string $replacedText,
+            ) use (&$keyboard): int {
                 $keyboard = $replyMarkup;
 
-                return ['ok' => true];
+                return $messageId;
             });
         [$categoryStep] = $this->steps($telegram, $categories);
         $draft = $this->createDraft($context);

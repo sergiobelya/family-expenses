@@ -38,6 +38,7 @@ Show non-deleted expenses for the active family, most recent purchase date first
 
 **Controls:** `🔎 Search / Filter` · expense buttons · pagination when needed · `⬅️ Main menu`.
 
+- Paginate with Previous/Next using the shared cursor/keyset mechanism, not SQL offset. Order by purchase date descending, then expense ID descending as a stable tie-breaker. The displayed page number is an emulated counter; bind cursor state to the active family, filters, and sort order.
 - Empty history: `No expenses yet.`
 - Empty filtered results: `No expenses match these filters.` Offer `✏️ Change filters` and `🧹 Clear filters`.
 - Selecting an expense opens HS-03.
@@ -48,20 +49,19 @@ Allow users to combine family-scoped filters for store, category, purchase date,
 
 **Controls:** `🏪 Store` · `🏷 Category` · `📅 Date` · `💰 Amount` · `📊 Currency` (when Amount is active) · `🔎 Apply filters` · `🧹 Clear all` · `⬅️ Back`.
 
-- Store and category filters use selectors populated only from the active family.
+- Store and category filters use selectors populated only from the active family. Users can select multiple stores and categories; tapping a selected option removes it, `Done` returns to the filter form, and `Any store` / `Any category` clears that selection set.
 - Date accepts a single date or a date range using the [unambiguous date entry rules](add_expense.md#63-purchase-date).
 - Amount filter uses inclusive `From` and `To` bounds. Require both; an exact amount can be searched by entering the same value twice. Reject a lower bound greater than the upper bound. Validate them using the [Add expense amount rules](add_expense.md#61-amount).
 - Currency defaults to the family's reporting currency. The user may select another supported currency; this changes only the search filter, not family settings.
-- Apply the currency matching rules in Business Requirements §9. Show the filter range and currency in the results; result rows continue to show original amounts and currencies. The details card follows Business Requirements §6.5.
-- When Business Requirements §9 indicates potentially incomplete results, show `Some expenses could not be converted. Results may be incomplete.` Do not write an `ExpenseConversion` during search or wait indefinitely for a rate provider (NFR §3).
-- Combine selected filters with AND. Applying them opens HS-01 with the active filters shown and results paginated. Filters remain active while paging or opening and closing an expense.
+- In Phase 2, amount filters compare original amounts only when an expense's original currency matches the selected filter currency. Cross-currency matching and incomplete-result notices are deferred to Phase 3 (Business Requirements §9). Show the filter range and currency in the results; result rows continue to show original amounts and currencies. The details card follows Business Requirements §6.5.
+- Within the store selection, match any selected store; within the category selection, match any selected category. Combine the store set, category set, date, and amount filters with AND. Applying them opens HS-01 with the active filters shown and results paginated. Filters remain active while paging or opening and closing an expense.
 
 ### HS-03 — Expense details
 
 Show the fields from Business Requirements §6.5: store, purchase date, original amount/currency, category allocations, and reporting-currency amount.
 
 - If original currency equals reporting currency, show the original amount without a conversion.
-- Otherwise show the saved applicable conversion, or an on-demand display conversion with its basis/date (Business Requirements §6.5). If no rate is available, show `Not converted`. Current-rate fallback behavior follows Business Requirements §7.6. Never save a report-time/display conversion from this view.
+- Phase 2 shows `Not converted` with the reporting currency when the original currency differs; conversion lookup and conversion display are deferred to Phase 3. Phase 3 may show a saved applicable conversion or an on-demand display conversion with its basis/date (Business Requirements §6.5), following the current-rate fallback behavior in Business Requirements §7.6. Never save a report-time/display conversion from this view.
 - The author sees `✏️ Edit` and `🗑 Delete`. Other family members see the card without these controls.
 - `⬅️ History` returns to the prior result page and retains its filters.
 
@@ -69,20 +69,19 @@ Show the fields from Business Requirements §6.5: store, purchase date, original
 
 Open an edit card populated with the saved values. The original expense remains unchanged until confirmation.
 
-**Edit controls:** `🏪 Store` · `💰 Amount / currency` · `🏷 Categories` · `📅 Date` · `✍️ Exchange rate` when source and reporting currencies differ · `✅ Review changes` · `✖️ Cancel`.
+**Phase 2 controls:** `🏪 Store` · `💰 Amount / currency` · `🏷 Categories` · `📅 Date` · `✅ Review changes` · `✖️ Cancel`. Conversion review and rate entry are deferred to Phase 3 (System Design §§2, 8).
 
-- Reuse input patterns from Add expense states AE-03–AE-12 and its [amount](add_expense.md#61-amount), [date](add_expense.md#63-purchase-date), [category allocation](add_expense.md#64-category-allocation), and [manual rate](add_expense.md#65-manual-exchange-rate) validation. Apply saved-expense edit rules from Business Requirements §6.6 and conversion rules from Business Requirements §§7.2–7.5.
+- Reuse input patterns from Add expense states AE-03–AE-12 and its [amount](add_expense.md#61-amount), [date](add_expense.md#63-purchase-date), and [category allocation](add_expense.md#64-category-allocation) validation.
 - Changing the store does not silently replace the expense's existing category allocation. Category changes are explicit; allocations must reconcile before saving (Business Requirements §6.4).
 - Editing an amount may keep an existing allocation split open for adjustment. Do not save incomplete or unreconciled allocations.
-- An on-demand display conversion is not a saved rate and cannot be reused. For amount-only edits, retain and recalculate only an applicable saved rate; currency/date changes require a new lookup or manual rate and clear any prior manual rate. A reporting-currency change requires a refreshed conversion and another review (Business Requirements §6.6). If no rate is available, show that conversion is unavailable and offer `Save without conversion`.
-- When the expense currency equals the current reporting currency, omit the conversion and do not create a conversion record.
-- Review shows the proposed values and conversion result. **Review controls:** `✅ Save changes` · `✏️ Continue editing` · `✖️ Cancel`. Save applies the edit; Continue returns to the edit card; Cancel discards the edit session and returns to the unchanged expense card.
-- Revalidate membership, authorship, fields, store/category family ownership, and conversion against current settings before saving. Persist the expense, allocations, and any required available conversion atomically (NFR §3). If membership or authorship is no longer valid, stop editing and return to history with an access message.
+- Phase 2 edits only the original expense fields and allocations; it does not calculate, create, retain, or supersede `ExpenseConversion` records. Apply the conversion policies in Business Requirements §§6.6, 7.2–7.5 when conversion editing is implemented in Phase 3.
+- Review shows the proposed original values. **Review controls:** `✅ Save changes` · `✏️ Continue editing` · `✖️ Cancel`. Save applies the edit; Continue returns to the edit card; Cancel discards the edit session and returns to the unchanged expense card.
+- Revalidate membership, authorship, fields, current family settings, and store/category family ownership before saving. Persist the expense and allocations synchronously and atomically (NFR §3). If membership or authorship is no longer valid, stop editing and return to history with an access message.
 - On success, refresh HS-03 from persisted data and show `Expense updated.` On a validation or save error, keep the edit session and explain what needs attention.
 
 ### HS-05 — Delete confirmation
 
-Text: `Delete this expense? It will be removed from history and reports.`
+Show the active family, store, purchase date, and original amount/currency before the prompt: `Delete this expense? It will be removed from history and reports.`
 
 **Controls:** `🗑 Delete expense` · `⬅️ Keep expense`.
 
@@ -100,4 +99,4 @@ Text: `Delete this expense? It will be removed from history and reports.`
 
 ## 5. Coverage
 
-- Cover paginated history, combined filters, expense details, author-only editing/deletion, conversion display and edit behavior, family switching, and recovery from unavailable expenses. Business rules and security constraints remain in the linked requirements.
+- Cover paginated history, combined filters, expense details, author-only editing/deletion, Phase 2 original-currency editing, family switching, and recovery from unavailable expenses. Phase 3 owns conversion display and edit behavior. Business rules and security constraints remain in the linked requirements.

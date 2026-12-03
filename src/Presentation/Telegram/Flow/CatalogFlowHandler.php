@@ -32,7 +32,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if (
             in_array($update->callbackData, [CallbackActions::CATALOG_RETURN_PREFIX . 'expense'], true)
@@ -50,16 +50,17 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
             return true;
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
-
         return $state?->flow === self::FLOW_NAME
             && $update->text !== null
             && !str_starts_with($update->text, '/');
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
@@ -77,7 +78,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
             return;
         }
         if ($update->text !== null && !str_starts_with($update->text, '/')) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             if ($state?->flow === self::FLOW_NAME) {
                 $this->handleTextInput($update, $context, $state);
             }
@@ -88,7 +88,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
 
         // Default category picker: search, clear, pagination, select
         if (preg_match('/^catalog:def-cat:(search|clear|page:(\d+)|set:(none|[0-9a-f-]{36}))$/i', $data, $matches) === 1) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($storeId === null) {
                 return;
@@ -175,7 +174,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         if (preg_match('/^catalog:def-cat:set:([0-9a-f-]{36})$/i', $data, $matches) === 1) {
             $categoryId = $this->parseUuid($matches[1]);
             if ($categoryId !== null) {
-                $state = $this->stateRepository->get($context->telegramUserId);
                 $storeId = $this->stateUuid($state, 'store_id');
                 if ($storeId !== null) {
                     $this->defaultCategoryScreen->setDefaultCategory($context, $familyId, $storeId, $categoryId);
@@ -185,7 +183,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Remove default category from a store
         if ($data === CallbackActions::CATALOG_DEFAULT_CATEGORY_SET_NONE) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($storeId !== null) {
                 $this->defaultCategoryScreen->setDefaultCategory($context, $familyId, $storeId, null);
@@ -211,7 +208,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         // Open alias details from the aliases list
         if (preg_match('/^catalog:alias:select:([0-9a-f-]{36})$/i', $data, $matches) === 1) {
             $aliasId = $this->parseUuid($matches[1]);
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($aliasId !== null && $storeId !== null) {
                 $this->aliasScreen->selectAlias($context, $storeId, $aliasId);
@@ -221,7 +217,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         // Start renaming an alias — prefill the current name
         if (preg_match('/^catalog:alias:rename:([0-9a-f-]{36})$/i', $data, $matches) === 1) {
             $aliasId = $this->parseUuid($matches[1]);
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($aliasId !== null && $storeId !== null) {
                 $this->aliasScreen->startRenameAlias($context, $storeId, $aliasId);
@@ -231,7 +226,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         // Remove an alias from a store
         if (preg_match('/^catalog:alias:remove:([0-9a-f-]{36})$/i', $data, $matches) === 1) {
             $aliasId = $this->parseUuid($matches[1]);
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($aliasId !== null && $storeId !== null) {
                 $this->aliasScreen->renderAliases($context, $storeId);
@@ -256,7 +250,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Confirm name despite fuzzy conflict warning
         if ($data === CallbackActions::CATALOG_WARNING_CONFIRM) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             if (
                 $state !== null
                 && $state->flow === self::FLOW_NAME
@@ -275,7 +268,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Search for existing name before creating (fuzzy match)
         if ($data === CallbackActions::CATALOG_CREATE_SEARCH) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             if ($state !== null && $state->flow === self::FLOW_NAME) {
                 $type = (string) ($state->data['type'] ?? 'store');
                 $this->getScreen($type)->startNameInput(
@@ -293,7 +285,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Edit name after seeing a conflict warning
         if ($data === CallbackActions::CATALOG_WARNING_EDIT) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             if ($state !== null && $state->flow === self::FLOW_NAME) {
                 $type = (string) ($state->data['type'] ?? 'store');
                 $this->stateRepository->set($this->state($context, $type . '_name', $state->data));
@@ -307,7 +298,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Edit alias after seeing a conflict warning
         if ($data === CallbackActions::CATALOG_ALIAS_CONFLICT_EDIT) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($state !== null && $state->flow === self::FLOW_NAME && $storeId !== null) {
                 $this->stateRepository->set($this->state($context, 'alias_name', $state->data));
@@ -325,7 +315,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Cancel current catalog operation and return to list
         if ($data === CallbackActions::CATALOG_CANCEL) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             $step = $state?->step;
             if ($step === 'alias_name' || $step === 'alias_conflict') {
                 $storeId = $this->stateUuid($state, 'store_id');
@@ -340,7 +329,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
         // Cancel after seeing a conflict warning
         if ($data === CallbackActions::CATALOG_WARNING_CANCEL) {
-            $state = $this->stateRepository->get($context->telegramUserId);
             $type = (string) ($state?->data['type'] ?? 'store');
             $id = $state !== null && isset($state->data['id'])
                 ? $this->utils->parseUuid((string) $state->data['id'])
@@ -379,7 +367,6 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         // Return to store after creating a category as default
         if (preg_match('/^catalog:return:([0-9a-f-]{36})$/i', $data, $matches) === 1) {
             $categoryId = $this->parseUuid($matches[1]);
-            $state = $this->stateRepository->get($context->telegramUserId);
             $storeId = $this->stateUuid($state, 'store_id');
             if ($categoryId !== null && $storeId !== null) {
                 $this->defaultCategoryScreen->setDefaultCategory($context, $familyId, $storeId, $categoryId);

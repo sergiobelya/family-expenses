@@ -3,6 +3,7 @@
 namespace App\Expense\Application;
 
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftConcurrencyException;
@@ -142,6 +143,21 @@ final readonly class ExpenseDraftService
             return null;
         }
         return $attempt->status;
+    }
+
+    public function getCompletedExpenseId(
+        ExpenseDraft $draft,
+        UserId $requestedByUserId,
+        FamilyId $familyId,
+    ): ?ExpenseId {
+        $this->assertDraftAccess($draft, $requestedByUserId, $familyId);
+        $attempt = $this->saveAttemptRepository->findByIdempotencyKey($draft->idempotencyKey, $familyId);
+        if ($attempt === null || !$attempt->userId->equals($requestedByUserId) || !$attempt->isCompleted()) {
+            return null;
+        }
+
+        return $attempt->expenseId
+            ?? throw new LogicException('A completed expense save attempt must reference its expense.');
     }
 
     public function pauseDraft(ExpenseDraft $draft, UserId $requestedByUserId, FamilyId $familyId): void

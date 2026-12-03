@@ -32,6 +32,20 @@ interface TelegramApiClientInterface
         string $parseMode = 'HTML',
     ): array;
 
+    /**
+     * Edits a card or sends a replacement when Telegram no longer allows the edit.
+     *
+     * @param array<string, mixed> $replyMarkup
+     */
+    public function editMessageOrReplace(
+        int|string $chatId,
+        int $messageId,
+        string $text,
+        array $replyMarkup,
+        string $replacedCardText,
+        bool $deletePreviousOnFailure = false,
+    ): int;
+
     public function answerCallbackQuery(
         string $callbackQueryId,
         ?string $text = null,

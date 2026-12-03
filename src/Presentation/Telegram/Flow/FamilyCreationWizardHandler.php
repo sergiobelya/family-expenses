@@ -12,11 +12,11 @@ use App\Presentation\Telegram\Flow\FamilyCreation\FamilyCurrencyStep;
 use App\Presentation\Telegram\Flow\FamilyCreation\FamilyNameStep;
 use App\Presentation\Telegram\Flow\FamilyCreation\FamilyProviderStep;
 use App\Presentation\Telegram\Flow\FamilyCreation\FamilyTimezoneStep;
-use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use App\Presentation\Telegram\Keyboard\TimezoneSelector;
+use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class FamilyCreationWizardHandler implements UserContextFlowHandlerInterface
@@ -69,7 +69,7 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
     }
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if ($update->callbackData === CallbackActions::FAMILY_CREATE_START || $update->callbackData === CallbackActions::FAMILY_CREATE_CANCEL) {
             return true;
@@ -79,7 +79,6 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
             return true;
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
         if ($state !== null && $state->flow === self::FLOW_NAME && $update->text !== null && !str_starts_with($update->text, '/')) {
             return true;
         }
@@ -88,8 +87,11 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramUserContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramUserContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         if ($update->isCallbackQuery()) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
@@ -111,7 +113,6 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         }
 
         // Get current state
-        $state = $this->stateRepository->get($context->telegramUserId);
         if ($state === null || $state->flow !== self::FLOW_NAME) {
             return;
         }

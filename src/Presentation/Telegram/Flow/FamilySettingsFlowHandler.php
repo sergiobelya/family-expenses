@@ -35,7 +35,7 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
     ) {}
 
     #[\Override]
-    public function supports(TelegramUpdate $update, TelegramUserContext $context): bool
+    public function supports(TelegramUpdate $update, TelegramUserContext $context, ?UserInteractionState $state = null): bool
     {
         if (
             $context instanceof TelegramFamilyMemberContext
@@ -56,7 +56,6 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
             return false;
         }
 
-        $state = $this->stateRepository->get($context->telegramUserId);
         if (
             $state !== null
             && (
@@ -73,8 +72,11 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
     }
 
     #[\Override]
-    public function handle(TelegramUpdate $update, TelegramFamilyMemberContext $context): void
-    {
+    public function handle(
+        TelegramUpdate $update,
+        TelegramFamilyMemberContext $context,
+        ?UserInteractionState $state = null,
+    ): void {
         $userId = $context->telegramUserId;
 
         if ($update->isCallbackQuery()) {
@@ -89,8 +91,6 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
             $this->settingsMenuRenderer->render($context);
             return;
         }
-
-        $state = $this->stateRepository->get($userId);
 
         // Common callbacks
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_VIEW) {

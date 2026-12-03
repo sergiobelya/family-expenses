@@ -2,9 +2,14 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Flow;
 
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Context\TelegramUserContextResolver;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
@@ -33,19 +38,37 @@ class TelegramUpdateRouterTest extends TestCase
             ->willReturnCallback(static function () use (&$events): void {
                 $events[] = 'clear';
             });
+        $stateRepository->expects(self::once())
+            ->method('get')
+            ->with(123456)
+            ->willReturnCallback(static function () use (&$events): null {
+                $events[] = 'get';
+
+                return null;
+            });
 
         $handler = $this->createMock(UserContextFlowHandlerInterface::class);
         $handler->expects(self::once())
             ->method('supports')
-            ->willReturnCallback(static function () use (&$events): bool {
+            ->willReturnCallback(static function (
+                TelegramUpdate $update,
+                TelegramUserContext $context,
+                ?UserInteractionState $state,
+            ) use (&$events): bool {
                 $events[] = 'supports';
+                self::assertNull($state);
 
                 return true;
             });
         $handler->expects(self::once())
             ->method('handle')
-            ->willReturnCallback(static function () use (&$events): void {
+            ->willReturnCallback(static function (
+                TelegramUpdate $update,
+                TelegramUserContext $context,
+                ?UserInteractionState $state,
+            ) use (&$events): void {
                 $events[] = 'handle';
+                self::assertNull($state);
             });
 
         $translator = $this->createMock(TranslatorInterface::class);
@@ -73,7 +96,7 @@ class TelegramUpdateRouterTest extends TestCase
             ],
         ]));
 
-        self::assertSame(['clear', 'supports', 'handle'], $events);
+        self::assertSame(['clear', 'get', 'supports', 'handle'], $events);
     }
 
     public function testOrdinaryTextDoesNotClearActiveFlow(): void
@@ -84,10 +107,30 @@ class TelegramUpdateRouterTest extends TestCase
 
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
         $stateRepository->expects(self::never())->method('clear');
+        $state = new UserInteractionState(123456, 'family_create', 'name');
+        $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn($state);
 
         $handler = $this->createMock(UserContextFlowHandlerInterface::class);
-        $handler->expects(self::once())->method('supports')->willReturn(true);
-        $handler->expects(self::once())->method('handle');
+        $handler->expects(self::once())->method('supports')->willReturnCallback(
+            static function (
+                TelegramUpdate $update,
+                TelegramUserContext $context,
+                ?UserInteractionState $receivedState,
+            ) use ($state): bool {
+                self::assertSame($state, $receivedState);
+
+                return true;
+            },
+        );
+        $handler->expects(self::once())->method('handle')->willReturnCallback(
+            static function (
+                TelegramUpdate $update,
+                TelegramUserContext $context,
+                ?UserInteractionState $receivedState,
+            ) use ($state): void {
+                self::assertSame($state, $receivedState);
+            },
+        );
 
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
@@ -115,6 +158,85 @@ class TelegramUpdateRouterTest extends TestCase
         ]));
     }
 
+    public function testRouterPassesOneStateSnapshotThroughSupportsUntilAHandlerMatches(): void
+    {
+        $family = Family::create(
+            'Smith Family',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('USD'),
+            CurrencyCode::fromString('USD'),
+        );
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            $family,
+        );
+        $contextResolver = $this->createMock(TelegramUserContextResolver::class);
+        $contextResolver->method('resolve')->willReturn($context);
+        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository->expects(self::never())->method('clear');
+        $state = new UserInteractionState(123456, 'catalog', 'search');
+        $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn($state);
+
+        $firstHandler = $this->createMock(FamilyContextFlowHandlerInterface::class);
+        $firstHandler->expects(self::once())->method('supports')->willReturnCallback(
+            static function (
+                TelegramUpdate $update,
+                TelegramUserContext $context,
+                ?UserInteractionState $receivedState,
+            ) use ($state): bool {
+                self::assertSame($state, $receivedState);
+
+                return false;
+            },
+        );
+        $firstHandler->expects(self::never())->method('handle');
+
+        $handler = $this->createMock(FamilyContextFlowHandlerInterface::class);
+        $handler->expects(self::once())->method('supports')->willReturnCallback(
+            static function (
+                TelegramUpdate $update,
+                TelegramUserContext $context,
+                ?UserInteractionState $receivedState,
+            ) use ($state): bool {
+                self::assertSame($state, $receivedState);
+
+                return true;
+            },
+        );
+        $handler->expects(self::once())->method('handle')->willReturnCallback(
+            static function (
+                TelegramUpdate $update,
+                TelegramFamilyMemberContext $context,
+                ?UserInteractionState $receivedState,
+            ) use ($state): void {
+                self::assertSame($state, $receivedState);
+            },
+        );
+
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
+        $router = new TelegramUpdateRouter(
+            $contextResolver,
+            $stateRepository,
+            new MainMenuKeyboard($translator),
+            $this->createMock(TelegramApiClientInterface::class),
+            new MapExceptionToTranslatableMessage([]),
+            $translator,
+            $this->createMock(LoggerInterface::class),
+            [$firstHandler, $handler],
+        );
+
+        $router->route(TelegramUpdate::fromArray([
+            'update_id' => 4,
+            'message' => [
+                'message_id' => 13,
+                'chat' => ['id' => 111],
+                'text' => 'date input',
+            ],
+        ]));
+    }
+
+
     public function testFamilyHandlerIsSkippedBeforeSupportsWhenContextHasNoFamily(): void
     {
         $context = new TelegramUserContext(new User(123456), 'en', 123456, 111);
@@ -123,6 +245,7 @@ class TelegramUpdateRouterTest extends TestCase
 
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
         $stateRepository->expects(self::never())->method('clear');
+        $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn(null);
 
         $familyHandler = $this->createMock(FamilyContextFlowHandlerInterface::class);
         $familyHandler->expects(self::never())->method('supports');

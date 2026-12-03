@@ -719,7 +719,7 @@ No note field exists in MVP.
 
 ### 8.2 Telegram interaction state
 
-The Telegram adapter keeps a separate typed interaction state for Telegram user/chat identity, card message ID and revision, current step, `awaiting_input`, `return_step`, and search/navigation fields such as query and page. These are presentation state, not expense draft content. The Redis adapter stores the application draft and interaction state together so they share the draft lifecycle; if interaction state is missing, unknown, or out of sync with draft content, resume only at a safe step derivable from saved expense content.
+The Telegram adapter keeps a separate typed interaction state for Telegram user/chat identity, card message ID and revision, current step, `awaiting_input`, `return_step`, and search/navigation fields such as query and page. These are presentation state, not expense draft content. For paginated lists, `page` is an emulated display counter; Previous/Next navigation uses the shared cursor/keyset mechanism, not SQL offset. Keep cursor navigation state scoped to the active family, filters, and sort order. The Redis adapter stores the application draft and interaction state together so they share the draft lifecycle; if interaction state is missing, unknown, or out of sync with draft content, resume only at a safe step derivable from saved expense content.
 
 ### 8.3 Draft guarantees
 

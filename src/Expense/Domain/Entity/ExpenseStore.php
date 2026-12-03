@@ -11,12 +11,12 @@ use App\Core\Domain\ValueObject\StoreId;
  * Contains only the fields needed for display (id + name) without
  * the full Catalog Store aggregate behavior (aliases, default category, etc.).
  */
-final readonly class ExpenseStore
+final class ExpenseStore
 {
     public function __construct(
         private StoreId $id,
-        private string $name,
-        private FamilyId $familyId,
+        private readonly string $name,
+        private readonly FamilyId $familyId,
     ) {}
 
     public function getId(): StoreId

@@ -53,16 +53,16 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $markup = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
                 ?array $replyMarkup = null,
-            ) use (&$markup): array {
+            ) use (&$markup): int {
                 $markup = $replyMarkup;
 
-                return ['ok' => true, 'result' => ['message_id' => 51]];
+                return 51;
             });
         $step = $this->createStep($telegram);
 
@@ -87,17 +87,17 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback')->willReturn(true);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
                 ?array $replyMarkup = null,
-            ) use (&$markup, &$text): array {
+            ) use (&$markup, &$text): int {
                 $markup = $replyMarkup;
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
         $step = $this->createStep($telegram, $callbackData);
         $callback = $callbackData->forDraftSession(
@@ -128,15 +128,15 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
         $step = $this->createStep($telegram, translator: $this->createTranslator('uk'));
 
@@ -154,12 +154,12 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $markup = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->willReturn(true);
-        $telegram->expects(self::once())->method('editMessageText')->willReturnCallback(
-            static function (int|string $chatId, int $messageId, string $cardText, ?array $replyMarkup = null) use (&$text, &$markup): array {
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $cardText, array $replyMarkup, string $replacedText) use (&$text, &$markup): int {
                 $text = $cardText;
                 $markup = $replyMarkup;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             },
         );
         $step = $this->createStep($telegram, $callbackData, $this->createTranslator('uk'));
@@ -180,15 +180,15 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
         $step = $this->createStep($telegram);
 
@@ -206,15 +206,15 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
         $step = $this->createStep($telegram);
 
@@ -234,15 +234,15 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static function (string $key, array $parameters = []): string {
@@ -270,15 +270,15 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
         $step = $this->createStep($telegram);
 
@@ -304,7 +304,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
         ]);
         $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount', 'review');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::once())->method('editMessageText')->willReturn(['ok' => true]);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(51);
 
         $this->createStep($telegram, dispatcher: $dispatcher)
             ->handle($this->message('125.50'), $context, $draft);
@@ -335,15 +335,15 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
-            ->method('editMessageText')
+            ->method('editMessageOrReplace')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 int $messageId,
                 string $cardText,
-            ) use (&$text): array {
+            ) use (&$text): int {
                 $text = $cardText;
 
-                return ['ok' => true, 'result' => ['message_id' => $messageId]];
+                return $messageId;
             });
 
         $this->createStep($telegram, translator: $this->createTranslator('uk'), dispatcher: $dispatcher)

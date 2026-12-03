@@ -13,6 +13,7 @@ use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\Command\EditExpenseCommand;
 use App\Expense\Application\Command\EditExpenseHandler;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
+use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Entity\ExpenseAllocation;
 use App\Expense\Domain\Entity\ExpenseCategory;
@@ -63,6 +64,7 @@ final class EditExpenseHandlerTest extends TestCase
             $this->storeRepository,
             $this->categoryRepository,
             new ExpenseAllocationCountValidator(),
+            new ExpenseAmountValidator(),
             $this->authorization,
         );
 
@@ -161,6 +163,32 @@ final class EditExpenseHandlerTest extends TestCase
 
         $this->expectException(InvalidValueException::class);
         $this->expectExceptionMessage('expense_allocation_limit_exceeded');
+        ($this->handler)($command);
+    }
+
+    #[Test]
+    public function testRejectsAmountWithExcessPrecisionBeforeRepositoryLookups(): void
+    {
+        $this->expenseRepository->expects($this->once())
+            ->method('findByIdAndFamily')
+            ->with($this->expense->getId(), $this->familyId)
+            ->willReturn($this->expense);
+        $this->storeRepository->expects($this->never())->method('findById');
+        $this->categoryRepository->expects($this->never())->method('findById');
+        $this->expenseRepository->expects($this->never())->method('save');
+
+        $command = new EditExpenseCommand(
+            expenseId: $this->expense->getId(),
+            familyId: $this->familyId,
+            userId: $this->userId,
+            storeId: $this->storeId,
+            amount: '100.001',
+            currency: 'PLN',
+            allocations: [new AllocationItem($this->categoryId, '100.00')],
+            purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+        );
+
+        $this->expectException(InvalidValueException::class);
         ($this->handler)($command);
     }
 
