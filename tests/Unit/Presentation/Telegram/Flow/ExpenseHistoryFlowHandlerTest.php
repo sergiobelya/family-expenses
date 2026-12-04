@@ -511,8 +511,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         self::assertStringContainsString('Groceries &lt;Market&gt;', $sentText);
         self::assertStringContainsString('Fruit &amp; veg', $sentText);
         self::assertSame(
-            CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
+            CallbackActions::EXPENSE_HISTORY_FILTERS,
             $sentKeyboard['inline_keyboard'][0][0]['callback_data'],
+        );
+        self::assertSame(
+            CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
+            $sentKeyboard['inline_keyboard'][1][0]['callback_data'],
         );
         self::assertSame(
             CallbackActions::EXPENSE_HISTORY_NEXT_PREFIX . 'next-token',
@@ -1099,6 +1103,53 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             CallbackActions::EXPENSE_HISTORY_DELETE_PREFIX . $item->expenseId->toRfc4122(),
             501,
         ), $context, null);
+    }
+
+    public function testHistoryTableRendersOneButtonPerColumnWithTheSameOpenCallback(): void
+    {
+        $context = $this->createContext();
+        $items = [$this->createItem(), $this->createItem('Second Market')];
+        $keyboard = [];
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('sendMessage')->willReturnCallback(
+            static function (int|string $chatId, string $text, ?array $replyMarkup) use (&$keyboard): array {
+                $keyboard = $replyMarkup ?? [];
+
+                return ['result' => ['message_id' => 501]];
+            },
+        );
+
+        $this->createScreen($telegram)->render(
+            $context,
+            new PaginationPage($items, 1, 8, false, false, null, null, null),
+            new ExpenseHistoryFilters(),
+        );
+
+        $rows = $keyboard['inline_keyboard'];
+        self::assertSame(CallbackActions::EXPENSE_HISTORY_FILTERS, $rows[0][0]['callback_data']);
+        $amountFormatter = new MoneyAmountFormatter();
+        foreach ($items as $index => $item) {
+            $row = $rows[$index + 1];
+            $expectedDate = (new \IntlDateFormatter(
+                $context->language,
+                \IntlDateFormatter::MEDIUM,
+                \IntlDateFormatter::NONE,
+                (string) $context->activeFamily->getTimezone(),
+                \IntlDateFormatter::GREGORIAN,
+            ))->format($item->purchaseDate);
+            self::assertCount(3, $row);
+            self::assertSame($expectedDate, $row[0]['text']);
+            self::assertSame($item->storeName, $row[1]['text']);
+            self::assertSame(
+                $amountFormatter->format($item->amount, $item->currency, $context->language),
+                $row[2]['text'],
+            );
+
+            $expectedCallback = CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122();
+            foreach ($row as $button) {
+                self::assertSame($expectedCallback, $button['callback_data']);
+            }
+        }
     }
 
     public function testEmptyHistoryAndFilteredEmptyStatesExposeExpectedControls(): void

@@ -147,8 +147,8 @@ final readonly class ExpenseHistoryScreen
         ExpenseHistoryFilters $filters,
     ): array {
         $keyboard = new InlineKeyboardBuilder();
-        $this->appendResultButtons($keyboard, $family, $locale, $page);
         $this->appendFilterButtons($keyboard, $locale, $filters);
+        $this->appendResultButtons($keyboard, $family, $locale, $page);
         $this->paginationKeyboard->append(
             keyboard: $keyboard,
             page: $page,
@@ -175,13 +175,14 @@ final readonly class ExpenseHistoryScreen
         PaginationPage $page,
     ): void {
         foreach ($page->items as $item) {
-            $label = $this->formatDate($item->purchaseDate, $family, $locale)
-                . ' · ' . $item->storeName
-                . ' · ' . $this->amountFormatter->format($item->amount, $item->currency, $locale);
-            $keyboard->row()->button(
-                $this->truncateButton($label),
-                CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122(),
-            );
+            $callbackData = CallbackActions::EXPENSE_HISTORY_OPEN_PREFIX . $item->expenseId->toRfc4122();
+            $keyboard->row()
+                ->button($this->truncateButton($this->formatDate($item->purchaseDate, $family, $locale)), $callbackData)
+                ->button($this->truncateButton($item->storeName), $callbackData)
+                ->button(
+                    $this->truncateButton($this->amountFormatter->format($item->amount, $item->currency, $locale)),
+                    $callbackData,
+                );
         }
     }
 

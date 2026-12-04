@@ -36,7 +36,7 @@ This document specifies how users browse and change saved expenses. Report creat
 
 Show non-deleted expenses for the active family, most recent purchase date first. Each result shows date, store, original amount/currency, and category (or the number of categories when split). Do not show converted match values in the result row.
 
-**Controls:** `🔎 Search / Filter` · expense buttons · pagination when needed · `⬅️ Main menu`.
+**Controls:** Start with `🔎 Search / Filter` (or `✏️ Change filters`, with `🧹 Clear filters` when active), then show one row per expense with date, store, and amount buttons; all three buttons open that expense. Add pagination when needed and `⬅️ Main menu` last.
 
 - Paginate with Previous/Next using the shared cursor/keyset mechanism, not SQL offset. Order by purchase date descending, then expense ID descending as a stable tie-breaker. The displayed page number is an emulated counter; bind cursor state to the active family, filters, and sort order.
 - Empty history: `No expenses yet.`
