@@ -1,7 +1,8 @@
 main_menu:
     title: "👪 <b>%{family_name}</b>"
     add_expense: "➕ Dodaj wydatek"
-    continue_expense: "✏️ Kontynuuj tworzenie wydatku"
+    continue_expense: "💸 Kontynuuj tworzenie wydatku"
+    continue_expense_reply: "💸 Kontynuuj"
     reports: "📊 Raporty"
     history: "🔍 Historia / Szukaj"
     stores: "🏪 Sklepy"
@@ -304,6 +305,9 @@ expense:
         empty: "nie wprowadzono"
         prompt: "💰 Wyślij kwotę w %{currency}. Przykład: %{example_amount}"
     add:
+        keyboard:
+            draft_started: "Utworzono szkic wydatku. Kontynuuj za pomocą przycisku poniżej."
+            draft_ended: "Brak aktywnego szkicu wydatku. Użyj przycisku poniżej, aby dodać wydatek."
         card_header: "🧾 Nowy wydatek · 👪 %{family_name}"
         card:
             moved: "↓ Ten szkic jest kontynuowany w nowszej wiadomości."

@@ -113,4 +113,23 @@ final readonly class TelegramUpdate
     {
         return $this->messageId !== null;
     }
+
+    public function withText(string $text): self
+    {
+        return new self(
+            updateId: $this->updateId,
+            chatId: $this->chatId,
+            fromUserId: $this->fromUserId,
+            fromUsername: $this->fromUsername,
+            fromFirstName: $this->fromFirstName,
+            fromLastName: $this->fromLastName,
+            languageCode: $this->languageCode,
+            messageId: null,
+            text: $text,
+            callbackQueryId: null,
+            callbackData: null,
+            callbackMessageId: null,
+            raw: $this->raw,
+        );
+    }
 }

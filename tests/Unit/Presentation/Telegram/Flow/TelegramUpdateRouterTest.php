@@ -236,6 +236,64 @@ class TelegramUpdateRouterTest extends TestCase
         ]));
     }
 
+    public function testFullMenuCallbackIsRoutedAsItsExistingTextAction(): void
+    {
+        $user = new User(123456);
+        $family = Family::create('Smith Family', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123456, 111),
+            $family,
+        );
+        $contextResolver = $this->createMock(TelegramUserContextResolver::class);
+        $contextResolver->method('resolve')->willReturn($context);
+        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository->expects(self::once())->method('clear')->with(123456);
+        $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn(null);
+
+        $handler = $this->createMock(FamilyContextFlowHandlerInterface::class);
+        $handler->expects(self::once())->method('supports')->willReturnCallback(
+            static function (TelegramUpdate $update): bool {
+                self::assertSame('main_menu.history', $update->text);
+                self::assertNull($update->callbackData);
+                self::assertNull($update->callbackQueryId);
+
+                return true;
+            },
+        );
+        $handler->expects(self::once())->method('handle')->willReturnCallback(
+            static function (TelegramUpdate $update): void {
+                self::assertSame('main_menu.history', $update->text);
+                self::assertNull($update->callbackData);
+                self::assertNull($update->callbackQueryId);
+            },
+        );
+
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())->method('answerCallbackQuery')->with('menu-callback');
+        $router = new TelegramUpdateRouter(
+            $contextResolver,
+            $stateRepository,
+            new MainMenuKeyboard($translator),
+            $telegramClient,
+            new MapExceptionToTranslatableMessage([]),
+            $translator,
+            $this->createMock(LoggerInterface::class),
+            [$handler],
+        );
+
+        $router->route(TelegramUpdate::fromArray([
+            'update_id' => 10,
+            'callback_query' => [
+                'id' => 'menu-callback',
+                'data' => 'menu:history',
+                'from' => ['id' => 123456],
+                'message' => ['message_id' => 20, 'chat' => ['id' => 111]],
+            ],
+        ]));
+    }
+
 
     public function testFamilyHandlerIsSkippedBeforeSupportsWhenContextHasNoFamily(): void
     {

@@ -13,40 +13,61 @@ readonly class MainMenuKeyboard
     /**
      * @return array{keyboard: list<list<string>>, resize_keyboard: bool, is_persistent: bool}
      */
-    public function build(bool $hasMultipleFamilies = false, bool $hasActiveDraft = false): array
+    public function build(bool $hasActiveDraft = false): array
     {
         $addExpenseLabel = $hasActiveDraft
-            ? $this->translator->trans('main_menu.continue_expense')
+            ? $this->translator->trans('main_menu.continue_expense_reply')
             : $this->translator->trans('main_menu.add_expense');
 
+        return [
+            'keyboard' => [[
+                $this->translator->trans('common.main_menu'),
+                $addExpenseLabel,
+            ]],
+            'resize_keyboard' => true,
+            'is_persistent' => true,
+        ];
+    }
+
+    /**
+     * @return array{inline_keyboard: list<list<array{text: string, callback_data: string}>>}
+     */
+    public function buildFull(bool $hasMultipleFamilies = false, bool $hasActiveDraft = false): array
+    {
         $keyboard = [
-            [$addExpenseLabel],
+            [$this->inlineButton(
+                $hasActiveDraft ? 'main_menu.continue_expense' : 'main_menu.add_expense',
+                $hasActiveDraft ? 'menu:continue' : 'menu:add',
+            )],
             [
-                $this->translator->trans('main_menu.reports'),
-                $this->translator->trans('main_menu.history'),
+                $this->inlineButton('main_menu.reports', 'menu:reports'),
+                $this->inlineButton('main_menu.history', 'menu:history'),
             ],
             [
-                $this->translator->trans('main_menu.stores'),
-                $this->translator->trans('main_menu.categories'),
+                $this->inlineButton('main_menu.stores', 'menu:stores'),
+                $this->inlineButton('main_menu.categories', 'menu:categories'),
             ],
             [
-                $this->translator->trans('main_menu.members'),
-                $this->translator->trans('main_menu.recurring'),
+                $this->inlineButton('main_menu.members', 'menu:members'),
+                $this->inlineButton('main_menu.recurring', 'menu:recurring'),
             ],
             [
-                $this->translator->trans('main_menu.settings'),
+                $this->inlineButton('main_menu.settings', 'menu:settings'),
             ],
         ];
 
         if ($hasMultipleFamilies) {
-            $keyboard[4][] = $this->translator->trans('main_menu.switch_family');
+            $keyboard[4][] = $this->inlineButton('main_menu.switch_family', 'menu:switch');
         }
 
-        return [
-            'keyboard' => $keyboard,
-            'resize_keyboard' => true,
-            'is_persistent' => true,
-        ];
+        return ['inline_keyboard' => $keyboard];
+    }
+
+    public function textForFullMenuCallback(?string $callbackData): ?string
+    {
+        $translationKey = self::FULL_MENU_CALLBACKS[$callbackData ?? ''] ?? null;
+
+        return $translationKey === null ? null : $this->translator->trans($translationKey);
     }
 
     public function isMenuButton(string $text): bool
@@ -60,11 +81,20 @@ readonly class MainMenuKeyboard
         return false;
     }
 
+    public function isContinueExpenseButton(string $text, ?string $locale = null): bool
+    {
+        return in_array($text, [
+            $this->translator->trans('main_menu.continue_expense', [], null, $locale),
+            $this->translator->trans('main_menu.continue_expense_reply', [], null, $locale),
+        ], true);
+    }
+
     public function isFamilyScopedButton(string $text): bool
     {
         foreach ([
             'main_menu.add_expense',
             'main_menu.continue_expense',
+            'main_menu.continue_expense_reply',
             'main_menu.reports',
             'main_menu.history',
             'main_menu.stores',
@@ -81,8 +111,10 @@ readonly class MainMenuKeyboard
     }
 
     private const array MENU_BUTTONS = [
+        'common.main_menu',
         'main_menu.add_expense',
         'main_menu.continue_expense',
+        'main_menu.continue_expense_reply',
         'main_menu.reports',
         'main_menu.history',
         'main_menu.stores',
@@ -91,5 +123,29 @@ readonly class MainMenuKeyboard
         'main_menu.recurring',
         'main_menu.settings',
         'main_menu.switch_family',
+    ];
+
+    /**
+     * @return array{text: string, callback_data: string}
+     */
+    private function inlineButton(string $translationKey, string $callbackData): array
+    {
+        return [
+            'text' => $this->translator->trans($translationKey),
+            'callback_data' => $callbackData,
+        ];
+    }
+
+    private const array FULL_MENU_CALLBACKS = [
+        'menu:add' => 'main_menu.add_expense',
+        'menu:continue' => 'main_menu.continue_expense',
+        'menu:reports' => 'main_menu.reports',
+        'menu:history' => 'main_menu.history',
+        'menu:stores' => 'main_menu.stores',
+        'menu:categories' => 'main_menu.categories',
+        'menu:members' => 'main_menu.members',
+        'menu:recurring' => 'main_menu.recurring',
+        'menu:settings' => 'main_menu.settings',
+        'menu:switch' => 'main_menu.switch_family',
     ];
 }

@@ -114,7 +114,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         }
 
         $activeFamilyId = $context->user->getActiveFamilyId();
-        $expenseIntent = $this->entryIntent($update->text);
+        $expenseIntent = $this->entryIntent($update->text, $context->language);
         $familySelectPrefix = match ($expenseIntent) {
             ExpenseEntryIntent::ADD => CallbackActions::FAMILY_SELECT_FOR_EXPENSE_ADD_PREFIX,
             ExpenseEntryIntent::CONTINUE => CallbackActions::FAMILY_SELECT_FOR_EXPENSE_CONTINUE_PREFIX,
@@ -185,7 +185,6 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
             chatId: $context->chatId,
             text: $message,
             replyMarkup: $this->mainMenuKeyboard->build(
-                count($families) > 1,
                 $this->expenseDraftService->hasActiveDraft($context->user->getId(), $familyId),
             ),
         );
@@ -198,9 +197,9 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         }
     }
 
-    private function entryIntent(?string $text): ?ExpenseEntryIntent
+    private function entryIntent(?string $text, string $locale): ?ExpenseEntryIntent
     {
-        if ($text === $this->translator->trans('main_menu.continue_expense')) {
+        if ($text !== null && $this->mainMenuKeyboard->isContinueExpenseButton($text, $locale)) {
             return ExpenseEntryIntent::CONTINUE;
         }
 

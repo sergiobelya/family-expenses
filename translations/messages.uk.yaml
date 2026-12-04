@@ -1,7 +1,8 @@
 main_menu:
     title: "👪 <b>%{family_name}</b>"
     add_expense: "➕ Додати витрату"
-    continue_expense: "✏️ Продовжити створення витрати"
+    continue_expense: "💸 Продовжити створення витрати"
+    continue_expense_reply: "💸 Продовжити"
     reports: "📊 Звіти"
     history: "🔍 Історія / Пошук"
     stores: "🏪 Магазини"
@@ -304,6 +305,9 @@ expense:
         empty: "не введено"
         prompt: "💰 Надішліть суму в %{currency}. Приклад: %{example_amount}"
     add:
+        keyboard:
+            draft_started: "Чернетку витрати створено. Продовжуйте за допомогою кнопки нижче."
+            draft_ended: "Активної чернетки витрати немає. Щоб додати витрату, скористайтеся кнопкою нижче."
         card_header: "🧾 Нова витрата · 👪 %{family_name}"
         card:
             moved: "↓ Ця чернетка продовжується в новішому повідомленні."

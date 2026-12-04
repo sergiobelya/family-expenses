@@ -1,7 +1,8 @@
 main_menu:
     title: "👪 <b>%{family_name}</b>"
     add_expense: "➕ Add expense"
-    continue_expense: "✏️ Continue creating expense"
+    continue_expense: "💸 Continue creating expense"
+    continue_expense_reply: "💸 Continue"
     reports: "📊 Reports"
     history: "🔍 History / Search"
     stores: "🏪 Stores"
@@ -305,6 +306,9 @@ expense:
         prompt: "💰 Send the amount in %{currency}. Example: %{example_amount}"
     add:
         # Card anatomy
+        keyboard:
+            draft_started: "Expense draft started. Use the button below to continue."
+            draft_ended: "There is no active expense draft. Use the button below to add an expense."
         card_header: "🧾 New expense · 👪 %{family_name}"
         card:
             moved: "↓ This draft continues in a newer message."

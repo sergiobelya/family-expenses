@@ -29,6 +29,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private MainMenuKeyboard $mainMenuKeyboard,
+        private ExpenseDraftReplyKeyboardUpdater $replyKeyboardUpdater,
         private ExpenseSaveScreen $saveScreen,
         private ExpenseDraftCallbackHandler $callbackHandler,
     ) {}
@@ -103,6 +104,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
                 $draft->persistenceRevision,
             );
             $this->screen->showExpired($context, null, null, null);
+            $this->replyKeyboardUpdater->update($context, false);
             return;
         }
 
@@ -130,6 +132,8 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $updatedSession = $step->handle($update, $context, $session);
             if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
                 $this->saveSession($context, $updatedSession);
+            } else {
+                $this->replyKeyboardUpdater->update($context, false);
             }
             return;
         }
@@ -149,6 +153,9 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $session->draft,
             $session->interaction,
         );
+        if ($session->draft->status->isTerminal()) {
+            $this->replyKeyboardUpdater->update($context, false);
+        }
     }
 
     private function reconcileSaveState(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
@@ -174,7 +181,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
 
     private function entryIntent(?string $text, TelegramUserContext $context): ?ExpenseEntryIntent
     {
-        if ($text === $this->screen->trans('main_menu.continue_expense', $context)) {
+        if ($text !== null && $this->mainMenuKeyboard->isContinueExpenseButton($text, $context->language)) {
             return ExpenseEntryIntent::CONTINUE;
         }
 

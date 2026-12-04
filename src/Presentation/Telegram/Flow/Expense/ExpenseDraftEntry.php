@@ -17,6 +17,7 @@ final readonly class ExpenseDraftEntry
         private ExpenseDraftScreen $screen,
         private ExpenseDraftCard $draftCard,
         private ExpenseSaveScreen $saveScreen,
+        private ExpenseDraftReplyKeyboardUpdater $replyKeyboardUpdater,
     ) {}
 
     public function startOrResume(TelegramFamilyMemberContext $context, ExpenseEntryIntent $intent): void
@@ -83,6 +84,7 @@ final readonly class ExpenseDraftEntry
             $session->interaction,
         );
         $this->draftCard->render($context, $session, $messageId);
+        $this->replyKeyboardUpdater->update($context, true);
     }
 
     private function handleEntry(
@@ -107,6 +109,7 @@ final readonly class ExpenseDraftEntry
     {
         if ($intent === ExpenseEntryIntent::CONTINUE) {
             $this->screen->showExpired($context, null, null, null);
+            $this->replyKeyboardUpdater->update($context, false);
             return;
         }
 
