@@ -41,6 +41,10 @@ final readonly class SettingsMenuRenderer
             ]);
 
             $builder->button($this->translator->trans('settings.family_settings_btn'), CallbackActions::SETTINGS_FAMILY_VIEW)->row();
+            $builder->button(
+                $this->translator->trans('family.onboarding.create_family_btn'),
+                CallbackActions::FAMILY_CREATE_START,
+            )->row();
         }
 
         $builder->button($this->translator->trans('common.main_menu'), CallbackActions::NAV_MAIN_MENU)->row();

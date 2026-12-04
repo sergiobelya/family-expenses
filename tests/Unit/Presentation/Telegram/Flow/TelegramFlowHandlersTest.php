@@ -20,6 +20,7 @@ use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use App\Family\Infrastructure\Security\InvitationTokenGenerator;
 use App\Identity\Domain\Entity\User;
+use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
@@ -690,6 +691,36 @@ class TelegramFlowHandlersTest extends TestCase
         self::assertSame('settings.lang_changed', $messages[0]['text']);
         self::assertSame($mainMenuKeyboard->build(), $messages[0]['reply_markup']);
         self::assertStringStartsWith('settings.title', $messages[1]['text']);
+    }
+
+    public function testSettingsMenuPlacesCreateFamilyBelowFamilySettings(): void
+    {
+        $replyMarkup = null;
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())
+            ->method('sendMessage')
+            ->willReturnCallback(static function ($chatId, $text, $markup) use (&$replyMarkup): array {
+                $replyMarkup = $markup;
+
+                return [];
+            });
+
+        $translator = $this->createTranslator();
+        $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            $family,
+        );
+
+        (new SettingsMenuRenderer($telegramClient, $translator))->render($context);
+
+        self::assertIsArray($replyMarkup);
+        self::assertSame([
+            ['text' => 'settings.change_lang_btn', 'callback_data' => CallbackActions::SETTINGS_LANG_SELECT],
+            ['text' => 'settings.family_settings_btn', 'callback_data' => CallbackActions::SETTINGS_FAMILY_VIEW],
+            ['text' => 'family.onboarding.create_family_btn', 'callback_data' => CallbackActions::FAMILY_CREATE_START],
+            ['text' => 'common.main_menu', 'callback_data' => CallbackActions::NAV_MAIN_MENU],
+        ], array_merge(...$replyMarkup['inline_keyboard']));
     }
 
     public function testSettingsTimezoneSelectorCanSearchByIanaIdentifier(): void

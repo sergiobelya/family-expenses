@@ -26,6 +26,7 @@ Use [Settings UI](settings.md) for family setup values and [Main Menu UI](main_m
 | FM-01 No family | Create family | FM-03 Family setup |
 | FM-01 No family | Open invitation link | FM-06 Join confirmation |
 | FM-02 Family selector | Select family | Activate family and open Main Menu MN-01 |
+| Settings SE-01 | Create family | FM-03 Family setup |
 | MN-01 Main menu | Members | FM-04 Members |
 | MN-01 Main menu | Switch family | FM-02 Family selector |
 | FM-04 Members | Create invitation | FM-05 Invitation setup |
@@ -63,7 +64,7 @@ Ask for the family name, then collect required family settings using [Settings U
 
 - Require a non-empty family name and all required currency, provider, and time-zone settings before completing creation.
 - On success, add the creator as a family member, make the family active, and open MN-01.
-- Cancel returns to FM-01 or FM-02, depending on where creation started.
+- Cancel ends the wizard without creating a family.
 
 ## 6. FM-04 — Members
 

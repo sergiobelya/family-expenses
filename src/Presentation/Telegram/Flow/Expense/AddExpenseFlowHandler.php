@@ -59,6 +59,10 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             return false;
         }
 
+        if ($state !== null) {
+            return false;
+        }
+
         $draft = $this->draftService->findDraft($context->user->getId(), $context->activeFamily->getId());
 
         return $draft !== null

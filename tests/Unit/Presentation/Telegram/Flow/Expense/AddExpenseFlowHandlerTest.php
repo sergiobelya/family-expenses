@@ -8,6 +8,7 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
@@ -60,6 +61,21 @@ final class AddExpenseFlowHandlerTest extends TestCase
         self::assertTrue($handler->supports($this->message('/add'), $context));
         self::assertTrue($handler->supports($this->message('main_menu.add_expense'), $context));
         self::assertTrue($handler->supports($this->message('main_menu.continue_expense'), $context));
+    }
+
+    public function testTextForAnotherActiveFlowIsNotHandledByExpenseDraft(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context);
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $handler = $this->createHandler($repository, $this->createMock(TelegramApiClientInterface::class), $this->createTranslator());
+
+        self::assertFalse($handler->supports(
+            $this->message('Шевченки'),
+            $context,
+            new UserInteractionState(123456, 'family_create', 'name'),
+        ));
     }
 
     public function testStartsAndPersistsANewDraftWithFamilyLocalDate(): void

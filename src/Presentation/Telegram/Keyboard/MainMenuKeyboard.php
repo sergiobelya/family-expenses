@@ -57,7 +57,7 @@ readonly class MainMenuKeyboard
         ];
 
         if ($hasMultipleFamilies) {
-            $keyboard[4][] = $this->inlineButton('main_menu.switch_family', 'menu:switch');
+            $keyboard[] = [$this->inlineButton('main_menu.switch_family', 'menu:switch')];
         }
 
         return ['inline_keyboard' => $keyboard];

@@ -17,7 +17,7 @@ Setting meanings and effects are defined in the linked requirements. This docume
 - Keep user settings separate from family settings. Show which family the family settings apply to.
 - Any active family member may change family settings. Revalidate membership and the family context when saving (NFR §1).
 - Save each setting explicitly. Do not silently change another setting when one is changed.
-- Keep UI strings in localization resources under `settings.*`; English is the source language.
+- Keep settings-specific UI strings in localization resources under `settings.*`; English is the source language. Shared family-creation actions use the `family.*` resources.
 
 ## 2. Flow map
 
@@ -25,6 +25,7 @@ Setting meanings and effects are defined in the linked requirements. This docume
 |---|---|---|
 | SE-01 Settings | Language | SE-02 Language selection |
 | SE-01 Settings | Family settings | SE-03 Family settings |
+| SE-01 Settings | Create family | [Family Management UI](family_management.md) FM-03 |
 | SE-02 Language selection | Select language | Save preference and return to SE-01 in the new language |
 | SE-03 Family settings | Select a setting | Corresponding editor |
 | Setting editor | Save | SE-03 with saved value |
@@ -37,6 +38,7 @@ Show two sections:
 
 - **User settings:** `Language`.
 - **Family settings · {family_name}:** `Family name` · `Country` · `Time zone` · `Expense-entry currency` · `Reporting currency` · `Default exchange-rate provider`.
+- For an active family, show `Create family` immediately below `Family settings`. The family selector also offers this action (FM-02).
 
 If the user has no family, show only user settings and a link to [Family Management UI FM-01](family_management.md). Otherwise show family settings for the active family.
 

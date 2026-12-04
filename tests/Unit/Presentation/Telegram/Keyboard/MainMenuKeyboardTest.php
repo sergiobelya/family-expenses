@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Keyboard;
 
+use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -48,6 +49,8 @@ final class MainMenuKeyboardTest extends TestCase
             ],
             [
                 ['text' => 'main_menu.settings', 'callback_data' => 'menu:settings'],
+            ],
+            [
                 ['text' => 'main_menu.switch_family', 'callback_data' => 'menu:switch'],
             ],
         ], $keyboard->buildFull(true, true)['inline_keyboard']);
@@ -57,6 +60,14 @@ final class MainMenuKeyboardTest extends TestCase
     {
         self::assertSame('main_menu.history', $this->createKeyboard()->textForFullMenuCallback('menu:history'));
         self::assertNull($this->createKeyboard()->textForFullMenuCallback('unknown:action'));
+    }
+
+    public function testFullMenuDoesNotIncludeCreateFamilyAction(): void
+    {
+        $buttons = array_merge(...$this->createKeyboard()->buildFull()['inline_keyboard']);
+
+        self::assertNotContains(CallbackActions::FAMILY_CREATE_START, array_column($buttons, 'callback_data'));
+        self::assertNotContains('menu:switch', array_column($buttons, 'callback_data'));
     }
 
     public function testMainMenuButtonIsRecognizedButIsNotFamilyScoped(): void
