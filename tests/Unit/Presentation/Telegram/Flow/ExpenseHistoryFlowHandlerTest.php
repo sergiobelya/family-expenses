@@ -1137,6 +1137,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 (string) $context->activeFamily->getTimezone(),
                 \IntlDateFormatter::GREGORIAN,
             ))->format($item->purchaseDate);
+            self::assertIsArray($row);
             self::assertCount(3, $row);
             self::assertSame($expectedDate, $row[0]['text']);
             self::assertSame($item->storeName, $row[1]['text']);
