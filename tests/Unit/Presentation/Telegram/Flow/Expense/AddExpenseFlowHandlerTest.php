@@ -8,6 +8,7 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
@@ -35,6 +36,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftReplyKeyboardUpdater;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
@@ -61,6 +63,21 @@ final class AddExpenseFlowHandlerTest extends TestCase
         self::assertTrue($handler->supports($this->message('main_menu.continue_expense'), $context));
     }
 
+    public function testTextForAnotherActiveFlowIsNotHandledByExpenseDraft(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context);
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $handler = $this->createHandler($repository, $this->createMock(TelegramApiClientInterface::class), $this->createTranslator());
+
+        self::assertFalse($handler->supports(
+            $this->message('Шевченки'),
+            $context,
+            new UserInteractionState(123456, 'family_create', 'name'),
+        ));
+    }
+
     public function testStartsAndPersistsANewDraftWithFamilyLocalDate(): void
     {
         $context = $this->createContext('Europe/Warsaw');
@@ -83,19 +100,33 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 $savedInteraction = $state;
             });
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::once())
+        $sentMessages = [];
+        $telegram->expects(self::exactly(2))
             ->method('sendMessage')
-            ->with(111, self::stringContains('expense.add.store.prompt'), null)
-            ->willReturn(['result' => ['message_id' => 51]]);
+            ->willReturnCallback(static function (
+                int|string $chatId,
+                string $text,
+                ?array $replyMarkup,
+            ) use (&$sentMessages): array {
+                self::assertSame(111, $chatId);
+                $sentMessages[] = ['text' => $text, 'reply_markup' => $replyMarkup];
 
+                return ['result' => ['message_id' => count($sentMessages) === 1 ? 51 : 52]];
+            });
+
+        $translator = $this->createTranslator();
         $handler = $this->createHandler(
             $repository,
             $telegram,
-            $this->createTranslator(),
+            $translator,
             interactionRepository: $interactionRepository,
         );
         $handler->handle($this->message('/add'), $context);
 
+        self::assertStringContainsString('expense.add.store.prompt', $sentMessages[0]['text']);
+        self::assertNull($sentMessages[0]['reply_markup']);
+        self::assertSame('expense.add.keyboard.draft_started', $sentMessages[1]['text']);
+        self::assertSame((new MainMenuKeyboard($translator))->build(true), $sentMessages[1]['reply_markup']);
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertNotNull($savedInteraction);
         self::assertNotNull($savedDraft->purchaseDate);
@@ -111,23 +142,27 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $repository->method('find')->willReturn(null);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $markup = null;
-        $telegram->expects(self::once())
+        $messages = [];
+        $telegram->expects(self::exactly(2))
             ->method('sendMessage')
-            ->with(111, 'expense.add.expired.message', self::callback(static function (?array $keyboard) use (&$markup): bool {
-                $markup = $keyboard;
-                return is_array($keyboard);
-            }))
-            ->willReturn(['result' => ['message_id' => 51]]);
+            ->willReturnCallback(static function (int|string $chatId, string $text, ?array $replyMarkup) use (&$messages): array {
+                $messages[] = ['chat_id' => $chatId, 'text' => $text, 'reply_markup' => $replyMarkup];
 
-        $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
-        $handler->handle($this->message('main_menu.continue_expense'), $this->createContext());
+                return ['result' => ['message_id' => 51]];
+            });
 
-        self::assertIsArray($markup);
-        $buttons = array_merge(...$markup['inline_keyboard']);
+        $translator = $this->createTranslator();
+        $handler = $this->createHandler($repository, $telegram, $translator);
+        $handler->handle($this->message('main_menu.continue_expense_reply'), $this->createContext());
+
+        self::assertSame('expense.add.expired.message', $messages[0]['text']);
+        self::assertIsArray($messages[0]['reply_markup']);
+        $buttons = array_merge(...$messages[0]['reply_markup']['inline_keyboard']);
         self::assertSame('expense.add.expired.restart', $buttons[0]['text']);
         self::assertSame('expense.add.expired.close', $buttons[1]['text']);
         self::assertStringStartsWith(CallbackActions::EXPENSE_TOKEN_PREFIX, $buttons[0]['callback_data']);
+        self::assertSame('expense.add.keyboard.draft_ended', $messages[1]['text']);
+        self::assertSame((new MainMenuKeyboard($translator))->build(), $messages[1]['reply_markup']);
     }
 
     public function testContinueWithExpiredDraftRemovesItAndShowsExpiredScreen(): void
@@ -143,23 +178,26 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $repository->expects(self::never())->method('save');
 
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $markup = null;
-        $telegram->expects(self::once())
+        $messages = [];
+        $telegram->expects(self::exactly(2))
             ->method('sendMessage')
-            ->with(111, 'expense.add.expired.message', self::callback(static function (?array $keyboard) use (&$markup): bool {
-                $markup = $keyboard;
-                return is_array($keyboard);
-            }))
-            ->willReturn(['result' => ['message_id' => 51]]);
+            ->willReturnCallback(static function (int|string $chatId, string $text, ?array $replyMarkup) use (&$messages): array {
+                $messages[] = ['chat_id' => $chatId, 'text' => $text, 'reply_markup' => $replyMarkup];
+
+                return ['result' => ['message_id' => 51]];
+            });
 
         $handler = $this->createHandler($repository, $telegram, $this->createTranslator());
         $handler->handle($this->message('main_menu.continue_expense'), $context);
 
         self::assertTrue($draft->draft->isExpired());
-        self::assertIsArray($markup);
-        $buttons = array_merge(...$markup['inline_keyboard']);
+        self::assertSame('expense.add.expired.message', $messages[0]['text']);
+        self::assertIsArray($messages[0]['reply_markup']);
+        $buttons = array_merge(...$messages[0]['reply_markup']['inline_keyboard']);
         self::assertSame('expense.add.expired.restart', $buttons[0]['text']);
         self::assertSame('expense.add.expired.close', $buttons[1]['text']);
+        self::assertSame('expense.add.keyboard.draft_ended', $messages[1]['text']);
+        self::assertSame((new MainMenuKeyboard($this->createTranslator()))->build(), $messages[1]['reply_markup']);
     }
 
     public function testContinueRecoversMissingInteractionStateToSplitEditor(): void
@@ -263,15 +301,23 @@ final class AddExpenseFlowHandlerTest extends TestCase
 
         $restartCallback = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::once())
+        $sentMessages = [];
+        $telegram->expects(self::exactly(2))
             ->method('sendMessage')
-            ->with(111, 'expense.add.callback.stale', self::callback(static function (array $markup) use (&$restartCallback): bool {
-                $buttons = array_merge(...$markup['inline_keyboard']);
-                $restartCallback = $buttons[0]['callback_data'];
+            ->willReturnCallback(static function (
+                int|string $chatId,
+                string $text,
+                ?array $markup,
+            ) use (&$restartCallback, &$sentMessages): array {
+                self::assertSame(111, $chatId);
+                $sentMessages[] = ['text' => $text, 'reply_markup' => $markup];
+                if ($text === 'expense.add.callback.stale' && $markup !== null) {
+                    $buttons = array_merge(...$markup['inline_keyboard']);
+                    $restartCallback = $buttons[0]['callback_data'];
+                }
 
-                return true;
-            }))
-            ->willReturn(['result' => ['message_id' => 51]]);
+                return ['result' => ['message_id' => count($sentMessages) === 1 ? 51 : 52]];
+            });
         $telegram->expects(self::once())
             ->method('answerCallbackQuery')
             ->with('callback-id');
@@ -289,13 +335,15 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $handler = $this->createHandler(
             $repository,
             $telegram,
-            $this->createTranslator(),
+            $translator = $this->createTranslator(),
             session: $terminalDraft,
         );
         $handler->handle($this->message('main_menu.continue_expense'), $context);
         self::assertNotNull($restartCallback);
         $handler->handle($this->callbackUpdate($restartCallback, 51), $context);
 
+        self::assertSame('expense.add.keyboard.draft_started', $sentMessages[1]['text']);
+        self::assertSame((new MainMenuKeyboard($translator))->build(true), $sentMessages[1]['reply_markup']);
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
         self::assertNotSame($terminalDraft->draft->idempotencyKey, $savedDraft->idempotencyKey);
@@ -466,6 +514,40 @@ final class AddExpenseFlowHandlerTest extends TestCase
         self::assertSame(ExpenseDraftStatus::PAUSED, $draft->draft->status);
     }
 
+    public function testClosingExpiredDraftCardRestoresAddExpenseReplyButton(): void
+    {
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn(null);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('answerCallbackQuery')
+            ->with('callback-id');
+        $telegram->expects(self::once())
+            ->method('editMessageOrReplace')
+            ->with(
+                111,
+                41,
+                'expense.add.expired.message',
+                ['inline_keyboard' => []],
+                'expense.add.card.moved',
+            )
+            ->willReturn(41);
+
+        $translator = $this->createTranslator();
+        $telegram->expects(self::once())
+            ->method('sendMessage')
+            ->with(
+                111,
+                'expense.add.keyboard.draft_ended',
+                (new MainMenuKeyboard($translator))->build(),
+            );
+
+        $callbackData = new ExpenseDraftCallbackData();
+        $callback = $callbackData->forValues('expired-token', 0, CallbackActions::EXPENSE_EXPIRED_CLOSE_ACTION);
+        $handler = $this->createHandler($repository, $telegram, $translator);
+        $handler->handle($this->callbackUpdate($callback), $this->createContext());
+    }
+
     public function testStaleCallbackIsAnsweredAndReanchorsTheCurrentDraft(): void
     {
         $context = $this->createContext();
@@ -608,6 +690,42 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $handler->handle($update, $context);
     }
 
+    public function testCompletingDraftRestoresAddExpenseReplyButton(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::once())->method('save')->with($draft->draft);
+
+        $translator = $this->createTranslator();
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('sendMessage')
+            ->with(
+                111,
+                'expense.add.keyboard.draft_ended',
+                (new MainMenuKeyboard($translator))->build(),
+            );
+
+        $update = $this->message('input for the active step');
+        $step = $this->createMock(AddExpenseStepInterface::class);
+        $step->expects(self::once())->method('supports')->with($draft)->willReturn(true);
+        $step->expects(self::once())
+            ->method('handle')
+            ->with($update, $context, $draft)
+            ->willReturnCallback(static function () use ($draft): ExpenseDraftSession {
+                $draft->draft->setStatus(ExpenseDraftStatus::SAVED);
+
+                return $draft;
+            });
+
+        $handler = $this->createHandler($repository, $telegram, $translator, [$step], $draft);
+        $handler->handle($update, $context);
+    }
+
     /**
      * @param list<AddExpenseStepInterface> $steps
      */
@@ -646,18 +764,29 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $stepRouter = new AddExpenseStepRouter($steps);
         $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegram, $translator);
         $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository, $saveScreen);
+        $mainMenuKeyboard = new MainMenuKeyboard($translator);
+        $replyKeyboardUpdater = new ExpenseDraftReplyKeyboardUpdater($telegram, $mainMenuKeyboard, $translator);
+        $draftEntry = new ExpenseDraftEntry(
+            $draftService,
+            $interactionRepository,
+            $screen,
+            $draftCard,
+            $saveScreen,
+            $replyKeyboardUpdater,
+        );
 
         return new AddExpenseFlowHandler(
-            new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen),
+            $draftEntry,
             $draftCard,
             $screen,
             $stepRouter,
             $draftService,
             $interactionRepository,
-            new MainMenuKeyboard($translator),
+            $mainMenuKeyboard,
+            $replyKeyboardUpdater,
             $saveScreen,
             new ExpenseDraftCallbackHandler(
-                new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen),
+                $draftEntry,
                 $draftCard,
                 $screen,
                 $callbackData,
@@ -665,6 +794,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 $telegram,
                 $draftService,
                 $interactionRepository,
+                $replyKeyboardUpdater,
                 new ExpenseDraftCancelAction(
                     $saveScreen,
                     $draftCard,

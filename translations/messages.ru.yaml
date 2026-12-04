@@ -1,7 +1,8 @@
 main_menu:
     title: "👪 <b>%{family_name}</b>"
     add_expense: "➕ Добавить расход"
-    continue_expense: "✏️ Продолжить создание расхода"
+    continue_expense: "💸 Продолжить создание расхода"
+    continue_expense_reply: "💸 Продолжить"
     reports: "📊 Отчеты"
     history: "🔍 История / Поиск"
     stores: "🏪 Магазины"
@@ -304,6 +305,9 @@ expense:
         empty: "не введено"
         prompt: "💰 Отправьте сумму в %{currency}. Пример: %{example_amount}"
     add:
+        keyboard:
+            draft_started: "Черновик расхода создан. Продолжайте с помощью кнопки ниже."
+            draft_ended: "Активного черновика расхода нет. Нажмите кнопку ниже, чтобы добавить расход."
         card_header: "🧾 Новый расход · 👪 %{family_name}"
         card:
             moved: "↓ Этот черновик продолжается в более новом сообщении."

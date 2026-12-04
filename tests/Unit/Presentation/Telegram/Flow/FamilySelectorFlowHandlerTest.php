@@ -23,6 +23,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftReplyKeyboardUpdater;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Flow\FamilySelectorFlowHandler;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
@@ -85,8 +86,10 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         self::assertLessThanOrEqual(64, strlen($callbackData));
         $handler->handle($this->callbackUpdate($callbackData), $context);
 
-        self::assertCount(3, $messages);
+        self::assertCount(4, $messages);
         self::assertStringContainsString('expense.add.card_header', $messages[2]['text']);
+        self::assertSame('expense.add.keyboard.draft_started', $messages[3]['text']);
+        self::assertSame($mainMenuKeyboard->build(true), $messages[3]['reply_markup']);
     }
 
     public function testContinueActionRemainsContinueAfterFamilySelection(): void
@@ -137,13 +140,15 @@ final class FamilySelectorFlowHandlerTest extends TestCase
             $expenseDraftEntry,
         );
 
-        $handler->handle($this->message('main_menu.continue_expense'), $context);
+        $handler->handle($this->message('main_menu.continue_expense_reply'), $context);
         $callbackData = $messages[0]['reply_markup']['inline_keyboard'][0][0]['callback_data'];
         self::assertLessThanOrEqual(64, strlen($callbackData));
         $handler->handle($this->callbackUpdate($callbackData), $context);
 
-        self::assertCount(3, $messages);
+        self::assertCount(4, $messages);
         self::assertStringContainsString('expense.add.expired.message', $messages[2]['text']);
+        self::assertSame('expense.add.keyboard.draft_ended', $messages[3]['text']);
+        self::assertSame($mainMenuKeyboard->build(), $messages[3]['reply_markup']);
     }
 
     private function message(string $text): TelegramUpdate
@@ -173,7 +178,18 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegramClient, $translator);
         $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository, $saveScreen);
 
-        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen);
+        return new ExpenseDraftEntry(
+            $draftService,
+            $interactionRepository,
+            $screen,
+            $draftCard,
+            $saveScreen,
+            new ExpenseDraftReplyKeyboardUpdater(
+                $telegramClient,
+                new MainMenuKeyboard($translator),
+                $translator,
+            ),
+        );
     }
 
     private function createDraftService(ExpenseDraftRepositoryInterface $draftRepository): ExpenseDraftService

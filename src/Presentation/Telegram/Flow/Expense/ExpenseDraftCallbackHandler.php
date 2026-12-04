@@ -22,6 +22,7 @@ final readonly class ExpenseDraftCallbackHandler
         private TelegramApiClientInterface $telegramClient,
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
+        private ExpenseDraftReplyKeyboardUpdater $replyKeyboardUpdater,
         private ExpenseDraftCancelAction $cancelAction,
         private ExpenseHistoryDetailsOpenerInterface $expenseHistoryDetailsHandler,
     ) {}
@@ -132,6 +133,7 @@ final readonly class ExpenseDraftCallbackHandler
         if ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_CLOSE_ACTION) {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
             $this->screen->closeExpiredCard($context, $update->callbackMessageId, $messageKey);
+            $this->replyKeyboardUpdater->update($context, false);
         } elseif ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_RESTART_ACTION) {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
             $this->draftEntry->startDraft($context, $update->callbackMessageId);
@@ -251,6 +253,8 @@ final readonly class ExpenseDraftCallbackHandler
         $this->cancelAction->request($context, $session);
         if ($session->draft->status !== ExpenseDraftStatus::DISCARDED) {
             $this->saveSession($context, $session);
+        } else {
+            $this->replyKeyboardUpdater->update($context, false);
         }
     }
 
@@ -267,6 +271,8 @@ final readonly class ExpenseDraftCallbackHandler
         $updatedSession = $step->handle($update, $context, $session);
         if ($updatedSession->draft->status !== ExpenseDraftStatus::DISCARDED) {
             $this->saveSession($context, $updatedSession);
+        } else {
+            $this->replyKeyboardUpdater->update($context, false);
         }
     }
 
@@ -307,6 +313,9 @@ final readonly class ExpenseDraftCallbackHandler
             $session->draft,
             $session->interaction,
         );
+        if ($session->draft->status->isTerminal()) {
+            $this->replyKeyboardUpdater->update($context, false);
+        }
     }
 
     private function requireSession(?ExpenseDraftSession $session): ExpenseDraftSession

@@ -5,7 +5,6 @@ namespace App\Presentation\Telegram\Flow;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
-use App\Family\Application\Query\GetUserFamiliesQuery;
 use App\Expense\Application\ExpenseDraftService;
 use App\Identity\Application\Command\ChangeUserLanguageCommand;
 use App\Presentation\Telegram\CallbackActions;
@@ -89,7 +88,6 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         ));
 
         $this->localeAwareTranslator->setLocale($language);
-        $families = $this->messageBusDispatcher->dispatchQuery(new GetUserFamiliesQuery($context->user->getId()));
         $activeFamilyId = $context instanceof TelegramFamilyMemberContext
             ? $context->activeFamily->getId()
             : $context->user->getActiveFamilyId();
@@ -98,7 +96,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $this->translator->trans('settings.lang_changed', ['%{language}' => strtoupper($language)]),
-            replyMarkup: $this->mainMenuKeyboard->build(count($families) > 1, $hasActiveDraft),
+            replyMarkup: $this->mainMenuKeyboard->build($hasActiveDraft),
         );
         $this->settingsMenuRenderer->render($context);
     }

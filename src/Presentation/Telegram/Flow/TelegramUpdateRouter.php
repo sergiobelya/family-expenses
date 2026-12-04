@@ -41,6 +41,14 @@ readonly class TelegramUpdateRouter
             return;
         }
 
+        $fullMenuButtonText = $this->mainMenuKeyboard->textForFullMenuCallback($update->callbackData);
+        if ($fullMenuButtonText !== null) {
+            if ($update->callbackQueryId !== null) {
+                $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
+            }
+            $update = $update->withText($fullMenuButtonText);
+        }
+
         if ($this->isMainMenuNavigation($update)) {
             $this->stateRepository->clear($context->telegramUserId);
         }

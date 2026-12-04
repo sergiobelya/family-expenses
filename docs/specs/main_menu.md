@@ -30,6 +30,7 @@
 | MN-01 Main menu | Recurring expenses | [Recurring Expenses UI](recurring_expenses.md) RE-01 |
 | MN-01 Main menu | Settings | [Settings UI](settings.md) SE-01 |
 | MN-01 Main menu | Switch family | [Family Management UI](family_management.md) FM-02 |
+| Settings SE-01 | Create family | [Family Management UI](family_management.md) FM-03 |
 | First interaction without a family | Start | [Family Management UI](family_management.md) FM-01 |
 | Any section | Main menu | MN-01 for the active family |
 
@@ -47,7 +48,7 @@ Show `👪 {family_name}` and the reply-keyboard actions:
 - `Settings`
 - `Switch family` when the user belongs to more than one family.
 
-Family creation, selection, and switching follow [Family Management UI](family_management.md). If the user has no family membership, open FM-01 instead of showing family-scoped actions. If the user follows an invitation deep link, open its join flow before the menu.
+Family creation is available from Settings SE-01 and the family selector FM-02; selection and switching follow [Family Management UI](family_management.md). If the user has no family membership, open FM-01 instead of showing family-scoped actions. If the user follows an invitation deep link, open its join flow before the menu.
 
 On every return, show the currently active family. A family switch opens that family's menu and refreshes the expense action label. Do not carry a callback or family-scoped screen from the previous family into the new one.
 

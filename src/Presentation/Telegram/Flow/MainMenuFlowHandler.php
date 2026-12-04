@@ -34,6 +34,10 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
             return true;
         }
 
+        if ($update->text === $this->translator->trans('common.main_menu')) {
+            return true;
+        }
+
         if ($update->text !== null) {
             $knownButtons = [
                 $this->translator->trans('main_menu.reports'),
@@ -64,13 +68,19 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
             $context->user->getId(),
             $activeFamily->getId(),
         );
+        $isFullMenuRequest = $update->callbackData === CallbackActions::NAV_MAIN_MENU
+            || $update->text === $this->translator->trans('common.main_menu');
 
-        if ($update->text !== null && !in_array($update->text, ['/start', '/menu'], true)) {
+        if (
+            $update->text !== null
+            && !in_array($update->text, ['/start', '/menu'], true)
+            && !$isFullMenuRequest
+        ) {
             // Reports and recurring flows are implemented in later phases.
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $this->translator->trans('main_menu.feature_coming_soon'),
-                replyMarkup: $this->mainMenuKeyboard->build($hasMultipleFamilies, $hasActiveDraft),
+                replyMarkup: $this->mainMenuKeyboard->build($hasActiveDraft),
             );
             return;
         }
@@ -82,7 +92,9 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
             text: $welcomeText,
-            replyMarkup: $this->mainMenuKeyboard->build($hasMultipleFamilies, $hasActiveDraft),
+            replyMarkup: $isFullMenuRequest
+                ? $this->mainMenuKeyboard->buildFull($hasMultipleFamilies, $hasActiveDraft)
+                : $this->mainMenuKeyboard->build($hasActiveDraft),
         );
     }
 }

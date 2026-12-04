@@ -12,7 +12,6 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
-use App\Family\Application\Query\GetUserFamiliesQuery;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
@@ -21,6 +20,7 @@ use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use App\Family\Infrastructure\Security\InvitationTokenGenerator;
 use App\Identity\Domain\Entity\User;
+use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
@@ -45,6 +45,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftCard;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Flow\Expense\ExpenseDraftReplyKeyboardUpdater;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Flow\JoinFamilyFlowHandler;
 use App\Presentation\Telegram\Flow\MainMenuFlowHandler;
@@ -88,11 +89,16 @@ class TelegramFlowHandlersTest extends TestCase
 
     public function testMainMenuFlowHandlerSendsWelcome(): void
     {
+        $replyMarkup = null;
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
-        $telegramClient->expects($this->once())->method('sendMessage')->with(
-            111,
-            $this->stringContains('main_menu.welcome_text'),
-            $this->isType('array'),
+        $telegramClient->expects($this->once())->method('sendMessage')->willReturnCallback(
+            static function (int|string $chatId, string $text, ?array $markup) use (&$replyMarkup): array {
+                self::assertSame(111, $chatId);
+                self::assertStringContainsString('main_menu.welcome_text', $text);
+                $replyMarkup = $markup;
+
+                return [];
+            },
         );
 
         $translator = $this->createTranslator();
@@ -119,6 +125,48 @@ class TelegramFlowHandlersTest extends TestCase
 
         $this->assertTrue($handler->supports($update, $context));
         $handler->handle($update, $context);
+
+        self::assertSame($mainMenuKb->build(), $replyMarkup);
+    }
+
+    public function testMainMenuButtonOpensFullMenu(): void
+    {
+        $replyMarkup = null;
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())->method('sendMessage')->willReturnCallback(
+            static function (int|string $chatId, string $text, ?array $markup) use (&$replyMarkup): array {
+                self::assertSame(111, $chatId);
+                self::assertStringContainsString('main_menu.welcome_text', $text);
+                $replyMarkup = $markup;
+
+                return [];
+            },
+        );
+
+        $translator = $this->createTranslator();
+        $mainMenuKeyboard = new MainMenuKeyboard($translator);
+        $memberRepository = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $memberRepository->method('findByUserId')->willReturn([]);
+        $handler = new MainMenuFlowHandler(
+            $telegramClient,
+            $mainMenuKeyboard,
+            $memberRepository,
+            $translator,
+            $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class)),
+        );
+
+        $user = new User(123456);
+        $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $update = TelegramUpdate::fromArray([
+            'update_id' => 2,
+            'message' => ['message_id' => 11, 'chat' => ['id' => 111], 'text' => 'common.main_menu'],
+        ]);
+
+        self::assertTrue($handler->supports($update, $context));
+        $handler->handle($update, $context);
+
+        self::assertSame($mainMenuKeyboard->buildFull(), $replyMarkup);
     }
 
     public function testFamilyOnboardingFlowHandler(): void
@@ -608,12 +656,7 @@ class TelegramFlowHandlersTest extends TestCase
             ->with(self::callback(static fn($command): bool => $command->language === 'uk'))
             ->willReturn(null);
 
-        $familyA = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $familyB = Family::create('Jones', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $messageBusDispatcher->expects(self::once())
-            ->method('dispatchQuery')
-            ->with(self::callback(static fn(GetUserFamiliesQuery $query): bool => $query->userId->equals($user->getId())))
-            ->willReturn([$familyA, $familyB]);
+        $messageBusDispatcher->expects(self::never())->method('dispatchQuery');
 
         $stateRepository = $this->createMock(UserInteractionStateRepository::class);
         $stateRepository->expects(self::once())->method('clear')->with(123456);
@@ -646,8 +689,38 @@ class TelegramFlowHandlersTest extends TestCase
         $handler->handle($update, $context);
 
         self::assertSame('settings.lang_changed', $messages[0]['text']);
-        self::assertSame($mainMenuKeyboard->build(true), $messages[0]['reply_markup']);
+        self::assertSame($mainMenuKeyboard->build(), $messages[0]['reply_markup']);
         self::assertStringStartsWith('settings.title', $messages[1]['text']);
+    }
+
+    public function testSettingsMenuPlacesCreateFamilyBelowFamilySettings(): void
+    {
+        $replyMarkup = null;
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())
+            ->method('sendMessage')
+            ->willReturnCallback(static function ($chatId, $text, $markup) use (&$replyMarkup): array {
+                $replyMarkup = $markup;
+
+                return [];
+            });
+
+        $translator = $this->createTranslator();
+        $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            $family,
+        );
+
+        (new SettingsMenuRenderer($telegramClient, $translator))->render($context);
+
+        self::assertIsArray($replyMarkup);
+        self::assertSame([
+            ['text' => 'settings.change_lang_btn', 'callback_data' => CallbackActions::SETTINGS_LANG_SELECT],
+            ['text' => 'settings.family_settings_btn', 'callback_data' => CallbackActions::SETTINGS_FAMILY_VIEW],
+            ['text' => 'family.onboarding.create_family_btn', 'callback_data' => CallbackActions::FAMILY_CREATE_START],
+            ['text' => 'common.main_menu', 'callback_data' => CallbackActions::NAV_MAIN_MENU],
+        ], array_merge(...$replyMarkup['inline_keyboard']));
     }
 
     public function testSettingsTimezoneSelectorCanSearchByIanaIdentifier(): void
@@ -776,7 +849,18 @@ class TelegramFlowHandlersTest extends TestCase
         $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegramClient, $translator);
         $draftCard = new ExpenseDraftCard($screen, $stepRouter, $draftService, $interactionRepository, $saveScreen);
 
-        return new ExpenseDraftEntry($draftService, $interactionRepository, $screen, $draftCard, $saveScreen);
+        return new ExpenseDraftEntry(
+            $draftService,
+            $interactionRepository,
+            $screen,
+            $draftCard,
+            $saveScreen,
+            new ExpenseDraftReplyKeyboardUpdater(
+                $telegramClient,
+                new MainMenuKeyboard($translator),
+                $translator,
+            ),
+        );
     }
 
     private function createDraftService(ExpenseDraftRepositoryInterface $draftRepository): ExpenseDraftService
