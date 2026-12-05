@@ -2,8 +2,10 @@
 
 **Scenario:** Browse, search, view, edit, and delete saved family expenses in a private Telegram chat  
 **UI source language:** English; localize per user (Business Requirements §12).  
-**Business requirements:** [business_requirements.md](../business_requirements.md) §§4, 5, 6.5–6.7, 7.1–7.5, 9, 12  
+**Business requirements:** [business_requirements.md](../business_requirements.md) §§4, 5, 6.5–6.7, 7.1–7.6, 9, 12\
 **NFRs:** [nfr_requirements.md](../nfr_requirements.md) §§1–3
+
+**System design:** [system_design.md](../system_design.md) §8
 
 This document specifies how users browse and change saved expenses. Report creation and export have separate scenarios.
 
@@ -54,14 +56,15 @@ Allow users to combine family-scoped filters for store, category, purchase date,
 - Amount filter uses inclusive `From` and `To` bounds. Require both; an exact amount can be searched by entering the same value twice. Reject a lower bound greater than the upper bound. Validate them using the [Add expense amount rules](add_expense.md#61-amount).
 - Currency defaults to the family's reporting currency. The user may select another supported currency; this changes only the search filter, not family settings.
 - In Phase 2, amount filters compare original amounts only when an expense's original currency matches the selected filter currency. Cross-currency matching and incomplete-result notices are deferred to Phase 3 (Business Requirements §9). Show the filter range and currency in the results; result rows continue to show original amounts and currencies. The details card follows Business Requirements §6.5.
+- In Phase 3, cross-currency amount search uses the current-rate lookup and availability fallback in Business Requirements §§7.2, 9. If a broader-source fallback rate affects matching, show that in the result summary and identify its effective source; show the potentially-incomplete notice only when the lookup confirms no rate is available. Present technical lookup failures separately (NFR §3).
 - Within the store selection, match any selected store; within the category selection, match any selected category. Combine the store set, category set, date, and amount filters with AND. Applying them opens HS-01 with the active filters shown and results paginated. Filters remain active while paging or opening and closing an expense.
 
 ### HS-03 — Expense details
 
 Show the fields from Business Requirements §6.5: store, purchase date, original amount/currency, category allocations, and reporting-currency amount.
 
-- If original currency equals reporting currency, show the original amount without a conversion.
-- Phase 2 shows `Not converted` with the reporting currency when the original currency differs; conversion lookup and conversion display are deferred to Phase 3. Phase 3 may show a saved applicable conversion or an on-demand display conversion with its basis/date (Business Requirements §6.5), following the current-rate fallback behavior in Business Requirements §7.6. Never save a report-time/display conversion from this view.
+- If original currency equals reporting currency, show the original amount without a conversion. Otherwise show the latest applicable, non-superseded saved conversion for the active reporting currency, including whether it is automatic or manual and its source/date; if none applies, show `Not converted`.
+- Displaying HS-03 does not change the expense or its conversions: never request or queue an exchange-rate lookup and never create or update an `ExpenseConversion`. Do not show report-only manual rates here. To obtain or change a conversion, the author must explicitly enter HS-04; follow Business Requirements §§6.6 and 7.2.
 - The author sees `✏️ Edit` and `🗑 Delete`. Other family members see the card without these controls.
 - `⬅️ History` returns to the prior result page and retains its filters.
 
@@ -75,6 +78,8 @@ Open an edit card populated with the saved values. The original expense remains 
 - Changing the store does not silently replace the expense's existing category allocation. Category changes are explicit; allocations must reconcile before saving (Business Requirements §6.4).
 - Editing an amount may keep an existing allocation split open for adjustment. Do not save incomplete or unreconciled allocations.
 - Phase 2 edits only the original expense fields and allocations; it does not calculate, create, retain, or supersede `ExpenseConversion` records. Apply the conversion policies in Business Requirements §§6.6, 7.2–7.5 when conversion editing is implemented in Phase 3.
+- In Phase 3, add conversion review to HS-04 using the add-expense review and manual-rate entry patterns (Add expense AE-10 and AE-12). Follow Business Requirements §6.6 to determine whether conversion is needed; if the edited expense currency equals the active reporting currency, do not require a rate. When conversion remains necessary, an amount-only edit may reuse the prior rate only for the same currency pair and current reporting currency; a currency/date change or missing applicable conversion requires an explicit automatic lookup or manual rate. Show the selected rate type, value, source/date, fallback status, and converted amount before saving. If no rate is available or lookup fails, distinguish the two outcomes and allow the author to enter a manual rate or save without conversion (NFR §3).
+- A cache hit may be shown immediately; on a cache miss, keep the edit review responsive while a worker resolves the rate. Saving applies the chosen expense conversion with the edited expense and allocations atomically; viewing HS-03 alone never initiates this work (System Design §8).
 - Review shows the proposed original values. **Review controls:** `✅ Save changes` · `✏️ Continue editing` · `✖️ Cancel`. Save applies the edit; Continue returns to the edit card; Cancel discards the edit session and returns to the unchanged expense card.
 - Revalidate membership, authorship, fields, current family settings, and store/category family ownership before saving. Persist the expense and allocations synchronously and atomically (NFR §3). If membership or authorship is no longer valid, stop editing and return to history with an access message.
 - On success, refresh HS-03 from persisted data and show `Expense updated.` On a validation or save error, keep the edit session and explain what needs attention.

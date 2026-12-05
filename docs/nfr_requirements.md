@@ -2,7 +2,7 @@
 
 **Document status:** Consolidated NFRs and current technical constraints for MVP
 **Scope:** System qualities and technical constraints that support the business requirements.
-Phase 1 design is in [system_design.md](system_design.md); later phases are deferred.
+Phase 1–3 design is in [system_design.md](system_design.md); Phase 4 design is deferred.
 
 ## 1. Authorization and Auditability
 
@@ -109,13 +109,28 @@ Store and category matching behavior and hard-key generation follow Business Req
 - `source_currency`
 - `target_currency`
 - `rate`
+- `requested_rate_date` (the calendar date requested from the provider)
 - `rate_date`
 - `published_at` (nullable)
-- `provider` (e.g. NBP or another supported provider)
+- `requested_provider` (nullable; the requested provider scope, null for a blended/default lookup)
+- `provider` (non-null effective source identifier; use `frankfurter` for a blended-feed response)
 - `retrieved_at`
 - `method` (direct/cross-rate, if applicable)
+- Unique lookup key: `(requested_provider, source_currency, target_currency, requested_rate_date)` for provider-specific lookups; `(source_currency, target_currency, requested_rate_date)` for blended/default lookups
 
-This table stores only reusable reference rates retrieved from supported exchange-rate providers. It does not store manually entered rates. Rates may be reused across families because they are public provider rates, when currency pair, provider, and applicable date match. A manual rate must never be inserted into this shared table. The cache may be populated during read-only report generation; this does not permit writes to expenses, conversions, or family entities.
+This table stores reusable reference rates retrieved from supported exchange-rate providers for requested dates of yesterday or earlier. Successful results requested for the current calendar date are held in Redis for approximately one hour instead of being persisted here; see System Design §8. `rate_date` is the effective publication date reported by the provider; `requested_rate_date` is the date for which the application requested a rate, and the effective date may be earlier. Reuse a historical rate only for an exact match of lookup scope, currency pair, and requested calendar date, while its `retrieved_at` age is within the historical cache policy in System Design §8. A rate for an adjacent date is not itself a cache hit; the previous-day fallback is allowed only after the exact requested date has been checked, as defined in Business Requirements §7.5. Enforce the two unique-key rules separately (for example, with partial unique indexes) because `requested_provider` is nullable. This table does not store manually entered rates. A manual rate must never be inserted into this shared table. The cache may be populated during read-only report generation; this does not permit writes to expenses, conversions, or family entities.
+
+**ExchangeRateLookupMiss** (temporary negative cache)
+- `id`
+- `requested_provider` (nullable; the requested provider scope, null for a blended/default lookup)
+- `source_currency`
+- `target_currency`
+- `requested_rate_date`
+- `checked_at`
+- `expires_at`
+- Unique lookup key: `(requested_provider, source_currency, target_currency, requested_rate_date)` for provider-specific lookups; `(source_currency, target_currency, requested_rate_date)` for blended/default lookups
+
+This table stores only confirmed absence for requested dates of yesterday or earlier, not provider or network failures. A confirmed absence for the current calendar date is cached in Redis, not this table; see System Design §8 for TTLs. An expired entry does not suppress a new lookup. The historical negative-cache TTL depends on the requested date's age, as defined in System Design §8. The two unique-key rules must be enforced separately (for example, with partial unique indexes) because `requested_provider` is nullable.
 
 **ExpenseConversion**
 - `id`
@@ -125,7 +140,9 @@ This table stores only reusable reference rates retrieved from supported exchang
 - `exchange_rate_id` (nullable if a manually supplied rate is stored directly)
 - `rate_used`
 - `rate_date`
-- `provider` (nullable for a fully manual rate, if no external provider was used)
+- `provider` (effective source as recorded on `ExchangeRate`; nullable for a fully manual rate)
+- `requested_provider` (the family's configured provider used for the first lookup; nullable when no provider was requested or for a fully manual rate)
+- `provider_fallback_used` (whether the broader-source availability fallback supplied this automatic rate)
 - `rate_type` (automatic/manual)
 - `converted_amount`
 - `calculated_at`
@@ -236,5 +253,8 @@ Important principles:
 - Enforce invitation-use limits atomically with the successful join and `InvitationUse` insert.
 - Keep exchange-rate retrieval replaceable behind an interface.
 - Do not block the bot's interaction flow indefinitely while calling external rate services.
+- Bound external rate-service connection and response times. Retry transient network and server failures with bounded backoff; honor provider retry/rate-limit guidance where available.
+- Distinguish a valid response with no applicable rate from invalid requests, timeouts, network/server failures, and malformed responses. Only confirmed rate absence may trigger the availability fallback in Business Requirements §7.2; technical failures must follow the error-class-specific retry/error path and must not be disguised as a missing rate or trigger provider/current-rate fallback.
+- Report technical lookup failures distinctly from confirmed unavailability, and never fabricate or silently substitute a rate. External calls and report/export generation must not delay Telegram webhook acknowledgement.
 - Log errors without exposing sensitive data.
 

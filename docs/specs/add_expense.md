@@ -6,8 +6,10 @@
 **UI source language:** English. Localized text is selected per user (Business Requirements §12).\
 **Scope:** Add a shared family expense from the main menu through successful persistence\
 **Out of scope:** Personal expenses, Mini App, Stores/Categories management screens, StoreAlias management, editing/deleting a saved expense, report generation, expense notes\
-**Business requirements:** [business_requirements.md](../business_requirements.md) §§5, 6.2–6.7, 7.1–7.3, 12\
+**Business requirements:** [business_requirements.md](../business_requirements.md) §§5, 6.2–6.7, 7.1–7.5, 12\
 **NFRs:** [nfr_requirements.md](../nfr_requirements.md) §§1–3
+
+**System design:** [system_design.md](../system_design.md) §8
 
 ---
 
@@ -448,7 +450,8 @@ The review card shows every field. The conversion block and rate lookup appear o
 | Sub-state | Key | English |
 |-----------|-----|---------|
 | Looking up | `conversion.loading` | 💱 Checking the exchange rate… |
-| Automatic rate found | `conversion.automatic` | 💱 ≈ {converted} {reporting_currency} · rate {rate} ({provider}, {rate_date}). Provider rates are reference rates and may differ from your bank's. |
+| Automatic rate found | `conversion.automatic` | 💱 ≈ {converted} {reporting_currency} · rate {rate} ({source}, {rate_date}). Provider rates are reference rates and may differ from your bank's. |
+| Automatic rate found via provider fallback | `conversion.automatic_fallback` | 💱 ≈ {converted} {reporting_currency} · rate {rate} ({source}, {rate_date}; fallback without {configured_provider}). |
 | Manual rate | `conversion.manual` | 💱 {converted} {reporting_currency} · manual rate {rate}. |
 | No rate available | `conversion.unavailable` | ⚠️ No exchange rate is available for {source}→{target} on {date}. You can save the expense without conversion (reports will mark it as not converted) or enter a rate manually. |
 | Lookup failed | `conversion.failed` | ⚠️ I couldn't get the exchange rate right now. You can enter a rate manually or save without conversion. |
@@ -470,7 +473,7 @@ The review card shows every field. The conversion block and rate lookup appear o
 **Rules**
 
 - When the expense currency equals the reporting currency, omit the conversion block, do not look up a rate, and do not create or display an `ExpenseConversion`.
-- The rate lookup starts when the review is opened or when currency, purchase date, or reporting currency changes. Resolve the rate applicable to the purchase date (Business Requirements §7.5). Check the configured provider's cache first; request a rate from that provider when no suitable cached rate exists. Render `conversion.loading` while the lookup process runs, then edit the card with the result. Provider request timeout, cache freshness, automatic retry/backoff, and suppression of retries while a provider is unhealthy are System Design decisions. The UI has no `Retry rate` button. If the lookup process fails or finds no applicable rate, show `conversion.failed` / `conversion.unavailable`; keep manual rate entry and `Save without conversion` available.
+- The rate lookup starts when the review is opened or when currency, purchase date, or reporting currency changes. Resolve the rate applicable to the purchase date under Business Requirements §§7.2, 7.5. Show `conversion.automatic_fallback` when the §7.2 availability fallback supplies the rate; show `conversion.failed` for technical errors and `conversion.unavailable` only when no rate is available. Render `conversion.loading` while lookups run, then edit the card with the result. Provider request timeout, cache freshness, automatic retry/backoff, and suppression of retries while a provider is unhealthy are NFR/System Design concerns (§3 and System Design §8). The UI has no `Retry rate` button. Keep manual rate entry and `Save without conversion` available in either failure case.
 - The conversion shown on the card is a **snapshot** in the draft (rate reference or manual value, rate date, converted amount). It is saved with the expense without silently recalculating at save time; only the revalidation rule below can force a recalculation.
 - **Invalidation:**
   - amount change → recalculate the converted amount with the same rate;
@@ -522,7 +525,9 @@ The same card message is edited into the final view.
 | `success.title` | ✅ Expense saved |
 | `success.body` | {store_name} · {amount} {currency}\nCategory: {category_summary}\nDate: {date} |
 | `success.conversion_none` | ⚠️ Saved without conversion. Reports will try to convert it with an available rate and mark it as not converted if none exists. |
-| `success.conversion_ok` | 💱 ≈ {converted} {reporting_currency} |
+| `success.conversion_ok` | 💱 ≈ {converted} {reporting_currency} · {source} ({rate_date}) |
+| `success.conversion_fallback` | 💱 ≈ {converted} {reporting_currency} · {source} ({rate_date}; fallback without {configured_provider}) |
+| `success.conversion_manual` | 💱 ≈ {converted} {reporting_currency} · manual rate |
 | `save.committed_meanwhile` | This expense was already saved. |
 
 **Controls:** `➕ Add another` (`btn.add_another`) · `📋 Open expense` (`btn.open_expense`, opens the saved expense card in [Expense history](expense_history.md), HS-03).

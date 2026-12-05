@@ -1,12 +1,12 @@
 # Family Expenses MVP — System Design
 
-**Status:** Phase 1 and Phase 2 design
+**Status:** Phase 1–3 design; Phase 4 design deferred
 
-**Scope:** Phase 1 and Phase 2 design. Phase 2 covers the boundaries specified in [Business Requirements §14](business_requirements.md#14-implementation-phases): stores, aliases, categories, expense create/edit/delete, category allocations, expense cards, and history. Currency conversion and reports are Phase 3; recurring expenses are Phase 4. All remain in MVP scope.
+**Scope:** Phase 1–3 system design. Phase 2 covers the boundaries specified in [Business Requirements §14](business_requirements.md#14-implementation-phases): stores, aliases, categories, expense create/edit/delete, category allocations, expense cards, and history. Phase 3 covers currency conversion, reports, cross-currency amount search, and CSV/XLSX export. Recurring expenses are Phase 4; their design is deferred. All remain in MVP scope.
 
-**Requirements:** [Business Requirements](business_requirements.md) §§3–6.7, 10, 12, 14; [NFRs](nfr_requirements.md) §§1–3.
+**Requirements:** [Business Requirements](business_requirements.md) §§3–10, 12, 14; [NFRs](nfr_requirements.md) §§1–3.
 
-**UI:** [Add Expense](specs/add_expense.md), [Expense History](specs/expense_history.md), [Stores](specs/stores.md), [Categories](specs/categories.md), [Family Management](specs/family_management.md), [Settings](specs/settings.md), and [Main Menu](specs/main_menu.md). Currency/conversion controls, report features, and recurring flows are implemented in their later phases.
+**UI:** [Add Expense](specs/add_expense.md), [Expense History](specs/expense_history.md), [Expense Reports](specs/expense_reports.md), [Stores](specs/stores.md), [Categories](specs/categories.md), [Family Management](specs/family_management.md), [Settings](specs/settings.md), and [Main Menu](specs/main_menu.md). Currency/conversion controls and report features are specified for Phase 3; recurring flows are Phase 4.
 
 ## 1. Architecture
 
@@ -16,7 +16,7 @@ Build a modular monolith with layered architecture, following [NFR §3](nfr_requ
 flowchart LR
     TG[Telegram Bot API] --> TA[Telegram adapter]
     TA --> APP[Application: Commands and Queries]
-    APP --> DOM[Domain: Identity, Family, Expense, and Catalog]
+    APP --> DOM[Domain: Identity, Family, Expense, Catalog, Currency, and Reporting]
     APP --> PORTS[Ports: persistence, temporary state, queue]
     APP --> MSG[Port: Telegram messaging]
     INFRA[PostgreSQL, Redis, and queue adapters] -. implements .-> PORTS
@@ -50,7 +50,13 @@ Expense Management owns expenses and category allocations. An `Expense` is the a
 
 The family-scoped Catalog owns stores, store aliases, and categories. They are separate aggregates from expenses. Expense records refer to Catalog entities by IDs. When a bounded context needs display names or other fields from an upstream context, create a lightweight read-only entity in the current context with the required fields, rather than referencing entities from another context directly. Use this approach only when genuinely needed (e.g., for display in expense cards, domain events). Catalog search is a query capability; it must not become an alternate source of truth for names or family ownership.
 
-Paginated history, expense details, and the Phase 2 search/filter behavior are Expense Management queries. Exchange-rate providers, saved conversions, amount search across currencies, reports, and recurring-expense scheduling are designed in later phases.
+Paginated history, expense details, and search are Expense Management queries. Phase 3 currency and reporting responsibilities are defined in §8; recurring-expense scheduling is deferred to Phase 4.
+
+### Phase 3: Currency and Reporting
+
+Currency owns automatic rate retrieval, the provider abstraction, and the reusable public-rate cache. It consumes the family's configured provider from Family Management; provider selection remains a family setting and does not make Family Management depend on a rate service.
+
+Expense Management owns saved `ExpenseConversion` records and applies them to expenses. Reporting owns report generation, currency-aware search orchestration, and ephemeral report sessions; it reads expenses and saved conversions but does not mutate them during reports or exports.
 
 ## 3. Domain and persistence model
 
@@ -62,6 +68,8 @@ Use the logical entities in [NFR §2](nfr_requirements.md#2-suggested-data-model
 - Family Management owns `Family`, `FamilyMember`, `Invitation`, and `InvitationUse`.
 - Expense Management owns `Expense` and `ExpenseCategory`.
 - The family-scoped Catalog owns `Store`, `StoreAlias`, and `Category`.
+- Currency owns the current-day Redis rate cache, historical `ExchangeRate` cache, and temporary `ExchangeRateLookupMiss` cache; Expense Management owns `ExpenseConversion`.
+- Reporting owns report execution and temporary report-session state; it does not own or rewrite expense records.
 - Store active-family selection with durable user preferences in PostgreSQL.
 - `AuditLog` records the changes required by NFR §§1–2 transactionally; it does not depend on an asynchronous consumer.
 - Infrastructure uses `TelegramUpdateInbox`, `OutboxMessage`, and `CommandExecution` records for reliable update and queued-command processing. Expense Management uses a durable `ExpenseSaveAttempt` for save idempotency and recovery.
@@ -77,7 +85,14 @@ Active-family selection is a navigation preference, not authorization. Resolve i
 - Keep the database authoritative. Enforce family ownership of expense, store, category, and default-category references using composite foreign keys where practical; also validate the active member and referenced records in the application transaction. Index family-scoped history by purchase date and exclude soft-deleted expenses from normal queries.
 - Save an expense, all allocations, its audit snapshot, and the completion result for its save attempt atomically. Validate allocation reconciliation in the domain/application layer; reject incomplete or non-positive rows before persistence.
 - Persist an `ExpenseSaveAttempt` and immutable snapshot before the first save transaction, with a unique idempotency key. Use the key to return the same committed expense after retries or an ambiguous result. Do not expire unresolved attempts; an unresolved attempt is reconciled before the draft can be replaced.
-- Keep original expense amount and currency authoritative. The `MoneyAmount` value object uses `moneyphp/money` internally and provides `allocate()` with the largest-remainder rule for proportional allocation rounding (§6.4.1). Conversion entities, provider-rate caching, and reporting-currency behavior are Phase 3 design; do not make Phase 2 expense writes depend on an exchange-rate service.
+- Keep original expense amount and currency authoritative. The `MoneyAmount` value object uses `moneyphp/money` internally and provides `allocate()` with the largest-remainder rule for proportional allocation rounding (§6.4.1). Phase 2 writes do not depend on an exchange-rate service; Phase 3 conversion boundaries are described in §8.
+
+### Phase 3 currency data and consistency
+
+- Treat `ExchangeRate` as a reusable cache of public reference rates, not business history; never put manual rates in it. Treat `ExpenseConversion` as versioned business data linked to an expense, with enough provenance to explain the configured provider, effective source, rate date, and any availability fallback (NFR §2).
+- Preserve original expense amounts and currencies as authoritative. Parse, calculate, and persist amounts and rates as exact decimals; never use binary floating point.
+- Retrieve any external rate before opening the expense write transaction. When saving a selected conversion, persist it atomically with the expense, allocations, audit snapshot, and save-attempt result. Revalidate family membership, the reporting-currency snapshot, and draft/expense revision before commit; a setting or draft change must not silently apply a stale result.
+- A report or search may populate the public-rate cache but must not create or supersede `ExpenseConversion`. Changing the family's reporting currency or configured provider does not implicitly rewrite historical conversions.
 
 ### Draft and save lifecycle
 
@@ -95,7 +110,7 @@ Serialize family-scoped Catalog mutations by locking the owning family row insid
 
 ### Temporary state
 
-Use Redis or a compatible managed key-value store as temporary storage, not as a cache. Its values are the source of truth for the workflows they hold until those workflows expire or complete. Keep this store separate from PostgreSQL business records, and configure it so application restarts do not erase unexpired state or evict it under memory pressure.
+Use Redis or a compatible managed key-value store for temporary workflow state. These values are the source of truth for the workflows they hold until those workflows expire or complete; this does not apply to disposable caches such as the current-day rate cache in §8. Keep workflow state separate from PostgreSQL business records, and configure its storage so application restarts do not erase unexpired state or evict it under memory pressure.
 
 Use it for short-lived Telegram conversation state and Active/Paused expense drafts. Expense draft keys are scoped to `(user_id, family_id)` and their TTL follows Business Requirements §6.2.1. The storage choice satisfies the draft restart requirement in [Add Expense UI §8.3](specs/add_expense.md#83-draft-guarantees). `Saving` and `SaveUnknown` recovery is durable in PostgreSQL as described above.
 
@@ -117,7 +132,7 @@ Large Telegram flow handlers are decomposed into step classes. Each step is a `f
 
 For every request, resolve the Telegram user, active family, and relevant entity, then revalidate membership and authorization. A queued command must repeat authorization checks when the worker executes it; captured family context alone is not authority.
 
-Expense writes are synchronous database transactions; do not send ordinary expense saves through RabbitMQ. Phase 2 expense creation and editing do not depend on external rate providers. Add bounded provider calls and conversion review in Phase 3, outside the write transaction, and revalidate the reporting-currency snapshot before committing any saved conversion. Use the outbox only if a real asynchronous consumer is introduced.
+Expense writes remain synchronous database transactions; do not send ordinary expense saves through RabbitMQ. In Phase 3, resolve automatic rates before the write transaction: use a cache hit immediately, and use queued work for a cache miss. Revalidate the reporting-currency snapshot and draft/expense revision before saving a conversion with the expense. Keep provider access behind a Currency-owned port and follow the async behavior in §8.
 
 ## 5. Telegram updates and interaction state
 
@@ -152,9 +167,74 @@ For each mutation below, write the required audit record in the same transaction
 
 If the user is already a member, do not consume an invitation use. Enforce the join checks in the transaction; if a concurrent join wins the unique membership constraint, treat the retry as already joined without recording another use.
 
-## 8. Later system-design phases
+## 8. Phase 3 — Currency, Reporting, and Search
 
-- **Phase 3 — Reporting and currencies:** provider adapters and rate cache, saved/manual expense conversions, reporting-currency changes, report aggregation, currency-aware search refinements, and CSV/XLSX export.
+### Provider adapter and rate cache
+
+Keep provider APIs behind a Currency application port. The initial adapter uses Frankfurter v2 and supports the providers exposed by that API; `nbp`, `nbu`, and `ecb` are examples, not an exhaustive list. Map configured family provider identifiers to Frankfurter provider IDs as needed. Provider-specific lookups use `/providers/{provider}/rate/{base}/{quote}` or `/providers/{provider}/rates`; the default blended feed uses `/rate/{base}/{quote}` or `/rates`. Apply the provider preference and broader-source availability fallback defined in Business Requirements §7.2. Technical lookup failures follow NFR §3.
+
+Rate data is shared public reference data, so do not scope caches to a family. Measure historical-date age against the current calendar date in the family's time zone.
+
+For a request dated today, cache the final resolution in Redis for approximately one hour: either the rate or confirmed unavailability after trying the configured and broader sources and, when needed, the previous-calendar-day fallback. A rate returned for today's request may have an earlier effective `rate_date`. Do not persist today's requested-date result or miss in `ExchangeRate` or `ExchangeRateLookupMiss`. If a today request falls back to a separate lookup for yesterday, that historical lookup follows the historical cache policy below; the final result for today's request remains in Redis.
+
+For historical lookups, classify freshness by the requested date, not the provider-reported effective date. Store successful rates in PostgreSQL `ExchangeRate`, keyed by requested provider scope (null for the blended feed), currency pair, and requested calendar date as defined in NFR §2. Apply these freshness TTLs:
+
+- Requested date one to seven calendar days ago: one day after `retrieved_at`.
+- Requested date eight days to one calendar month ago: one week after `retrieved_at`.
+- Requested date more than one calendar month ago: no expiry, invalidation, or automatic refresh.
+
+An expired row may remain in `ExchangeRate`, but it is not a cache hit; queue a refresh and replace the row on success. `requested_provider` records the lookup scope, while `provider` records the effective source: the selected provider for a provider-specific response, or `frankfurter` for a blended-feed response. Keep these scopes distinct so a blended-feed rate is not attributed to a provider-specific lookup. The `rate_date` is the effective publication date returned by the provider, not the requested date; applicability of an earlier effective date follows Business Requirements §7.5. Issue a separate lookup for every requested calendar date, including weekends. A previous-calendar-day fallback is a separate lookup with its own cache key, not a cache hit for the requested date. Normalize provider amounts and dates before caching and preserve decimals without floating-point conversion.
+
+Use the PostgreSQL `ExchangeRateLookupMiss` table as a separate negative cache for historical requested dates; its fields and uniqueness are defined in NFR §2. Set `expires_at` as follows:
+
+- Requested date one day to one calendar month ago: one day after `checked_at`.
+- Requested date more than one calendar month ago: one calendar month after `checked_at`.
+
+Current-date confirmed misses use the one-hour Redis cache described above, not this table. Populate negative entries only for confirmed absence as defined in Business Requirements §7.2 and NFR §3. An unexpired entry suppresses a request only for its own provider scope and requested date: a configured-provider miss still requires an independent blended-feed lookup. Apply the previous-calendar-day fallback under Business Requirements §7.5 using a separate lookup and cache key; report the rate unavailable only if that lookup also confirms absence. After negative-entry expiry, queue a fresh lookup. Remove a matching historical miss entry when a successful rate is stored.
+
+### Asynchronous workflows
+
+Use a hybrid model: a fresh positive hit or confirmed miss in the current-day Redis cache, or a fresh historical `ExchangeRate` hit / unexpired `ExchangeRateLookupMiss`, is available to the use case immediately; a negative entry avoids repeating only that lookup scope. If the fallback scope has no cached result, queue its lookup; queue other cache misses and refreshes as idempotent background work. Rate calls never hold an expense write transaction open and never delay Telegram webhook acknowledgement. Use the established queue, `CommandExecution`, and outbox patterns where durable publication is required; workers revalidate family membership and current settings before applying business results.
+
+```mermaid
+flowchart LR
+    TG[Telegram adapter] --> APP[Application use cases]
+    APP --> TODAY[Redis current-day rate cache ~1h]
+    TODAY -->|fresh rate or confirmed miss| APP
+    APP --> HIST[PostgreSQL ExchangeRate historical cache]
+    HIST -->|fresh rate| APP
+    APP --> MISS[PostgreSQL ExchangeRateLookupMiss]
+    MISS -->|unexpired miss| APP
+    APP -->|cache miss| Q[RabbitMQ / durable work]
+    Q --> W[Currency and Reporting workers]
+    W --> PORT[Currency provider port]
+    PORT --> FA[Frankfurter v2 adapter]
+    FA --> W
+    W --> TODAY
+    W --> HIST
+    W --> MISS
+    APP --> DB[(Expenses and conversions)]
+    W -->|read only| DB
+    W --> REDIS[(Report session)]
+    W --> MSG[Telegram result delivery]
+```
+
+### Expense conversion
+
+Create or update `ExpenseConversion` records only in the explicit add/edit conversion flow. Opening or viewing an expense detail card must not request or queue a rate lookup or create/update a conversion. For add/edit review, check the rate cache for the purchase-date rate and show it immediately when present. On a miss, keep the review responsive and resolve the rate in a worker; return the result or a distinct unavailable/technical failure to the private chat. A manual rate or an explicit save-without-conversion choice remains a user decision. Before a returned rate can be saved, revalidate membership, the family reporting currency, and the draft/expense revision. Save the selected conversion with the expense and allocations in their existing atomic write transaction; never fetch a provider rate inside that transaction.
+
+### Reports and exports
+
+Run report calculation and CSV/XLSX generation in background workers, even when some or all rates are cached. Load the family-scoped expense set and applicable saved conversions, deduplicate identical currency-pair/date lookups, and issue a separate provider lookup for each distinct requested calendar date, including weekends; do not combine multiple dates into one range request. Resolve rates under Business Requirements §7.6. Apply report-only manual overrides from the active report session; do not persist them as `ExchangeRate` or `ExpenseConversion`. The worker may write public rates to the cache and technical execution state, but it does not mutate expenses or saved conversions. Use exact decimal arithmetic and the largest-remainder allocation rule for category totals. The Telegram adapter acknowledges each generation/export request promptly and reports progress and the final result or error as specified in the Reports UI contract, regardless of rate-cache hits.
+
+Keep a report session in Redis for 24 hours as specified by Business Requirements §7.6. Scope it to the family and requesting user/chat, and retain the selected period, grouping, manual pair overrides, resolved rates with source/fallback provenance, and a stable reference to the generated aggregate result for consistent pagination and export. Revalidate access when a queued worker executes and before delivering results. Paginate and export from the same resolved report data; exports contain aggregate rows, not individual expenses.
+
+### Cross-currency amount search
+
+Resolve one current rate per distinct required currency pair, preferring valid cache hits and queuing missing rates. Apply the match policy in Business Requirements §9, disclose when results depend on the broader-source fallback, and mark results potentially incomplete when no rate is available. Search is read-only with respect to expenses and `ExpenseConversion`; provider rates may be cached. Return the final results asynchronously if a required cache miss prevents an immediate answer.
+
+### Later design
+
 - **Phase 4 — Recurring expenses and hardening:** schedule processing, occurrence lifecycle, grouped notification delivery, and complete audit/idempotency/security coverage.
 - Database and RabbitMQ deployment/operations details.
 - Any columnar/reporting read model or selective event sourcing, only if later scale or requirements justify it.

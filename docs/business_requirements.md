@@ -238,9 +238,9 @@ After entry, display a concise editable summary including:
 - Date.
 - Original amount and currency.
 - Category allocation(s).
-- Reporting-currency amount: use the original amount directly when original currency equals reporting currency; otherwise show the saved applicable conversion when available. If none applies, calculate an on-demand, unsaved display conversion under Section 7.6 and label its basis; if no rate is available, show “not converted”.
+- Reporting-currency amount: use the original amount directly when original currency equals reporting currency; otherwise show the latest applicable, non-superseded saved conversion for the active reporting currency. If none applies, show “not converted”. When showing a saved conversion, identify its rate type and source/date under §7.2.
 
-If the card shows an on-demand, unsaved display-conversion amount, cache provider-rate lookups to avoid one provider request per card and display a visible rate-basis label/date. If the provider is unavailable and no suitable cached rate exists, show “not converted” rather than failing the history view. A current-rate fallback amount may change between views; label it clearly.
+Displaying an expense card does not change the expense or its conversions: do not request or queue an exchange-rate lookup, or create or update a conversion. Rate resolution and manual-rate entry belong to the explicit add/edit flow (§6.6); report-only manual rates do not apply to expense cards (§7.6).
 
 Actions may include:
 - Edit.
@@ -297,11 +297,12 @@ These settings must be configurable independently.
 
 ### 7.2 Conversion policy
 
-- Use the family's configured `default_exchange_rate_provider` for automatic rates. NBP is an example provider for Poland, not a universal default for all countries.
-- Use the rate applicable to the purchase date, when available.
-- Allow the user to enter a manual rate during expense creation/editing, even when an automatic rate is available. During report generation, default to automatic historical rates, but allow an explicit report-only manual override-all rate for each needed currency pair; explain that it applies to all expenses of that pair without a saved conversion, even if historical provider rates exist. Include a one-tap continue action using automatic rates. There is no manual-rate source or manual-rate setting in family Settings.
-- Store the source and whether the rate was automatic or manually adjusted.
-- Do not invent a rate if the rate service fails.
+- Use the family's configured `default_exchange_rate_provider` as the preferred source for automatic rates. If it has no applicable rate for the requested currency pair and date, the system may use a generally available blended reference rate from other supported sources, when available. This availability fallback does not change the family's configured provider.
+- If neither the configured provider nor a broader available source supplies a rate, follow the applicable unavailable-rate behavior below. Record the configured provider, effective source, effective rate date, and whether the broader-source fallback supplied the rate. Wherever a rate or a result based on it is shown, identify its effective source and disclose use of the fallback; never attribute it to the configured provider or silently change the family setting.
+- NBP is an example provider for Poland, not a universal default for all countries.
+- Allow the user to enter a manual rate during expense creation/editing, even when an automatic rate is available. During report generation, default to automatic historical rates, but allow an explicit report-only manual override-all rate for each needed currency pair; explain that it applies to all expenses of that pair without a saved conversion, even if historical provider rates exist. Allow selecting automatic rates for all pairs, but require a separate `Generate report` confirmation to start generation. There is no manual-rate source or manual-rate setting in family Settings.
+- Store the rate source and whether the rate was automatic or manually adjusted; automatic rates must retain the configured provider and effective source/fallback provenance described above.
+- Never invent a rate.
 - During expense creation/editing, if an applicable automatic rate cannot be retrieved, let the expense author enter a manual rate or clearly indicate that conversion is unavailable. During report generation, use the separate fallback policy in Section 7.6.
 - Preserve original purchase data permanently, regardless of later currency-setting changes.
 
@@ -314,7 +315,7 @@ A provider may publish reference rates that differ from the rate actually applie
 - Suggest a suitable provider based on the family's country or reporting currency where possible.
 - Allow any active family member to select a supported provider.
 - Do not assume one national bank is suitable for every country. NBP may be used for Poland; other countries may require different national banks or supported reference-rate providers.
-- If the selected provider cannot supply a suitable rate, notify the user and offer another supported provider or manual entry.
+- If the §7.2 fallback also cannot supply a suitable rate, notify the user and offer another supported provider or manual entry.
 - Never invent or silently substitute an exchange rate without recording its source and method.
 
 ### 7.3 Conversion should be conditional
@@ -348,23 +349,23 @@ Changing `default_exchange_rate_provider` alone must not automatically recalcula
 
 ### 7.5 Rate dates, non-business days, and overrides
 
-- For an automatic rate tied to the purchase date, use the provider's applicable published rate for that date; if the provider publishes only on business days, use its documented latest-applicable-rate rule.
-- Store both the expense purchase date and the actual rate publication/effective date.
+- For an automatic rate lookup for a specific calendar date, check that exact date first, including weekends. Use a valid rate returned for that date even when its actual publication/effective date is earlier (for example, a provider may return Friday's rate for a weekend); an earlier effective date alone does not mean the requested rate is unavailable.
+- Only if no applicable rate is available for the requested day after the source fallback in §7.2 may the previous calendar day's rate be used, subject to the provider's applicability rules. Check the requested day first.
+- For expense conversions, store both the purchase date and the actual rate publication/effective date.
 - Manual rate entry or override must be explicit and auditable.
 - A manual rate is specific to its currency pair and, when supplied for an expense, is stored in that expense's `ExpenseConversion`; do not silently reuse it for a different pair. The user may enter a manual rate even when an automatic rate is available.
-- Cache retrieved provider rates in `ExchangeRate` to avoid unnecessary repeated requests. Public provider-rate cache writes are allowed during report generation; report generation must not modify expenses, `ExpenseConversion`, or family settings/entities.
 
 ### 7.6 Rate availability when generating reports
 
 For each expense in a report, apply this order:
 1. If the expense currency already equals the report currency, use the original amount directly; no conversion or fallback rate is needed.
 2. Otherwise, if the expense has a saved `ExpenseConversion` whose `target_currency` equals the report currency and which has not been superseded, use that conversion regardless of whether its rate was entered manually or retrieved automatically.
-3. For each currency pair that needs a report-time conversion, show a concise choice with **Use automatic historical rates** (the default) or **Enter one manual rate for this report**. Include a one-tap **Continue with automatic rates** action so users can proceed without entering any manual rate. If the report creator chooses a manual rate for a pair, it is an explicit **override-all for that pair in this report session**: it applies to every expense of that pair that has no applicable saved `ExpenseConversion`, even where a historical provider rate exists. Explain this scope before confirmation. Reuse that rate for the pair across all report periods, pages, and exports in the same session. This is intentional: if the user changes the date range while keeping the same report session, the override continues to apply to every matching expense in the revised range; show the active override and currency pair in the report summary before final export.
-4. If automatic historical rates are selected, use the provider rate applicable to each expense's purchase date when available, using the cached `ExchangeRate` or requesting it from the configured provider. Follow the provider’s documented applicable-rate rule for non-business days.
-5. If no rate for the purchase date is available, use the current automatic provider rate as a **current-rate fallback**. If no suitable rate is available, mark the expense as unconverted and disclose that the report total is incomplete.
-6. A manual rate entered during report generation is ephemeral: do not save it to `ExpenseConversion`, `ExchangeRate`, family settings, or any separate manual-rate entity. Keep it in the active report session for 24 hours by default; pagination and exports initiated from that session must reuse it so displayed and exported totals agree. After expiry, require a new report session and warn that rates/totals may differ because current fallback rates may have changed. A later new report session may require the user to enter the manual rate again.
-- Report generation may cache public automatic provider rates in `ExchangeRate`, but must not create, update, or supersede expenses or `ExpenseConversion` records.
-- Show the rate source/type and rate date in report details and export metadata. Clearly label a current-rate fallback as **current-rate fallback**, historical provider rates as based on the purchase date, and report-only manual rates as **report-only manual rate**. Include the applied manual rate, its currency pair, and its override-all scope in exports from that report session. Do not label an expense card with a report-only manual rate, because that rate exists only in the report session.
+3. For each currency pair that needs a report-time conversion, show a concise choice with **Use automatic historical rates** (the default) or **Enter one manual rate for this report**. Provide an action to select automatic rates for all pairs; this changes the selected choices but does not start report generation. Start generation only when the user separately confirms **Generate report**. If the report creator chooses a manual rate for a pair, it is an explicit **override-all for that pair in this report session**: it applies to every expense of that pair that has no applicable saved `ExpenseConversion`, even where a historical provider rate exists. Explain this scope before confirmation. Reuse that rate for the pair across all report periods, pages, and exports in the same session. This is intentional: if the user changes the date range while keeping the same report session, the override continues to apply to every matching expense in the revised range; show the active override and currency pair in the report summary before final export.
+4. If automatic historical rates are selected, request the rate applicable to each expense's purchase date, using an available cached rate or the configured provider and the availability fallback in §7.2. Follow the exact-date and previous-day behavior in §7.5.
+5. If the historical lookup confirms that no applicable rate is available, request the current automatic rate as a **current-rate fallback**, using the same provider and broader-source order in §7.2. If neither current lookup supplies a suitable rate, mark the expense as unconverted and disclose that the report total is incomplete.
+6. A manual rate entered during report generation is ephemeral: do not save it to `ExpenseConversion`, `ExchangeRate`, family settings, or any separate manual-rate entity. Keep it in the active report session for 24 hours by default; pagination and exports initiated from that session must reuse it so displayed and exported totals agree. Changing the configured provider during that session must not discard or replace the manual rate; the new provider applies only to automatic lookups. After expiry, require a new report session and warn that rates/totals may differ because current fallback rates may have changed. A later new report session may require the user to enter the manual rate again.
+- Report generation must not create, update, or supersede expenses or `ExpenseConversion` records.
+- Show the configured provider, actual source/provider metadata, lookup fallback status, rate type, and rate date in report details and export metadata. Clearly label a broader-source fallback, a current-rate fallback, historical rates based on the purchase date, and report-only manual rates. Include the applied manual rate, its currency pair, and its override-all scope in exports from that report session. Do not label an expense card with a report-only manual rate, because that rate exists only in the report session.
 - Never invent a rate. If no automatic rate is available and the user does not enter a manual report rate, mark the expense as unconverted and clearly disclose it in the report/export.
 - Reports must clearly disclose any unconverted expenses and must not present a partial total as if it were complete.
 
@@ -409,10 +410,10 @@ Clearly indicate when an expense cannot be converted so that report totals are n
 - Support filtering by one or more stores, purchase date, amount range, and one or more categories. Match any selected store and any selected category within their respective filters; combine store, category, date, and amount filters with AND.
 - Amount range bounds are inclusive and use a selected currency, defaulting to the family's reporting currency. Users may select another supported currency.
 - In Phase 2, compare original amounts only when an expense's original currency matches the selected filter currency. Do not convert expenses in other currencies; cross-currency amount matching and incomplete-result notices are deferred to Phase 3.
-- In Phase 3, for each distinct pair where an expense's original currency differs from the filter currency, use the family's configured provider (§7.2) to get one current rate, regardless of purchase date.
+- In Phase 3, for each distinct pair where an expense's original currency differs from the filter currency, get one current rate regardless of purchase date, using the provider and availability fallback in §7.2. If a broader-source fallback rate is used for matching, disclose that in the search result summary; do not imply that the configured provider supplied it.
 - In Phase 3, include an expense when its current automatic conversion or its latest non-superseded `ExpenseConversion` targeting the filter currency falls within the range. If both match, return the expense once. When the original currency matches the filter currency, compare the original amount.
 - In Phase 3, amount-search result rows show original amounts and currencies; converted values are used for matching and are not shown in those rows. This does not change the conversion display on the expense card (§6.5).
-- Amount search never creates or updates `ExpenseConversion` records. In Phase 3, if a current rate is unavailable for a required pair and at least one affected expense has no non-superseded saved conversion targeting the filter currency within the range, mark results potentially incomplete.
+- Amount search never creates or updates `ExpenseConversion` records. In Phase 3, if no applicable rate is available for a required pair and at least one affected expense has no non-superseded saved conversion targeting the filter currency within the range, mark results potentially incomplete.
 - Allow users to open an expense card from the results.
 - Apply family membership and authorization checks to every search and history request.
 - Exclude soft-deleted expenses from standard results.
@@ -476,7 +477,7 @@ Use this section as a test index; the requirements themselves are defined in the
 - **Family management:** verify family creation and switching, invitation joining, expiry, revocation, use limits, and explicit consent (§4).
 - **Navigation and settings:** verify menu routes, active-family selection, user language, and family settings (§4–5, 7.1, 12).
 - **Expenses:** verify entry, validation, category allocation, editing, and deletion (§6.1–6.7).
-- **Currency:** verify settings, conversion, reports, and exports (§7–8).
+- **Currency:** verify settings, conversion, reports, and exports (§7–8), including the availability fallback, source attribution, and incomplete-result behavior.
 - **Recurring expenses:** verify scheduling, delayed-event recovery and opt-in restoration, pause/resume/cancel skip records, grouped notifications, pending occurrences, and confirmation (§11).
 - **Stores and categories:** run the canonical name test vectors and verify search, uniqueness, aliases, deletion, and family isolation (§6.3–6.4, §10).
 - **Localization and Telegram:** verify language selection and date/number formatting (§12), plus private-chat scope (§5).
