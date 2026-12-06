@@ -1,0 +1,113 @@
+# Phase 3 — Currency, Reporting, and Search Tasks
+
+This backlog implements [System Design §8](../system_design.md#8-phase-3--currency-reporting-and-search) against the policies in [Business Requirements §§7–9](../business_requirements.md#7-currency-settings-and-conversion), [NFRs §§1–3](../nfr_requirements.md#3-reliability-and-technical-constraints), and the [Add Expense](../specs/add_expense.md), [History and Search](../specs/expense_history.md), and [Reports](../specs/expense_reports.md) UI specifications.
+
+Phase 3 covers currency-rate retrieval and caching, expense conversions, reports and CSV/XLSX exports, and cross-currency amount search. Recurring expenses are a separate Phase 4 workstream in System Design; their requirements remain in Business Requirements §11 and are not decomposed here. Reporting-currency changes do not trigger automatic historical recalculation.
+
+Estimates are initial ranges for changed application and test code; they exclude generated files and dependencies. Keep each task below roughly 1,000 changed lines. If implementation reveals a larger scope, split the task before extending it with unrelated work. Update task status as work is completed.
+
+## Shared asynchronous foundation
+
+- [ ] **P3-00 — Complete RabbitMQ async execution foundation** · Estimate: 600–900 lines
+  - Add the RabbitMQ Messenger transport dependency and runtime configuration; run the outbox publisher and queue consumer as separate supervised services instead of leaving the application on the Doctrine transport default.
+  - Complete the versioned `OutboxEnvelope` consumer/dispatch path, configure consumer retries and the failure transport, and ensure events persisted for asynchronous handling are not also processed synchronously after the database flush. Consumers must tolerate at-least-once delivery using stable message IDs.
+  - Add durable `CommandExecution` tracking for pending and final outcomes, including idempotency and retrieval of undelivered results; keep use-case-specific authorization and user messaging in the dependent tasks.
+  - Test prompt acknowledgement, worker restarts, broker outages/recovery, duplicate delivery, consumer failures, and retaining outcomes when Telegram delivery fails.
+  - Depends on: none.
+
+## Currency rates
+
+- [ ] **P3-01 — Rate persistence and schema** · Estimate: 400–700 lines
+  - Add the PostgreSQL models, mappings, repositories, types, indexes, and migration for `ExchangeRate` and `ExchangeRateLookupMiss`, following NFR §2.
+  - Cover exact lookup keys, provider/blended scopes, decimal preservation, expiry fields, and replacing a negative entry after a successful rate is stored.
+  - Depends on: none.
+
+- [ ] **P3-02 — Frankfurter adapter** · Estimate: 250–500 lines
+  - Add the Currency-owned provider port and Frankfurter v2 HTTP adapter, including provider-specific and blended-feed requests, response validation, and normalized rate metadata.
+  - Map the provider identifiers accepted by family settings; cover malformed/no-rate responses and the adapter's configured timeout/error behavior with focused tests.
+  - Depends on: none; may proceed in parallel with P3-01.
+
+- [ ] **P3-03 — Rate-cache lifecycle** · Estimate: 350–700 lines
+  - Implement current-date Redis caching and historical PostgreSQL positive/negative caching, applying the TTL and requested-date rules in System Design §8.
+  - Test cache hits, expiry, provider-scope isolation, confirmed misses, and previous-day lookups as separate keys; technical failures must not become negative-cache entries.
+  - Depends on: P3-01.
+
+- [ ] **P3-04 — Rate resolution and queued lookup** · Estimate: 500–900 lines
+  - Implement the application use case that resolves rates through the provider preference, broader-source availability fallback, exact requested date, and allowed previous-day lookup.
+  - Queue cache misses/refreshes idempotently; retain operation outcomes, revalidate authorization/settings before applying results, and distinguish confirmed absence from technical failures.
+  - Verify cache-hit and queued paths without blocking Telegram update acknowledgement or holding an expense write transaction open.
+  - Depends on: P3-00, P3-02, P3-03.
+
+## Expense conversions
+
+- [ ] **P3-05 — ExpenseConversion model and persistence** · Estimate: 400–800 lines
+  - Implement the versioned conversion entity, repository, mapping, and migration using NFR §2; preserve rate type, source/provider provenance, effective date, and supersession history.
+  - Add application/domain tests for manual and automatic conversions, reporting-currency applicability, and version replacement without changing original expense values.
+  - Depends on: P3-01.
+
+- [ ] **P3-06 — Add Expense conversion flow** · Estimate: 500–900 lines
+  - Complete AE-10/AE-12 conversion review: use an immediate rate-cache hit, queue a lookup on a miss, allow manual rate or save without conversion, and skip conversion when source and reporting currencies match.
+  - Persist an accepted conversion atomically with the expense and allocations; revalidate draft revision and the reporting-currency snapshot before save.
+  - Cover automatic, manual, unavailable, technical-failure, stale-result, and same-currency paths.
+  - Depends on: P3-04, P3-05.
+
+- [ ] **P3-07 — Saved conversion on expense details** · Estimate: 200–400 lines
+  - Show the latest applicable saved conversion on HS-03 and keep the details view read-only: opening it must not request rates or create/update conversions.
+  - Test same-currency display, applicable and superseded conversions, no conversion, and family scoping.
+  - Depends on: P3-05.
+
+- [ ] **P3-08 — Edit Expense conversion flow** · Estimate: 500–900 lines
+  - Add conversion review to HS-04, following the reuse and rate-selection rules in Business Requirements §6.6 and the History UI specification.
+  - Keep the existing expense unchanged until confirmation; save the edited expense, allocations, and selected conversion atomically, and reject stale revisions or changed family settings.
+  - Cover same-currency edits, reusable prior rates, currency/date changes, manual rates, unavailable rates, and technical lookup failures.
+  - Depends on: P3-04, P3-05.
+
+## Reports and exports
+
+- [ ] **P3-09 — Report query and aggregation** · Estimate: 500–900 lines
+  - Implement family-scoped report queries and exact-decimal aggregation for periods, time buckets, optional store/category breakdowns, saved conversions, and incomplete totals.
+  - Apply category allocation rounding as defined by Business Requirements; exclude soft-deleted expenses and do not write expenses or `ExpenseConversion` records.
+  - Test period boundaries, grouping combinations, conversion selection, partial totals, and allocation rounding.
+  - Depends on: P3-05.
+
+- [ ] **P3-10 — Asynchronous report processing and session** · Estimate: 500–900 lines
+  - Add the report operation and 24-hour Redis session lifecycle; persist pending/final command outcomes via `CommandExecution` and keep report settings/results in the scoped session.
+  - Add deduplication, access revalidation, and stable report data for pagination/export.
+  - Resolve required rates in the worker, reuse report-only manual overrides from the session, and preserve the specified recovery path for unavailable rates and technical failures.
+  - Verify repeated taps do not duplicate work and that generation remains asynchronous even when every rate is cached.
+  - Depends on: P3-00, P3-04, P3-09.
+
+- [ ] **P3-11 — Report settings and rate-choice UI** · Estimate: 600–900 lines
+  - Implement RP-01–RP-03: period/grouping settings, pair-specific choices, report-only manual rates, automatic-rate selection, and explicit final `Generate report` confirmation.
+  - Preserve settings and choices across back navigation, provider changes, rate failures, and retry; a provider change must not discard or replace report-only manual rates. Localize new strings in supported languages.
+  - Test that manual rates survive provider changes and that reviewing or changing choices alone never starts report generation.
+  - Depends on: P3-10.
+
+- [ ] **P3-12 — Report result and pagination UI** · Estimate: 400–800 lines
+  - Implement RP-04/RP-06 report presentation, progress/result delivery, stable pagination, rate details, incomplete-total notices, and session-preserving setting changes.
+  - Verify that displayed pages and metadata use the same resolved report data and that Telegram delivery failures retain the outcome for a later interaction.
+  - Depends on: P3-10, P3-11.
+
+- [ ] **P3-13 — CSV export** · Estimate: 250–500 lines
+  - Generate CSV from the report aggregate, including required period, currency, totals, rows, conversion metadata, and incomplete-result disclosure; do not export individual expenses or per-person totals.
+  - Cover escaping, decimal formatting, supported metadata, and export failure/retry behavior.
+  - Depends on: P3-12.
+
+- [ ] **P3-14 — XLSX export** · Estimate: 300–650 lines
+  - Generate XLSX from the same report result and export contract used by CSV, preserving aggregate-only content and required conversion metadata.
+  - Test workbook contents, numeric decimal handling, formatting, and failure/retry behavior.
+  - Depends on: P3-12. Can proceed in parallel with P3-13.
+
+## Cross-currency search and completion
+
+- [ ] **P3-15 — Cross-currency amount search** · Estimate: 400–800 lines
+  - Extend HS-02 amount matching to use current-rate lookups for distinct required currency pairs and the latest applicable saved conversions, without creating or changing `ExpenseConversion`.
+  - Preserve original amounts in result rows; disclose broader-source fallback and mark results potentially incomplete only for confirmed unavailable rates. Keep technical failures distinct and return results asynchronously when a cache miss requires queued work.
+  - Test same-currency matching, duplicate prevention, rate fallbacks, incomplete results, and family isolation.
+  - Depends on: P3-00, P3-04, P3-05.
+
+- [ ] **P3-16 — Phase 3 integration coverage** · Estimate: 400–800 lines
+  - Add end-to-end coverage across Telegram, queues, Redis, and PostgreSQL for add/edit conversions, reports, exports, and cross-currency search.
+  - Verify authorization revalidation, idempotency, stale work, provider/cache fallback behavior, read-only report/search guarantees, and localized user-visible outcomes.
+  - Run the project test and static-analysis commands in the configured `php-app` container; update this backlog and linked coverage indexes to reflect what is actually complete.
+  - Depends on: P3-06–P3-15.
