@@ -17,14 +17,14 @@ class OutboxEnvelopeTest extends TestCase
 
         $envelope = OutboxEnvelope::fromOutbox(
             messageId: $id,
-            eventType: 'family.created',
+            messageType: 'family.created',
             payload: $payload,
             occurredAt: $occurredAt,
             version: '1.0',
         );
 
         $this->assertSame((string) $id, $envelope->messageId);
-        $this->assertSame('family.created', $envelope->eventType);
+        $this->assertSame('family.created', $envelope->messageType);
         $this->assertSame($payload, $envelope->payload);
         $this->assertSame($occurredAt, $envelope->occurredAt);
         $this->assertSame('1.0', $envelope->version);

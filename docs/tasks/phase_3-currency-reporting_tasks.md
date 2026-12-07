@@ -8,11 +8,12 @@ Estimates are initial ranges for changed application and test code; they exclude
 
 ## Shared asynchronous foundation
 
-- [ ] **P3-00 — Complete RabbitMQ async execution foundation** · Estimate: 600–900 lines
-  - Add the RabbitMQ Messenger transport dependency and runtime configuration; run the outbox publisher and queue consumer as separate supervised services instead of leaving the application on the Doctrine transport default.
-  - Complete the versioned `OutboxEnvelope` consumer/dispatch path, configure consumer retries and the failure transport, and ensure events persisted for asynchronous handling are not also processed synchronously after the database flush. Consumers must tolerate at-least-once delivery using stable message IDs.
+- [x] **P3-00 — Complete RabbitMQ async execution foundation** · Estimate: 600–900 lines
+  - Add the RabbitMQ Messenger transport dependency and runtime configuration; run the outbox publisher and lane-specific queue consumers as separate supervised services instead of leaving the application on the Doctrine transport default.
+  - Complete the versioned generalized `OutboxEnvelope` path for domain events and application commands; atomically persist `CommandExecution` plus outbox work, and route by the persisted destination lane. Configure consumer retries and failure transports; consumers must tolerate at-least-once delivery using stable message IDs and command idempotency keys.
   - Add durable `CommandExecution` tracking for pending and final outcomes, including idempotency and retrieval of undelivered results; keep use-case-specific authorization and user messaging in the dependent tasks.
   - Test prompt acknowledgement, worker restarts, broker outages/recovery, duplicate delivery, consumer failures, and retaining outcomes when Telegram delivery fails.
+  - Implemented: AMQP Messenger transport with supervised `domain-events`, `interactive`, and `reporting` consumers, lane-specific failure transports, a generalized transactional outbox for commands and events, inbox deduplication, and durable idempotent command outcomes with failed-command retry recovery.
   - Depends on: none.
 
 ## Currency rates

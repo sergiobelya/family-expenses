@@ -9,6 +9,7 @@ use DateTimeZone;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Throwable;
 
 final class OutboxPublisher implements OutboxPublisherInterface
@@ -48,7 +49,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
 
             $this->logger->error('Manual retry of outbox message failed', [
                 'message_id' => (string) $message->getId(),
-                'event_type' => $message->getEventType(),
+                'message_type' => $message->getMessageType(),
                 'error' => $e->getMessage(),
                 'attempt_count' => $message->getAttemptCount(),
             ]);
@@ -65,12 +66,16 @@ final class OutboxPublisher implements OutboxPublisherInterface
     {
         $envelope = OutboxEnvelope::fromOutbox(
             messageId: $message->getId()->toUuid(),
-            eventType: $message->getEventType(),
+            messageType: $message->getMessageType(),
             payload: $message->getPayload(),
             occurredAt: $message->getCreatedAt(),
+            version: $message->getEnvelopeVersion(),
+            kind: $message->getKind(),
+            transport: $message->getTransport(),
+            idempotencyKey: $message->getIdempotencyKey(),
         );
 
-        $this->messageBus->dispatch($envelope);
+        $this->messageBus->dispatch($envelope, [new TransportNamesStamp($message->getTransport()->value)]);
     }
 
     private function markAsPublished(OutboxMessage $message): void
@@ -80,7 +85,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
 
         $this->logger->info('Outbox message published successfully', [
             'message_id' => (string) $message->getId(),
-            'event_type' => $message->getEventType(),
+            'message_type' => $message->getMessageType(),
         ]);
     }
 
@@ -102,7 +107,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
 
                     $this->logger->error('Outbox message reached the maximum publishing attempts', [
                         'message_id' => (string) $message->getId(),
-                        'event_type' => $message->getEventType(),
+                        'message_type' => $message->getMessageType(),
                         'error' => $e->getMessage(),
                         'attempt_count' => $message->getAttemptCount(),
                     ]);
@@ -118,7 +123,7 @@ final class OutboxPublisher implements OutboxPublisherInterface
 
                 $this->logger->error('Failed to publish outbox message', [
                     'message_id' => (string) $message->getId(),
-                    'event_type' => $message->getEventType(),
+                    'message_type' => $message->getMessageType(),
                     'error' => $e->getMessage(),
                     'attempt_count' => $message->getAttemptCount(),
                     'next_attempt_at' => $nextAttemptAt->format(DateTimeImmutable::ATOM),

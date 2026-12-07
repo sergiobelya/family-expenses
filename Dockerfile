@@ -8,6 +8,7 @@ RUN apt-get update \
         libicu-dev \
         libpq-dev \
         libzip-dev \
+        librabbitmq-dev \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
         intl \
@@ -15,6 +16,8 @@ RUN apt-get update \
         pdo_pgsql \
         sockets \
         zip \
+    && pecl install amqp-2.2.0 \
+    && docker-php-ext-enable amqp \
     && groupadd --gid "${APP_GID}" app \
     && useradd --uid "${APP_UID}" --gid app --create-home --shell /bin/bash app \
     && rm -rf /var/lib/apt/lists/*

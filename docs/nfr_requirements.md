@@ -217,6 +217,38 @@ A Telegram username is not an invitation identity or membership credential.
 
 Audit snapshots must not have a hard foreign-key dependency on the audited entity or its mutable fields. Deleting an eligible store/category in MVP must not delete or invalidate existing audit records. A future physical deletion of a previously referenced entity must still leave its audit snapshots readable. The MVP does not need a UI for browsing audit snapshots.
 
+**CommandExecution**
+- `id`
+- `idempotency_key` (unique)
+- `command_type`
+- `request_payload` (minimum data needed to execute or identify a retry)
+- `status` (`pending`/`succeeded`/`failed`)
+- `outcome_payload` (nullable until final)
+- `created_at`
+- `completed_at` (nullable until final)
+- `delivered_at` (nullable until the outcome is shown)
+
+Keep the final outcome durable until delivery is confirmed. Reusing an idempotency key with a different command or request is a conflict.
+
+**OutboxInboxMessage**
+- `message_id` (stable outbox message ID, primary key)
+- `message_type`
+- `message_kind` (`domain_event`/`application_command`)
+- `version`
+- `processed_at`
+
+Insert the inbox marker in the same database transaction as consumer side effects so a redelivery cannot repeat committed work.
+
+**OutboxMessage**
+- `id`
+- `message_type`
+- `message_kind` (`domain_event`/`application_command`)
+- `transport_name` (durable destination lane: `domain-events`, `interactive`, or `reporting`)
+- `idempotency_key` (nullable for domain events; unique for queued application commands)
+- `envelope_version`
+- `payload`
+- `status`, `created_at`, `published_at`, `attempt_count`, `next_attempt_at`, and `last_error`
+
 Use appropriate foreign keys, indexes, decimal precision, and transactional validation. Use decimal types rather than floating-point types for money and exchange rates.
 
 ## 3. Reliability and Technical Constraints

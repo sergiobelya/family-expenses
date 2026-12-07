@@ -17,6 +17,10 @@ services:
             tags: ['app.exception_mapper']
         App\Presentation\Telegram\Flow\Expense\AddExpenseStepInterface:
             tags: ['app.expense_add_step']
+        App\Core\Infrastructure\Outbox\OutboxEventConsumerInterface:
+            tags: ['app.outbox_event_consumer']
+        App\Core\Application\Message\AsyncCommandHandlerInterface:
+            tags: ['app.async_command_handler']
 
     App\:
         resource: '../src/'
@@ -35,6 +39,18 @@ services:
             - '../src/Presentation/Telegram/Context/TelegramUserContext.php'
             - '../src/Presentation/Telegram/Context/TelegramFamilyMemberContext.php'
             - '../src/Kernel.php'
+
+    App\Core\Application\CommandExecution\CommandExecutionStoreInterface:
+        alias: App\Core\Infrastructure\Persistence\Doctrine\Repository\DoctrineCommandExecutionStore
+
+    App\Core\Infrastructure\Outbox\OutboxInboxStoreInterface:
+        alias: App\Core\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxInboxStore
+
+    App\Core\Infrastructure\Outbox\CommandExecutionLockInterface:
+        alias: App\Core\Infrastructure\Outbox\PostgresCommandExecutionLock
+
+    App\Core\Application\Message\AsyncCommandQueueInterface:
+        alias: App\Core\Infrastructure\Outbox\DoctrineAsyncCommandQueue
 
     Predis\ClientInterface:
         class: Predis\Client

@@ -1,19 +1,71 @@
 framework:
     messenger:
         default_bus: command.bus
+        failure_transport: failed
         buses:
             command.bus:
                 middleware:
-                    - doctrine_transaction
+                    - App\Core\Infrastructure\Outbox\SelectiveDoctrineTransactionMiddleware
+                    - App\Core\Infrastructure\Outbox\RetryFailedCommandExecutionMiddleware
             query.bus: ~
             event.bus:
                 default_middleware: allow_no_handlers
 
         transports:
-            async:
+            domain-events:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
                 serializer: App\Core\Infrastructure\Outbox\OutboxEnvelopeSerializer
-            failed: 'doctrine://default?queue_name=failed'
+                options:
+                    exchange:
+                        name: domain-events
+                    queues:
+                        messages: []
+                    confirm_timeout: 5
+                retry_strategy:
+                    max_retries: 10
+                    delay: 2000
+                    multiplier: 3
+                    max_delay: 1800000
+                failure_transport: failed
+            interactive:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                serializer: App\Core\Infrastructure\Outbox\OutboxEnvelopeSerializer
+                options:
+                    exchange:
+                        name: interactive
+                    queues:
+                        interactive: []
+                    confirm_timeout: 5
+                retry_strategy:
+                    max_retries: 5
+                    delay: 1000
+                    multiplier: 2
+                    max_delay: 60000
+                failure_transport: failed_interactive
+            reporting:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                serializer: App\Core\Infrastructure\Outbox\OutboxEnvelopeSerializer
+                options:
+                    exchange:
+                        name: reporting
+                    queues:
+                        reporting: []
+                    confirm_timeout: 5
+                retry_strategy:
+                    max_retries: 5
+                    delay: 1000
+                    multiplier: 2
+                    max_delay: 60000
+                failure_transport: failed_reporting
+            failed:
+                dsn: 'doctrine://default?queue_name=failed'
+                serializer: App\Core\Infrastructure\Outbox\OutboxEnvelopeSerializer
+            failed_interactive:
+                dsn: 'doctrine://default?queue_name=failed_interactive'
+                serializer: App\Core\Infrastructure\Outbox\OutboxEnvelopeSerializer
+            failed_reporting:
+                dsn: 'doctrine://default?queue_name=failed_reporting'
+                serializer: App\Core\Infrastructure\Outbox\OutboxEnvelopeSerializer
 
         routing:
-            'App\Core\Infrastructure\Outbox\OutboxEnvelope': async
+            'App\Core\Infrastructure\Outbox\OutboxEnvelope': domain-events

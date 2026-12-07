@@ -31,7 +31,15 @@ Requirements: Docker Desktop (or Docker Engine) with the Compose plugin.
      -d drop_pending_updates=false
    ```
 
-6. Start the bot's long-polling service in the background:
+6. Start the supervised outbox publisher and lane-specific RabbitMQ consumers in the background:
+
+   ```bash
+   docker compose --profile workers up -d
+   ```
+
+   These services restart automatically if they exit. The `domain-events`, `interactive`, and `reporting` lanes have independent consumers. Follow their logs with `docker compose --profile workers logs -f`.
+
+7. Start the bot's long-polling service in the background:
 
    ```bash
    docker compose --profile bot up -d
