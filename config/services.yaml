@@ -1,6 +1,8 @@
 parameters:
     app.expense.amount.max: 100000000
     app.expense.allocations.max_rows: 20
+    app.currency.frankfurter.base_uri: 'https://api.frankfurter.dev/v2'
+    app.currency.frankfurter.timeout_seconds: 5.0
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'
@@ -57,6 +59,14 @@ services:
 
     App\Currency\Domain\Repository\ExchangeRateLookupMissRepositoryInterface:
         alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateLookupMissRepository
+
+    App\Currency\Application\Provider\ExchangeRateProviderInterface:
+        alias: App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider
+
+    App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider:
+        arguments:
+            $baseUri: '%app.currency.frankfurter.base_uri%'
+            $timeoutSeconds: '%app.currency.frankfurter.timeout_seconds%'
 
     Predis\ClientInterface:
         class: Predis\Client
