@@ -18,6 +18,10 @@ doctrine:
             expense_id: App\Core\Infrastructure\Persistence\Doctrine\Type\ExpenseIdType
             allocation_id: App\Core\Infrastructure\Persistence\Doctrine\Type\AllocationIdType
             expense_save_attempt_id: App\Expense\Infrastructure\Persistence\Doctrine\Type\ExpenseSaveAttemptIdType
+            exchange_rate_id: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateIdType
+            exchange_rate_lookup_miss_id: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateLookupMissIdType
+            currency_code: App\Core\Infrastructure\Persistence\Doctrine\Type\CurrencyCodeType
+            exchange_rate_value: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateValueType
             country_code: App\Core\Infrastructure\Persistence\Doctrine\Type\CountryCodeType
             family_name: App\Family\Infrastructure\Persistence\Doctrine\Type\FamilyNameType
             store_name: App\Catalog\Infrastructure\Persistence\Doctrine\Type\StoreNameType
@@ -60,6 +64,12 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Expense/Infrastructure/Persistence/Doctrine/Mapping'
                 prefix: 'App\Expense\Domain\Entity'
                 alias: Expense
+            Currency:
+                type: xml
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Currency/Infrastructure/Persistence/Doctrine/Mapping'
+                prefix: 'App\Currency\Domain\Entity'
+                alias: Currency
 
 when@test:
     doctrine:

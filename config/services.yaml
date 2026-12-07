@@ -52,6 +52,12 @@ services:
     App\Core\Application\Message\AsyncCommandQueueInterface:
         alias: App\Core\Infrastructure\Outbox\DoctrineAsyncCommandQueue
 
+    App\Currency\Domain\Repository\ExchangeRateRepositoryInterface:
+        alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateRepository
+
+    App\Currency\Domain\Repository\ExchangeRateLookupMissRepositoryInterface:
+        alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateLookupMissRepository
+
     Predis\ClientInterface:
         class: Predis\Client
         arguments:

@@ -18,9 +18,10 @@ Estimates are initial ranges for changed application and test code; they exclude
 
 ## Currency rates
 
-- [ ] **P3-01 — Rate persistence and schema** · Estimate: 400–700 lines
+- [x] **P3-01 — Rate persistence and schema** · Estimate: 400–700 lines
   - Add the PostgreSQL models, mappings, repositories, types, indexes, and migration for `ExchangeRate` and `ExchangeRateLookupMiss`, following NFR §2.
   - Cover exact lookup keys, provider/blended scopes, decimal preservation, expiry fields, and replacing a negative entry after a successful rate is stored.
+  - Implemented exact-key DBAL upserts with partial unique indexes, custom UUID/currency/decimal types, and atomic removal of a matching miss after a successful rate write.
   - Depends on: none.
 
 - [ ] **P3-02 — Frankfurter adapter** · Estimate: 250–500 lines

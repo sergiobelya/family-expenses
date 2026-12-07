@@ -1,0 +1,32 @@
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                          https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+
+    <entity name="App\Currency\Domain\Entity\ExchangeRate" table="exchange_rates">
+        <indexes>
+            <index name="uniq_exchange_rates_provider_lookup" columns="requested_provider,source_currency,target_currency,requested_rate_date" flags="UNIQUE">
+                <options>
+                    <option name="where">requested_provider IS NOT NULL</option>
+                </options>
+            </index>
+            <index name="uniq_exchange_rates_blended_lookup" columns="source_currency,target_currency,requested_rate_date" flags="UNIQUE">
+                <options>
+                    <option name="where">requested_provider IS NULL</option>
+                </options>
+            </index>
+        </indexes>
+        <id name="id" type="exchange_rate_id"/>
+        <field name="sourceCurrency" column="source_currency" type="currency_code" length="3"/>
+        <field name="targetCurrency" column="target_currency" type="currency_code" length="3"/>
+        <field name="rate" type="exchange_rate_value"/>
+        <field name="requestedRateDate" column="requested_rate_date" type="date_immutable"/>
+        <field name="rateDate" column="rate_date" type="date_immutable"/>
+        <field name="publishedAt" column="published_at" type="datetime_immutable" nullable="true"/>
+        <field name="requestedProvider" column="requested_provider" type="string" length="100" nullable="true"/>
+        <field name="provider" column="provider" type="string" length="100"/>
+        <field name="retrievedAt" column="retrieved_at" type="datetime_immutable"/>
+        <field name="method" type="string" length="16" enum-type="App\Currency\Domain\ValueObject\ExchangeRateMethod" nullable="true"/>
+    </entity>
+
+</doctrine-mapping>
