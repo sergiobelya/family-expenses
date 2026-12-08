@@ -10,12 +10,14 @@ use App\Currency\Application\Exception\ExchangeRateProviderException;
 use App\Currency\Application\Exception\ExchangeRateProviderFailureReason;
 use App\Currency\Application\Provider\ExchangeRateProviderInterface;
 use App\Currency\Application\Provider\ExchangeRateQuote;
+use App\Currency\Application\RateResolution\CurrentDateExchangeRateResolutionCache;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionStatus;
 use App\Currency\Application\RateResolution\ExchangeRateResolver;
 use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 
 final class ExchangeRateResolverTest extends TestCase
@@ -150,6 +152,231 @@ final class ExchangeRateResolverTest extends TestCase
         self::assertTrue($result->previousDayFallbackUsed);
     }
 
+    public function testCachesFinalCurrentDateResolutionAfterPreviousDayFallback(): void
+    {
+        $today = new DateTimeImmutable('2026-12-08');
+        $previousDay = new DateTimeImmutable('2026-12-07');
+        $provider = $this->createMock(ExchangeRateProviderInterface::class);
+        $provider->expects(self::exactly(4))
+            ->method('fetchRate')
+            ->willReturnOnConsecutiveCalls(
+                null,
+                null,
+                null,
+                new ExchangeRateQuote(
+                    CurrencyCode::fromString('EUR'),
+                    CurrencyCode::fromString('USD'),
+                    ExchangeRateValue::fromString('4.20'),
+                    $previousDay,
+                    'frankfurter',
+                ),
+            );
+        $cache = new InMemoryCurrentDateRateCache();
+        $resolver = $this->createResolver(
+            new InMemoryExchangeRateRepository(),
+            new InMemoryExchangeRateLookupMissRepository(),
+            $cache,
+            $provider,
+        );
+
+        $result = $resolver->resolve(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $today,
+            'nbp',
+            Timezone::fromString('Europe/Warsaw'),
+            true,
+        );
+        $cached = $cache->findByLookup(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $today,
+            'nbp',
+        );
+
+        self::assertSame(ExchangeRateResolutionStatus::RATE_FOUND, $result->status);
+        self::assertTrue($result->previousDayFallbackUsed);
+        self::assertNotNull($cached);
+        self::assertSame(ExchangeRateCacheLookupStatus::RATE_FOUND, $cached->status);
+        self::assertSame($result->rate, $cached->rate);
+        self::assertTrue($cached->completeResolution);
+        self::assertTrue($cached->providerFallbackUsed);
+        self::assertTrue($cached->previousDayFallbackUsed);
+
+        $cachedResult = $resolver->resolve(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $today,
+            'nbp',
+            Timezone::fromString('Europe/Warsaw'),
+            true,
+        );
+
+        self::assertSame(ExchangeRateResolutionStatus::RATE_FOUND, $cachedResult->status);
+        self::assertSame($result->rate, $cachedResult->rate);
+        self::assertTrue($cachedResult->providerFallbackUsed);
+        self::assertTrue($cachedResult->previousDayFallbackUsed);
+    }
+
+    public function testCachesFinalCurrentDateUnavailabilityAfterAllFallbackScopesMiss(): void
+    {
+        $today = new DateTimeImmutable('2026-12-08');
+        $provider = $this->createMock(ExchangeRateProviderInterface::class);
+        $provider->expects(self::exactly(4))->method('fetchRate')->willReturn(null);
+        $cache = new InMemoryCurrentDateRateCache();
+        $resolver = $this->createResolver(
+            new InMemoryExchangeRateRepository(),
+            new InMemoryExchangeRateLookupMissRepository(),
+            $cache,
+            $provider,
+        );
+
+        $result = $resolver->resolve(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $today,
+            'nbp',
+            Timezone::fromString('Europe/Warsaw'),
+            true,
+        );
+        $cached = $cache->findByLookup(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $today,
+            'nbp',
+        );
+        $cachedResult = $resolver->resolve(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $today,
+            'nbp',
+            Timezone::fromString('Europe/Warsaw'),
+            true,
+        );
+
+        self::assertSame(ExchangeRateResolutionStatus::UNAVAILABLE, $result->status);
+        self::assertNotNull($cached);
+        self::assertSame(ExchangeRateCacheLookupStatus::CONFIRMED_MISS, $cached->status);
+        self::assertTrue($cached->completeResolution);
+        self::assertSame(ExchangeRateResolutionStatus::UNAVAILABLE, $cachedResult->status);
+    }
+
+    public function testSlowEarlierResolutionCannotOverwriteLaterCurrentDateRate(): void
+    {
+        $today = new DateTimeImmutable('2026-12-08');
+        $clock = new MutableClock(new DateTimeImmutable('2026-12-08T10:00:00+00:00'));
+        $currentCache = new InMemoryCurrentDateRateCache($clock);
+        $cacheLifecycle = new ExchangeRateCacheLifecycle(
+            new InMemoryExchangeRateRepository(),
+            new InMemoryExchangeRateLookupMissRepository(),
+            $currentCache,
+            1,
+            86400,
+            604800,
+            86400,
+        );
+        $source = CurrencyCode::fromString('EUR');
+        $target = CurrencyCode::fromString('USD');
+        $provider = new class ($clock, $today, $source, $target) implements ExchangeRateProviderInterface {
+            public ?ExchangeRateResolver $resolver = null;
+
+            public ?ExchangeRateResolution $nestedResolution = null;
+
+            private int $depth = 0;
+
+            public function __construct(
+                private MutableClock $clock,
+                private DateTimeImmutable $today,
+                private CurrencyCode $source,
+                private CurrencyCode $target,
+            ) {}
+
+            #[\Override]
+            public function fetchRate(
+                CurrencyCode $sourceCurrency,
+                CurrencyCode $targetCurrency,
+                ?DateTimeImmutable $requestedRateDate,
+                ?string $requestedProvider,
+            ): ExchangeRateQuote {
+                if ($this->depth === 1 && $requestedRateDate === null && $requestedProvider === 'nbp') {
+                    $this->clock->setNow(new DateTimeImmutable('2026-12-08T10:00:02.100000+00:00'));
+                    return new ExchangeRateQuote(
+                        $sourceCurrency,
+                        $targetCurrency,
+                        ExchangeRateValue::fromString('4.20'),
+                        $this->today,
+                        'NBP',
+                    );
+                }
+
+                if ($this->depth === 0 && $requestedRateDate === null && $requestedProvider === 'nbp') {
+                    $this->clock->setNow(new DateTimeImmutable('2026-12-08T10:00:02+00:00'));
+                    if ($this->resolver === null) {
+                        throw new LogicException('Resolver is not initialized.');
+                    }
+
+                    ++$this->depth;
+                    try {
+                        $this->nestedResolution = $this->resolver->resolve(
+                            $this->source,
+                            $this->target,
+                            $this->today,
+                            'nbp',
+                            Timezone::fromString('Europe/Warsaw'),
+                            true,
+                        );
+                    } finally {
+                        --$this->depth;
+                    }
+
+                    $this->clock->setNow(new DateTimeImmutable('2026-12-08T10:00:03+00:00'));
+
+                    return new ExchangeRateQuote(
+                        $sourceCurrency,
+                        $targetCurrency,
+                        ExchangeRateValue::fromString('4.10'),
+                        $this->today,
+                        'NBP',
+                    );
+                }
+
+                throw new LogicException('Unexpected provider lookup in the race-condition test.');
+            }
+        };
+        $resolver = new ExchangeRateResolver(
+            $cacheLifecycle,
+            new CurrentDateExchangeRateResolutionCache($cacheLifecycle),
+            $provider,
+            $clock,
+        );
+        $provider->resolver = $resolver;
+
+        $earlierResolution = $resolver->resolve(
+            $source,
+            $target,
+            $today,
+            'nbp',
+            Timezone::fromString('Europe/Warsaw'),
+            true,
+        );
+        $cached = $currentCache->findByLookup(
+            $source,
+            $target,
+            $today,
+            'nbp',
+        );
+
+        self::assertNotNull($provider->nestedResolution);
+        self::assertSame(ExchangeRateResolutionStatus::RATE_FOUND, $provider->nestedResolution->status);
+        self::assertSame('4.20', $provider->nestedResolution->rate?->getRate()->value);
+        self::assertSame(ExchangeRateResolutionStatus::RATE_FOUND, $earlierResolution->status);
+        self::assertSame('4.10', $earlierResolution->rate?->getRate()->value);
+        self::assertNotNull($cached);
+        self::assertSame(ExchangeRateCacheLookupStatus::RATE_FOUND, $cached->status);
+        self::assertTrue($cached->completeResolution);
+        self::assertSame('4.20', $cached->rate?->getRate()->value);
+    }
+
     public function testCurrentDateLookupUsesLatestEndpointAndRedisCache(): void
     {
         $today = new DateTimeImmutable('2026-12-08');
@@ -268,8 +495,11 @@ final class ExchangeRateResolverTest extends TestCase
         InMemoryCurrentDateRateCache $currentCache,
         ExchangeRateProviderInterface $provider,
     ): ExchangeRateResolver {
+        $cacheLifecycle = new ExchangeRateCacheLifecycle($rates, $misses, $currentCache, 3600, 86400, 604800, 86400);
+
         return new ExchangeRateResolver(
-            new ExchangeRateCacheLifecycle($rates, $misses, $currentCache, 3600, 86400, 604800, 86400),
+            $cacheLifecycle,
+            new CurrentDateExchangeRateResolutionCache($cacheLifecycle),
             $provider,
             new FixedClock(new DateTimeImmutable('2026-12-08T10:00:00+00:00')),
         );

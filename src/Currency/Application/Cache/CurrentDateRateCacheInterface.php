@@ -20,6 +20,7 @@ interface CurrentDateRateCacheInterface
         DateTimeImmutable $requestedRateDate,
         ?string $requestedProvider,
         ExchangeRateCacheLookup $lookup,
+        DateTimeImmutable $versionAt,
         DateTimeImmutable $observedAt,
         int $ttlSeconds,
     ): void;

@@ -14,11 +14,18 @@ use Predis\ClientInterface;
 final readonly class RedisCurrentDateRateCache implements CurrentDateRateCacheInterface
 {
     private const SAVE_IF_NEWER_SCRIPT = <<<'LUA'
-local existingObservedAt = redis.call('HGET', KEYS[1], 'observed_at')
-if existingObservedAt and tonumber(existingObservedAt) > tonumber(ARGV[1]) then
-    return 0
+local existingVersionAt = redis.call('HGET', KEYS[1], 'version_at') or redis.call('HGET', KEYS[1], 'observed_at')
+if existingVersionAt then
+    local existingVersionAtNumber = tonumber(existingVersionAt)
+    local incomingVersionAtNumber = tonumber(ARGV[1])
+    local existingCompleteResolution = tonumber(redis.call('HGET', KEYS[1], 'complete_resolution') or '0')
+    local incomingCompleteResolution = tonumber(ARGV[4])
+    if existingVersionAtNumber > incomingVersionAtNumber
+        or (existingVersionAtNumber == incomingVersionAtNumber and existingCompleteResolution >= incomingCompleteResolution) then
+        return 0
+    end
 end
-redis.call('HSET', KEYS[1], 'observed_at', ARGV[1], 'lookup', ARGV[2])
+redis.call('HSET', KEYS[1], 'version_at', ARGV[1], 'lookup', ARGV[2], 'complete_resolution', ARGV[4], 'observed_at', ARGV[5])
 redis.call('PEXPIREAT', KEYS[1], ARGV[3])
 return 1
 LUA;
@@ -56,6 +63,7 @@ LUA;
         DateTimeImmutable $requestedRateDate,
         ?string $requestedProvider,
         ExchangeRateCacheLookup $lookup,
+        DateTimeImmutable $versionAt,
         DateTimeImmutable $observedAt,
         int $ttlSeconds,
     ): void {
@@ -68,9 +76,11 @@ LUA;
             self::SAVE_IF_NEWER_SCRIPT,
             1,
             $this->key($sourceCurrency, $targetCurrency, $requestedRateDate, $requestedProvider),
-            $observedAt->format('Uu'),
+            $versionAt->format('Uu'),
             base64_encode(serialize($lookup)),
             (string) ($expiresAt->getTimestamp() * 1000 + (int) substr($expiresAt->format('u'), 0, 3)),
+            (string) (int) $lookup->completeResolution,
+            $observedAt->format('Uu'),
         );
         if (!in_array($result, [0, 1, '0', '1'], true)) {
             throw new RuntimeException('Failed to save the current-date exchange-rate cache entry.');

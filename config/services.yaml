@@ -7,6 +7,7 @@ parameters:
     app.currency.rate_cache.recent_ttl_seconds: 86400
     app.currency.rate_cache.monthly_ttl_seconds: 604800
     app.currency.rate_cache.recent_miss_ttl_seconds: 86400
+    app.messenger.interactive_retry_after_maximum_milliseconds: 300000
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'
@@ -76,6 +77,19 @@ services:
 
     App\Currency\Application\Provider\ExchangeRateProviderInterface:
         alias: App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider
+
+    App\Currency\Infrastructure\Messenger\RetryAfterAwareExchangeRateRetryStrategy:
+        arguments:
+            $fallbackRetryStrategy: '@app.messenger.interactive_backoff'
+            $maximumRetryAfterMilliseconds: '%app.messenger.interactive_retry_after_maximum_milliseconds%'
+
+    app.messenger.interactive_backoff:
+        class: Symfony\Component\Messenger\Retry\MultiplierRetryStrategy
+        arguments:
+            $maxRetries: 5
+            $delayMilliseconds: 1000
+            $multiplier: 2
+            $maxDelayMilliseconds: 60000
 
     App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider:
         arguments:

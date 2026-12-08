@@ -33,6 +33,59 @@ final readonly class ExchangeRateCacheLifecycle
         }
     }
 
+    public function lookupCurrentDateResolution(
+        CurrencyCode $sourceCurrency,
+        CurrencyCode $targetCurrency,
+        DateTimeImmutable $requestedRateDate,
+        ?string $requestedProvider,
+        DateTimeImmutable $currentFamilyDate,
+    ): ?ExchangeRateCacheLookup {
+        $requestedDate = $this->calendarDate($requestedRateDate);
+        if ($requestedDate != $this->calendarDate($currentFamilyDate)) {
+            return null;
+        }
+
+        $lookup = $this->currentDateCache->findByLookup(
+            $sourceCurrency,
+            $targetCurrency,
+            $requestedDate,
+            $requestedProvider,
+        );
+
+        return $lookup?->completeResolution ? $lookup : null;
+    }
+
+    public function cacheCurrentDateResolution(
+        CurrencyCode $sourceCurrency,
+        CurrencyCode $targetCurrency,
+        DateTimeImmutable $requestedRateDate,
+        ?string $requestedProvider,
+        ExchangeRateCacheLookup $lookup,
+        DateTimeImmutable $versionAt,
+        DateTimeImmutable $observedAt,
+        DateTimeImmutable $currentFamilyDate,
+    ): void {
+        if (!$lookup->completeResolution || !$lookup->isCacheable()) {
+            throw new InvalidArgumentException('A completed current-date resolution is required.');
+        }
+
+        $requestedDate = $this->calendarDate($requestedRateDate);
+        if ($requestedDate != $this->calendarDate($currentFamilyDate)) {
+            return;
+        }
+
+        $this->currentDateCache->save(
+            $sourceCurrency,
+            $targetCurrency,
+            $requestedDate,
+            $requestedProvider,
+            $lookup,
+            $versionAt,
+            $observedAt,
+            $this->currentDateTtlSeconds,
+        );
+    }
+
     public function lookup(
         CurrencyCode $sourceCurrency,
         CurrencyCode $targetCurrency,
@@ -80,8 +133,11 @@ final readonly class ExchangeRateCacheLifecycle
         return ExchangeRateCacheLookup::notCached();
     }
 
-    public function cacheRate(ExchangeRate $rate, DateTimeImmutable $currentFamilyDate): ExchangeRate
-    {
+    public function cacheRate(
+        ExchangeRate $rate,
+        DateTimeImmutable $currentFamilyDate,
+        ?DateTimeImmutable $versionAt = null,
+    ): ExchangeRate {
         $requestedDate = $this->calendarDate($rate->getRequestedRateDate());
         $today = $this->calendarDate($currentFamilyDate);
         if ($requestedDate == $today) {
@@ -91,6 +147,7 @@ final readonly class ExchangeRateCacheLifecycle
                 $requestedDate,
                 $rate->getRequestedProvider(),
                 ExchangeRateCacheLookup::rateFound($rate),
+                $versionAt ?? $rate->getRetrievedAt(),
                 $rate->getRetrievedAt(),
                 $this->currentDateTtlSeconds,
             );
@@ -112,6 +169,7 @@ final readonly class ExchangeRateCacheLifecycle
         ?string $requestedProvider,
         DateTimeImmutable $checkedAt,
         DateTimeImmutable $currentFamilyDate,
+        ?DateTimeImmutable $versionAt = null,
     ): ?ExchangeRateLookupMiss {
         $requestedDate = $this->calendarDate($requestedRateDate);
         $today = $this->calendarDate($currentFamilyDate);
@@ -122,6 +180,7 @@ final readonly class ExchangeRateCacheLifecycle
                 $requestedDate,
                 $requestedProvider,
                 ExchangeRateCacheLookup::confirmedMiss(),
+                $versionAt ?? $checkedAt,
                 $checkedAt,
                 $this->currentDateTtlSeconds,
             );

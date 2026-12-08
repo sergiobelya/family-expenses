@@ -9,6 +9,9 @@ final readonly class ExchangeRateCacheLookup
     private function __construct(
         public ExchangeRateCacheLookupStatus $status,
         public ?ExchangeRate $rate,
+        public bool $completeResolution = false,
+        public bool $providerFallbackUsed = false,
+        public bool $previousDayFallbackUsed = false,
     ) {}
 
     public static function notCached(): self
@@ -24,6 +27,25 @@ final readonly class ExchangeRateCacheLookup
     public static function confirmedMiss(): self
     {
         return new self(ExchangeRateCacheLookupStatus::CONFIRMED_MISS, null);
+    }
+
+    public static function completedRateFound(
+        ExchangeRate $rate,
+        bool $providerFallbackUsed,
+        bool $previousDayFallbackUsed,
+    ): self {
+        return new self(
+            ExchangeRateCacheLookupStatus::RATE_FOUND,
+            $rate,
+            true,
+            $providerFallbackUsed,
+            $previousDayFallbackUsed,
+        );
+    }
+
+    public static function completedMiss(): self
+    {
+        return new self(ExchangeRateCacheLookupStatus::CONFIRMED_MISS, null, true);
     }
 
     public function isCacheable(): bool
