@@ -21,6 +21,7 @@ final readonly class ExchangeRateResolver
 {
     public function __construct(
         private ExchangeRateCacheLifecycle $cacheLifecycle,
+        private CurrentDateExchangeRateResolutionCache $currentDateResolutionCache,
         private ExchangeRateProviderInterface $provider,
         private ClockInterface $clock,
     ) {}
@@ -34,10 +35,52 @@ final readonly class ExchangeRateResolver
         bool $fetchMissing,
     ): ExchangeRateResolution {
         $requestedDate = $this->calendarDate($requestedRateDate);
-        $now = $this->clock->now();
-        $today = $this->familyDate($now, $familyTimezone);
+        $resolutionStartedAt = $this->clock->now();
+        $today = $this->familyDate($resolutionStartedAt, $familyTimezone);
         $this->assertValidRequest($sourceCurrency, $targetCurrency, $requestedDate, $today);
 
+        $cachedResolution = $this->currentDateResolutionCache->find(
+            $sourceCurrency,
+            $targetCurrency,
+            $requestedDate,
+            $requestedProvider,
+            $today,
+        );
+        if ($cachedResolution !== null) {
+            return $cachedResolution;
+        }
+
+        $resolution = $this->resolveRequestedDates(
+            $sourceCurrency,
+            $targetCurrency,
+            $requestedDate,
+            $requestedProvider,
+            $familyTimezone,
+            $fetchMissing,
+            $resolutionStartedAt,
+        );
+
+        return $this->currentDateResolutionCache->save(
+            $sourceCurrency,
+            $targetCurrency,
+            $requestedDate,
+            $requestedProvider,
+            $familyTimezone,
+            $resolutionStartedAt,
+            $this->clock->now(),
+            $resolution,
+        );
+    }
+
+    private function resolveRequestedDates(
+        CurrencyCode $sourceCurrency,
+        CurrencyCode $targetCurrency,
+        DateTimeImmutable $requestedDate,
+        string $requestedProvider,
+        Timezone $familyTimezone,
+        bool $fetchMissing,
+        DateTimeImmutable $resolutionVersion,
+    ): ExchangeRateResolution {
         foreach ([$requestedDate, $requestedDate->modify('-1 day')] as $dateIndex => $lookupDate) {
             $resolution = $this->resolveDate(
                 $sourceCurrency,
@@ -48,6 +91,7 @@ final readonly class ExchangeRateResolver
                 $familyTimezone,
                 $dateIndex > 0,
                 $fetchMissing,
+                $resolutionVersion,
             );
             if ($resolution !== null) {
                 return $resolution;
@@ -80,6 +124,7 @@ final readonly class ExchangeRateResolver
         Timezone $familyTimezone,
         bool $previousDayFallbackUsed,
         bool $fetchMissing,
+        DateTimeImmutable $resolutionVersion,
     ): ?ExchangeRateResolution {
         foreach ([$requestedProvider, null] as $requestedProviderScope) {
             $resolution = $this->resolveScope(
@@ -91,6 +136,7 @@ final readonly class ExchangeRateResolver
                 $familyTimezone,
                 $previousDayFallbackUsed,
                 $fetchMissing,
+                $resolutionVersion,
             );
             if ($resolution !== null) {
                 return $resolution;
@@ -109,6 +155,7 @@ final readonly class ExchangeRateResolver
         Timezone $familyTimezone,
         bool $previousDayFallbackUsed,
         bool $fetchMissing,
+        DateTimeImmutable $resolutionVersion,
     ): ?ExchangeRateResolution {
         $now = $this->clock->now();
         $today = $this->familyDate($now, $familyTimezone);
@@ -145,6 +192,7 @@ final readonly class ExchangeRateResolver
             $familyTimezone,
             $previousDayFallbackUsed,
             $today,
+            $resolutionVersion,
         );
     }
 
@@ -157,6 +205,7 @@ final readonly class ExchangeRateResolver
         Timezone $familyTimezone,
         bool $previousDayFallbackUsed,
         DateTimeImmutable $today,
+        DateTimeImmutable $resolutionVersion,
     ): ?ExchangeRateResolution {
         $quote = $this->provider->fetchRate(
             $sourceCurrency,
@@ -175,6 +224,7 @@ final readonly class ExchangeRateResolver
                 $requestedProviderScope,
                 $retrievedAt,
                 $retrievedToday,
+                $resolutionVersion,
             );
 
             return null;
@@ -182,7 +232,7 @@ final readonly class ExchangeRateResolver
 
         $this->validateQuote($quote, $sourceCurrency, $targetCurrency, $lookupDate);
         $rate = $this->createRate($quote, $lookupDate, $requestedProviderScope, $retrievedAt);
-        $rate = $this->cacheLifecycle->cacheRate($rate, $retrievedToday);
+        $rate = $this->cacheLifecycle->cacheRate($rate, $retrievedToday, $resolutionVersion);
 
         return ExchangeRateResolution::rateFound(
             $requestedDate,
@@ -247,6 +297,7 @@ final readonly class ExchangeRateResolver
         ?string $requestedProviderScope,
         DateTimeImmutable $retrievedAt,
         DateTimeImmutable $retrievedToday,
+        DateTimeImmutable $resolutionVersion,
     ): void {
         $this->cacheLifecycle->cacheConfirmedMiss(
             $sourceCurrency,
@@ -255,6 +306,8 @@ final readonly class ExchangeRateResolver
             $requestedProviderScope,
             $retrievedAt,
             $retrievedToday,
+            $resolutionVersion,
         );
     }
+
 }

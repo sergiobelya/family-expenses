@@ -37,10 +37,7 @@ framework:
                         interactive: []
                     confirm_timeout: 5
                 retry_strategy:
-                    max_retries: 5
-                    delay: 1000
-                    multiplier: 2
-                    max_delay: 60000
+                    service: App\Currency\Infrastructure\Messenger\RetryAfterAwareExchangeRateRetryStrategy
                 failure_transport: failed_interactive
             reporting:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'

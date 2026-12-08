@@ -14,6 +14,7 @@ use App\Core\Domain\ValueObject\UserId;
 use App\Currency\Application\Cache\ExchangeRateCacheLifecycle;
 use App\Currency\Application\Provider\ExchangeRateProviderInterface;
 use App\Currency\Application\Provider\ExchangeRateQuote;
+use App\Currency\Application\RateResolution\CurrentDateExchangeRateResolutionCache;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionService;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionStatus;
@@ -206,16 +207,19 @@ final class ExchangeRateResolutionServiceTest extends TestCase
         ExchangeRateProviderInterface $provider,
         ?InMemoryExchangeRateRepository $exchangeRates = null,
     ): ExchangeRateResolver {
+        $cacheLifecycle = new ExchangeRateCacheLifecycle(
+            $exchangeRates ?? new InMemoryExchangeRateRepository(),
+            new InMemoryExchangeRateLookupMissRepository(),
+            new InMemoryCurrentDateRateCache(),
+            3600,
+            86400,
+            604800,
+            86400,
+        );
+
         return new ExchangeRateResolver(
-            new ExchangeRateCacheLifecycle(
-                $exchangeRates ?? new InMemoryExchangeRateRepository(),
-                new InMemoryExchangeRateLookupMissRepository(),
-                new InMemoryCurrentDateRateCache(),
-                3600,
-                86400,
-                604800,
-                86400,
-            ),
+            $cacheLifecycle,
+            new CurrentDateExchangeRateResolutionCache($cacheLifecycle),
             $provider,
             new FixedClock(new DateTimeImmutable('2026-12-08T10:00:00+00:00')),
         );

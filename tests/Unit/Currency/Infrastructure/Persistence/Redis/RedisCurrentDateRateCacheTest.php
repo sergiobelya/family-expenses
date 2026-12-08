@@ -23,13 +23,15 @@ final class RedisCurrentDateRateCacheTest extends TestCase
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $today = new DateTimeImmutable('2026-12-08');
+        $observedAt = new DateTimeImmutable('+10 seconds');
         $cache->save(
             $source,
             $target,
             $today,
             'nbp',
             ExchangeRateCacheLookup::rateFound($this->createRate($today, 'nbp')),
-            new DateTimeImmutable('2026-12-08T10:00:00+00:00'),
+            $observedAt,
+            $observedAt,
             3600,
         );
 
@@ -50,13 +52,15 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
         );
         $lookup = ExchangeRateCacheLookup::confirmedMiss();
+        $observedAt = new DateTimeImmutable('+10 seconds');
         $cache->save(
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('USD'),
             new DateTimeImmutable('2026-12-08'),
             null,
             $lookup,
-            new DateTimeImmutable('2026-12-08T10:00:00+00:00'),
+            $observedAt,
+            $observedAt,
             3600,
         );
 
@@ -70,6 +74,54 @@ final class RedisCurrentDateRateCacheTest extends TestCase
         self::assertSame(ExchangeRateCacheLookupStatus::CONFIRMED_MISS, $cached?->status);
     }
 
+    public function testRoundTripsCompletedCurrentDateResolutionsAndFallbackProvenance(): void
+    {
+        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $source = CurrencyCode::fromString('EUR');
+        $target = CurrencyCode::fromString('USD');
+        $today = new DateTimeImmutable('2026-12-08');
+        $observedAt = new DateTimeImmutable('+10 seconds');
+        $rate = $this->createRate($today, 'nbp');
+        $cache->save(
+            $source,
+            $target,
+            $today,
+            'nbp',
+            ExchangeRateCacheLookup::completedRateFound($rate, true, true),
+            $observedAt,
+            $observedAt,
+            3600,
+        );
+        $cache->save(
+            $source,
+            $target,
+            $today,
+            null,
+            ExchangeRateCacheLookup::completedMiss(),
+            $observedAt,
+            $observedAt,
+            3600,
+        );
+
+        $cachedRate = $cache->findByLookup($source, $target, $today, 'nbp');
+        $cachedMiss = $cache->findByLookup($source, $target, $today, null);
+
+        self::assertNotNull($cachedRate);
+        self::assertNotNull($cachedMiss);
+        self::assertNotNull($cachedRate->rate);
+        self::assertSame(ExchangeRateCacheLookupStatus::RATE_FOUND, $cachedRate->status);
+        self::assertTrue($cachedRate->completeResolution);
+        self::assertTrue($cachedRate->providerFallbackUsed);
+        self::assertTrue($cachedRate->previousDayFallbackUsed);
+        self::assertSame($rate->getRate()->value, $cachedRate->rate->getRate()->value);
+        self::assertSame(
+            $rate->getRateDate()->format('Y-m-d'),
+            $cachedRate->rate->getRateDate()->format('Y-m-d'),
+        );
+        self::assertSame(ExchangeRateCacheLookupStatus::CONFIRMED_MISS, $cachedMiss->status);
+        self::assertTrue($cachedMiss->completeResolution);
+    }
+
     public function testOlderRateDoesNotReplaceNewerCachedRate(): void
     {
         $cache = new RedisCurrentDateRateCache(
@@ -78,8 +130,10 @@ final class RedisCurrentDateRateCacheTest extends TestCase
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
-        $newerRate = $this->createRate($date, 'nbp', new DateTimeImmutable('2026-12-08T10:00:10+00:00'));
-        $olderRate = $this->createRate($date, 'nbp', new DateTimeImmutable('2026-12-08T10:00:00+00:00'));
+        $newerRateObservedAt = new DateTimeImmutable('-10 seconds');
+        $olderRateObservedAt = new DateTimeImmutable();
+        $newerRate = $this->createRate($date, 'nbp', $newerRateObservedAt);
+        $olderRate = $this->createRate($date, 'nbp', $olderRateObservedAt);
 
         $cache->save(
             $source,
@@ -87,6 +141,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             $date,
             'nbp',
             ExchangeRateCacheLookup::rateFound($newerRate),
+            $newerRateObservedAt,
             $newerRate->getRetrievedAt(),
             3600,
         );
@@ -96,6 +151,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             $date,
             'nbp',
             ExchangeRateCacheLookup::rateFound($olderRate),
+            $newerRateObservedAt->modify('-10 seconds'),
             $olderRate->getRetrievedAt(),
             3600,
         );
@@ -106,6 +162,74 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             $newerRate->getRetrievedAt()->format('Uu'),
             $cached?->rate?->getRetrievedAt()->format('Uu'),
         );
+    }
+
+    public function testExpiryStartsAtObservationTimeRatherThanVersionTime(): void
+    {
+        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $source = CurrencyCode::fromString('EUR');
+        $target = CurrencyCode::fromString('USD');
+        $date = new DateTimeImmutable('2026-12-08');
+        $versionAt = new DateTimeImmutable('-2 hours');
+        $observedAt = new DateTimeImmutable();
+
+        $cache->save(
+            $source,
+            $target,
+            $date,
+            'nbp',
+            ExchangeRateCacheLookup::rateFound($this->createRate($date, 'nbp', $observedAt)),
+            $versionAt,
+            $observedAt,
+            3600,
+        );
+
+        self::assertNotNull($cache->findByLookup($source, $target, $date, 'nbp'));
+    }
+
+    public function testFirstResultWinsWhenVersionTimestampsAreEqual(): void
+    {
+        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $source = CurrencyCode::fromString('EUR');
+        $target = CurrencyCode::fromString('USD');
+        $date = new DateTimeImmutable('2026-12-08');
+        $observedAt = new DateTimeImmutable();
+        $firstRate = $this->createRate($date, 'nbp', $observedAt);
+        $secondRate = ExchangeRate::create(
+            sourceCurrency: $source,
+            targetCurrency: $target,
+            rate: ExchangeRateValue::fromString('9.99'),
+            requestedRateDate: $date,
+            rateDate: $date,
+            publishedAt: null,
+            requestedProvider: 'nbp',
+            provider: 'NBP',
+            retrievedAt: $observedAt,
+        );
+        $cache->save(
+            $source,
+            $target,
+            $date,
+            'nbp',
+            ExchangeRateCacheLookup::rateFound($firstRate),
+            $observedAt,
+            $observedAt,
+            3600,
+        );
+        $cache->save(
+            $source,
+            $target,
+            $date,
+            'nbp',
+            ExchangeRateCacheLookup::rateFound($secondRate),
+            $observedAt,
+            $observedAt,
+            3600,
+        );
+
+        $cached = $cache->findByLookup($source, $target, $date, 'nbp');
+
+        self::assertSame($firstRate->getRate()->value, $cached?->rate?->getRate()->value);
     }
 
     public function testExpiredRateIsNotGivenANewTtlWhenCachedLate(): void
@@ -122,6 +246,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             $date,
             'nbp',
             ExchangeRateCacheLookup::rateFound($rate),
+            $rate->getRetrievedAt(),
             $rate->getRetrievedAt(),
             1,
         );
@@ -141,6 +266,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             $date,
             'nbp',
             ExchangeRateCacheLookup::confirmedMiss(),
+            new DateTimeImmutable(),
             new DateTimeImmutable(),
             1,
         );
@@ -170,7 +296,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
 final class InMemoryPredisClient extends Client
 {
-    /** @var array<string, array{observed_at: string, lookup: string, expires_at: int}> */
+    /** @var array<string, array{version_at: string, observed_at: string, lookup: string, expires_at: int, complete_resolution: string}> */
     private array $hashes = [];
 
     public function __construct(private ?DateTimeImmutable $now = null) {}
@@ -194,16 +320,29 @@ final class InMemoryPredisClient extends Client
         }
 
         if ($method === 'eval') {
-            [$script, $numberOfKeys, $key, $observedAt, $lookup, $expiresAt] = $arguments;
+            [$script, $numberOfKeys, $key, $versionAt, $lookup, $expiresAt, $completeResolution, $observedAt] = $arguments;
             TestCase::assertSame(1, $numberOfKeys);
-            TestCase::assertStringContainsString('tonumber(existingObservedAt) > tonumber(ARGV[1])', $script);
+            TestCase::assertStringContainsString('existingCompleteResolution >= incomingCompleteResolution', $script);
             $key = (string) $key;
+            $versionAt = (string) $versionAt;
             $observedAt = (string) $observedAt;
             $lookup = (string) $lookup;
             $expiresAt = (string) $expiresAt;
+            $completeResolution = (string) $completeResolution;
             $this->expireIfNeeded($key);
-            if (isset($this->hashes[$key]) && (int) $this->hashes[$key]['observed_at'] > (int) $observedAt) {
-                return 0;
+            if (isset($this->hashes[$key])) {
+                $existingVersionAt = (int) $this->hashes[$key]['version_at'];
+                $incomingVersionAt = (int) $versionAt;
+                $existingCompleteResolution = (int) $this->hashes[$key]['complete_resolution'];
+                if (
+                    $existingVersionAt > $incomingVersionAt
+                    || (
+                        $existingVersionAt === $incomingVersionAt
+                        && $existingCompleteResolution >= (int) $completeResolution
+                    )
+                ) {
+                    return 0;
+                }
             }
 
             if ((int) $expiresAt <= $this->nowInMilliseconds()) {
@@ -213,9 +352,11 @@ final class InMemoryPredisClient extends Client
             }
 
             $this->hashes[$key] = [
+                'version_at' => $versionAt,
                 'observed_at' => $observedAt,
                 'lookup' => $lookup,
                 'expires_at' => (int) $expiresAt,
+                'complete_resolution' => $completeResolution,
             ];
 
             return 1;
