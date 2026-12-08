@@ -19,6 +19,7 @@ use App\Expense\Application\Query\ExpenseAllocationView;
 use App\Expense\Application\Query\ExpenseDetails;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
+use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Application\Query\GetExpenseDetailsQuery;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
 use App\Expense\Application\Query\SearchExpensesQuery;
@@ -1957,6 +1958,165 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
     }
 
+    public function testCurrencySearchBackReturnsToTheListItWasOpenedFrom(): void
+    {
+        foreach ([
+            [ExpenseEditView::CURRENCY, 'ur'],
+            [ExpenseEditView::CURRENCY_ALL, 'ua'],
+        ] as [$sourceView, $expectedBackAction]) {
+            $context = $this->createContext();
+            $expenseId = ExpenseId::generate();
+            $session = new ExpenseEditSession(
+                str_repeat('a', 24),
+                $expenseId,
+                StoreId::generate(),
+                'Market',
+                '10.00',
+                'EUR',
+                new DateTimeImmutable('2026-03-01'),
+                [],
+                $sourceView,
+            );
+            $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
+                $context->activeFamily->getId(),
+                $context->chatId,
+                501,
+                8,
+                $expenseId,
+            )->withEditSession($session);
+            $redis = new ExpenseHistoryTestRedisClient();
+            $recentCurrencies = (new CurrencyCatalog())->forCodes([
+                CurrencyCode::fromString('EUR'),
+                CurrencyCode::fromString('PLN'),
+            ], 'en');
+            $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+            $messageBus->method('dispatchQuery')->willReturn($recentCurrencies);
+            $markups = [];
+            $telegram = $this->createMock(TelegramApiClientInterface::class);
+            $telegram->expects(self::exactly(2))->method('answerCallbackQuery')->willReturn(true);
+            $telegram->expects(self::exactly(3))->method('editMessageOrReplace')->willReturnCallback(
+                static function (int|string $chatId, int $messageId, string $text, ?array $markup = null) use (&$markups): int {
+                    $markups[] = $markup;
+
+                    return $messageId;
+                },
+            );
+            $handler = $this->createActualEditHandler($messageBus, $telegram, $redis);
+            $callbackData = new ExpenseEditCallbackData();
+
+            $handler->handleCallback(
+                $this->callbackUpdate('search', $callbackData->forSession($session, 'us'), 501),
+                $context,
+                $state,
+            );
+            $searchState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+            self::assertNotNull($searchState);
+            $handler->handleText($this->messageUpdate('GBP'), $context, $searchState);
+
+            $searchMarkup = $markups[1];
+            self::assertIsArray($searchMarkup);
+            $backCallback = null;
+            foreach ($searchMarkup['inline_keyboard'] as $row) {
+                foreach ($row as $button) {
+                    if ($button['text'] === 'expense.history.edit.back') {
+                        $backCallback = $button['callback_data'];
+                    }
+                }
+            }
+            self::assertIsString($backCallback);
+            $parsedBackCallback = $callbackData->parse($backCallback);
+            self::assertNotNull($parsedBackCallback);
+            self::assertSame($expectedBackAction, $parsedBackCallback['action']);
+
+            $searchState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+            self::assertNotNull($searchState);
+            $handler->handleCallback(
+                $this->callbackUpdate('back', $backCallback, 501),
+                $context,
+                $searchState,
+            );
+
+            $restoredState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+            self::assertSame($sourceView, $restoredState?->editSession?->view);
+        }
+    }
+
+    public function testEditCurrencySelectorTogglesBetweenAllAndRecentlyUsedCurrencies(): void
+    {
+        $context = $this->createContext();
+        $expenseId = ExpenseId::generate();
+        $session = new ExpenseEditSession(
+            str_repeat('a', 24),
+            $expenseId,
+            StoreId::generate(),
+            'Market',
+            '10.00',
+            'EUR',
+            new DateTimeImmutable('2026-03-01'),
+            [],
+            ExpenseEditView::CURRENCY,
+        );
+        $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
+            $context->activeFamily->getId(),
+            $context->chatId,
+            501,
+            8,
+            $expenseId,
+        )->withEditSession($session);
+        $redis = new ExpenseHistoryTestRedisClient();
+        $recentCurrencies = (new CurrencyCatalog())->forCodes([
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('PLN'),
+        ], 'en');
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())
+            ->method('dispatchQuery')
+            ->with(self::callback(
+                static fn(object $query): bool => $query instanceof GetExpenseCurrenciesByLastPurchaseQuery,
+            ))
+            ->willReturn($recentCurrencies);
+        $markups = [];
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::exactly(2))->method('answerCallbackQuery')->willReturn(true);
+        $telegram->expects(self::exactly(2))->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $text, ?array $markup = null) use (&$markups): int {
+                $markups[] = $markup;
+
+                return $messageId;
+            },
+        );
+        $handler = $this->createActualEditHandler($messageBus, $telegram, $redis);
+        $callbackData = new ExpenseEditCallbackData();
+
+        $handler->handleCallback(
+            $this->callbackUpdate('all', $callbackData->forSession($session, 'ua'), 501),
+            $context,
+            $state,
+        );
+        $allState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        $allSession = $allState?->editSession;
+        self::assertNotNull($allState);
+        self::assertNotNull($allSession);
+        $handler->handleCallback(
+            $this->callbackUpdate('recent', $callbackData->forSession($allSession, 'ur'), 501),
+            $context,
+            $allState,
+        );
+
+        $recentState = ExpenseHistoryInteractionState::fromUserState($this->stateFromRedis($redis));
+        self::assertSame(ExpenseEditView::CURRENCY, $recentState?->editSession?->view);
+        $allCodes = array_map(
+            static fn($currency): string => $currency->code,
+            array_slice((new CurrencyCatalog())->all('en'), 0, 8),
+        );
+        self::assertCount(2, $markups);
+        self::assertIsArray($markups[0]);
+        self::assertIsArray($markups[1]);
+        self::assertSame($allCodes, $this->currencyCodesFromKeyboard($markups[0], $allCodes));
+        self::assertContains('expense.history.edit.all_currencies', $this->keyboardButtonTexts($markups[1]));
+        self::assertSame(['EUR', 'PLN'], $this->currencyCodesFromKeyboard($markups[1], ['EUR', 'PLN']));
+    }
+
     private function redisWithState(UserInteractionState $state): ExpenseHistoryTestRedisClient
     {
         $redis = new ExpenseHistoryTestRedisClient();
@@ -1974,6 +2134,38 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         return UserInteractionState::fromArray(
             json_decode($redis->serializedState, true, flags: JSON_THROW_ON_ERROR),
         );
+    }
+
+    /** @param list<string> $expectedCodes
+     *  @param array<string, mixed> $markup
+     *  @return list<string>
+     */
+    private function currencyCodesFromKeyboard(array $markup, array $expectedCodes): array
+    {
+        return array_values(array_filter(
+            array_map(
+                static fn(string $text): string => explode(' — ', $text, 2)[0],
+                $this->keyboardButtonTexts($markup),
+            ),
+            static fn(string $code): bool => in_array($code, $expectedCodes, true),
+        ));
+    }
+
+    /** @param array<string, mixed> $markup
+     *  @return list<string>
+     */
+    private function keyboardButtonTexts(array $markup): array
+    {
+        $texts = [];
+        foreach ($markup['inline_keyboard'] ?? [] as $row) {
+            foreach ($row as $button) {
+                if (isset($button['text']) && is_string($button['text'])) {
+                    $texts[] = $button['text'];
+                }
+            }
+        }
+
+        return $texts;
     }
 
     private function dispatchHistoryCallback(

@@ -3,7 +3,9 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Application\CurrencyCatalog;
+use App\Core\Application\Currency;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Presentation\Telegram\CallbackActions;
@@ -119,7 +121,15 @@ final readonly class ExpenseAmountScreen
         ?int $messageId,
         ?string $errorKey = null,
     ): int {
-        $currencies = $this->currencyCatalog->all($context->language);
+        $isAllCurrencies = $draftSession->interaction->currentStep === ExpenseDraftStep::CURRENCY_ALL;
+        $currencies = $isAllCurrencies
+            ? $this->currencyCatalog->all($context->language)
+            : $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
+                $context->activeFamily->getId(),
+                $context->user->getId(),
+                $context->language,
+            ));
+        /** @var list<Currency> $currencies */
         $totalPages = max(1, (int) ceil(count($currencies) / self::CURRENCIES_PER_PAGE));
         $page = min(max($draftSession->interaction->currencyPage, 0), $totalPages - 1);
         $pageCurrencies = array_slice($currencies, $page * self::CURRENCIES_PER_PAGE, self::CURRENCIES_PER_PAGE);
@@ -155,18 +165,34 @@ final readonly class ExpenseAmountScreen
         $actionsRow = $navigationRow + 1;
         $buttons[] = $this->button(
             $draftSession,
+            $this->trans(
+                $isAllCurrencies ? 'expense.add.currency.recent' : 'expense.add.currency.all',
+                $context,
+            ),
+            $isAllCurrencies
+                ? CallbackActions::EXPENSE_CURRENCY_RECENT_ACTION
+                : CallbackActions::EXPENSE_CURRENCY_ALL_ACTION,
+            $actionsRow,
+        );
+        $buttons[] = $this->button(
+            $draftSession,
             $this->trans('expense.add.currency.search.button', $context),
             CallbackActions::EXPENSE_CURRENCY_SEARCH_ACTION,
-            $actionsRow,
+            $actionsRow + 1,
         );
         $buttons[] = $this->button(
             $draftSession,
             $this->trans('common.back', $context),
             CallbackActions::EXPENSE_CURRENCY_BACK_ACTION,
-            $actionsRow,
+            $actionsRow + 1,
         );
 
-        $prompt = $this->trans('expense.add.currency.more_prompt', $context);
+        $promptKey = $isAllCurrencies
+            ? 'expense.add.currency.all_prompt'
+            : ($currencies === []
+                ? 'expense.add.currency.recent_empty'
+                : 'expense.add.currency.recent_prompt');
+        $prompt = $this->trans($promptKey, $context);
         if ($totalPages > 1) {
             $prompt .= "\n" . $this->trans('expense.add.pagination.page', $context, [
                 '%{current}' => (string) ($page + 1),

@@ -244,6 +244,10 @@ expense:
             change_currency: "💱 Change currency"
             amount_prompt: "Send the new amount in %{currency}."
             currency_prompt: "Choose a currency."
+            recent_currencies_prompt: "Choose a recently used currency, or view all currencies."
+            no_recent_currencies: "This family has no saved expenses using a currency yet."
+            all_currencies: "🌐 All currencies"
+            recent_currencies: "↩️ Recently used"
             currency_search_prompt: "Send a currency code or name to search."
             currency_results: "Currencies matching “%{query}”:"
             categories_prompt: "Adjust categories and allocation amounts. Allocations must add up to the expense total."
@@ -368,7 +372,11 @@ expense:
             entry_prompt: "📅 Choose a date or send one, for example 2026-11-29 or 29.11.2026."
         currency:
             more: "💱 More currencies"
-            more_prompt: "💱 Choose a currency, or send a code or name (for example GBP or British pound)."
+            recent_prompt: "Choose a recently used currency, or browse all currencies."
+            recent_empty: "This family has no saved expenses using a currency yet."
+            all_prompt: "Choose any supported currency or send a code or name to search."
+            all: "🌐 All currencies"
+            recent: "↩️ Recently used"
             changed_keep_amount: "Currency changed to %{currency}. The amount stays %{amount}."
             precision_conflict: "%{currency} allows fewer decimal places than %{amount}. Edit the amount before continuing."
             search:

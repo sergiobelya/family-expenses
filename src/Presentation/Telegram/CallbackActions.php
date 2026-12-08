@@ -147,6 +147,8 @@ final readonly class CallbackActions
     public const string EXPENSE_CURRENCY_SEARCH_ACTION = 'us';
     public const string EXPENSE_CURRENCY_SEARCH_BACK_ACTION = 'ul';
     public const string EXPENSE_CURRENCY_BACK_ACTION = 'ub';
+    public const string EXPENSE_CURRENCY_ALL_ACTION = 'ua';
+    public const string EXPENSE_CURRENCY_RECENT_ACTION = 'ur';
 
     // Category (AE-08)
     public const string EXPENSE_CATEGORY_SELECT_PREFIX = 'exp:cat:';

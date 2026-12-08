@@ -354,15 +354,19 @@ Business Requirements §6.2: stores are created only in the Stores section, and 
 
 | Key | English |
 |-----|---------|
-| `currency.more.prompt` | 💱 Choose a currency, or send a code or name (for example GBP or British pound). |
+| `currency.recent.prompt` | Choose a recently used currency, or browse all currencies. |
+| `currency.recent.empty` | This family has no saved expenses using a currency yet. |
+| `currency.all.prompt` | Choose any supported currency or send a code or name to search. |
 | `currency.not_found` | I couldn't find a supported currency for “{query}”. Send a 3-letter code (for example GBP) or a currency name. |
 
-**Controls:** currency list buttons (code only, 4 per row, 12 per page) · pagination · `⬅️ Back` (to AE-06) · `✖️ Cancel`.
+**Controls:** Start with currencies used by the active family, ordered by most recent expense first (code only, 4 per row, 12 per page). Show `🌐 All currencies` to switch to the full supported list in alphabetical order, and `↩️ Recently used` on that list to return. Include pagination and `🔎 Search currencies`; keep `⬅️ Back` (to AE-06) and `✖️ Cancel`.
 
 **Rules**
 
 - The list comes from the **centrally configured** supported-currency list built on ISO 4217 (Business Requirements §§6.2 and 6.7), not from a hard-coded list in handlers.
+- The initial list includes only currencies already used by non-deleted expenses in the active family, ordered by last purchase; if there are none, explain this and keep the `All currencies` action available. The full list remains alphabetically ordered.
 - Search matches the currency code and the currency name (English plus the user's language where available). Search results are one per row as `CODE — name`.
+- When search is opened from either list, `Back` returns to that same list.
 - Selecting a currency does not require an available exchange rate. A missing rate is handled in AE-10.
 - After a selection return to AE-06 with the chosen currency.
 

@@ -10,6 +10,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
+use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Family\Domain\Entity\Family;
@@ -162,14 +163,66 @@ final class ExpenseAmountEntryStepTest extends TestCase
                 return $messageId;
             },
         );
-        $step = $this->createStep($telegram, $callbackData, $this->createTranslator('uk'));
+        $recentCurrencies = (new CurrencyCatalog())->forCodes([
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('PLN'),
+        ], 'uk');
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->expects(self::once())
+            ->method('dispatchQuery')
+            ->with(self::callback(
+                static fn(object $query): bool => $query instanceof GetExpenseCurrenciesByLastPurchaseQuery,
+            ))
+            ->willReturn($recentCurrencies);
+        $step = $this->createStep($telegram, $callbackData, $this->createTranslator('uk'), $dispatcher);
         $callback = $callbackData->forDraftSession($draft, CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION);
 
         $step->handle($this->callbackUpdate($callback), $context, $draft);
 
-        self::assertStringContainsString('💱 Оберіть валюту або надішліть її код чи назву', $text);
-        self::assertContains('Далі ›', $this->buttonTexts($markup));
+        self::assertStringContainsString('Оберіть нещодавно використану валюту', $text);
+        self::assertSame(['EUR', 'PLN'], array_values(array_intersect($this->buttonTexts($markup), ['EUR', 'PLN'])));
+        self::assertContains('🌐 Усі валюти', $this->buttonTexts($markup));
         self::assertContains('🔎 Пошук валют', $this->buttonTexts($markup));
+    }
+
+    public function testAllCurrenciesActionShowsAlphabeticalCatalogAndRecentToggle(): void
+    {
+        $context = $this->createContext();
+        $draft = $this->createDraft($context);
+        $draft->interaction->setStep(ExpenseDraftStep::CURRENCY_LIST, null, 'amount');
+        $callbackData = new ExpenseDraftCallbackData();
+        $markup = null;
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('answerCallbackQuery')->willReturn(true);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $cardText, ?array $replyMarkup = null) use (&$markup): int {
+                $markup = $replyMarkup;
+
+                return $messageId;
+            },
+        );
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->expects(self::never())->method('dispatchQuery');
+        $step = $this->createStep(
+            $telegram,
+            $callbackData,
+            $this->createTranslator('en'),
+            $dispatcher,
+        );
+
+        $step->handle(
+            $this->callbackUpdate($callbackData->forDraftSession($draft, CallbackActions::EXPENSE_CURRENCY_ALL_ACTION)),
+            $context,
+            $draft,
+        );
+
+        $expectedCodes = array_map(
+            static fn($currency): string => $currency->code,
+            array_slice((new CurrencyCatalog())->all('en'), 0, 12),
+        );
+        self::assertSame(ExpenseDraftStep::CURRENCY_ALL, $draft->interaction->currentStep);
+        self::assertSame($expectedCodes, array_values(array_intersect($this->buttonTexts($markup), $expectedCodes)));
+        self::assertContains('↩️ Recently used', $this->buttonTexts($markup));
     }
 
     public function testCurrencySearchInputUpdatesQueryAndRendersMatchingCurrencies(): void

@@ -244,6 +244,10 @@ expense:
             change_currency: "💱 Zmień walutę"
             amount_prompt: "Wyślij nową kwotę w %{currency}."
             currency_prompt: "Wybierz walutę."
+            recent_currencies_prompt: "Wybierz ostatnio używaną walutę lub wyświetl wszystkie waluty."
+            no_recent_currencies: "Ta rodzina nie ma jeszcze zapisanych wydatków w żadnej walucie."
+            all_currencies: "🌐 Wszystkie waluty"
+            recent_currencies: "↩️ Ostatnio używane"
             currency_search_prompt: "Wyślij kod lub nazwę waluty do wyszukania."
             currency_results: "Waluty pasujące do „%{query}”:"
             categories_prompt: "Zmień kategorie i kwoty podziału. Suma przydziałów musi być równa kwocie wydatku."
@@ -367,7 +371,11 @@ expense:
             entry_prompt: "📅 Wybierz datę lub wyślij ją, na przykład 2026-11-29 albo 29.11.2026."
         currency:
             more: "💱 Więcej walut"
-            more_prompt: "💱 Wybierz walutę albo wyślij jej kod lub nazwę (np. GBP lub British pound)."
+            recent_prompt: "Wybierz ostatnio używaną walutę lub wyświetl wszystkie waluty."
+            recent_empty: "Ta rodzina nie ma jeszcze zapisanych wydatków w żadnej walucie."
+            all_prompt: "Wybierz dowolną obsługiwaną walutę albo wyślij jej kod lub nazwę do wyszukania."
+            all: "🌐 Wszystkie waluty"
+            recent: "↩️ Ostatnio używane"
             changed_keep_amount: "Zmieniono walutę na %{currency}. Kwota pozostaje %{amount}."
             precision_conflict: "%{currency} obsługuje mniej miejsc po przecinku niż kwota %{amount}. Zmień kwotę przed kontynuowaniem."
             search:
