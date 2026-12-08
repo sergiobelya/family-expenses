@@ -19,12 +19,12 @@ final class MainMenuKeyboardTest extends TestCase
         );
     }
 
-    public function testItBuildsCompactKeyboardWithContinueExpenseButtonWhenDraftIsActive(): void
+    public function testCompactKeyboardKeepsAddExpenseButtonWhenDraftIsActive(): void
     {
         $keyboard = $this->createKeyboard();
 
         self::assertSame(
-            [['common.main_menu', 'main_menu.continue_expense_reply']],
+            [['common.main_menu', 'main_menu.add_expense']],
             $keyboard->build(true)['keyboard'],
         );
     }

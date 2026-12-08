@@ -14,7 +14,7 @@
 
 - Use a Telegram reply keyboard for the main menu. Show the active family in the menu message and in family-scoped sections.
 - Revalidate active-family membership on every section entry and action. Family selection and switching follow [Family Management UI](family_management.md).
-- The expense button label and handler follow Business Requirements §5. A reply keyboard is sent with a bot message and cannot be changed in place; after the expense label or active family changes, send a message with the replacement keyboard. Handle an old label safely by rechecking current state in the handler.
+- The compact reply keyboard always shows `Add expense`; the full inline menu's top action shows `Add expense` or `Continue creating expense` according to Business Requirements §5. The compact button resumes an existing draft when one is active. Starting a draft displays its expense card directly without a separate keyboard-update notice.
 - Keep UI strings in localization resources under `main_menu.*`; English is the source language.
 
 ## 2. Flow map
@@ -36,9 +36,9 @@
 
 ## 3. MN-01 — Main menu
 
-Show `👪 {family_name}` and the reply-keyboard actions:
+Show `👪 {family_name}` and the compact reply-keyboard actions:
 
-- `Add expense` or `Continue creating expense`, according to Business Requirements §5.
+- `Add expense` (resumes an existing draft when one is active).
 - `Reports`
 - `History / Search`
 - `Stores`
@@ -48,10 +48,12 @@ Show `👪 {family_name}` and the reply-keyboard actions:
 - `Settings`
 - `Switch family` when the user belongs to more than one family.
 
+When the user opens the full inline menu, its top action is `Add expense` or `Continue creating expense` according to the active draft.
+
 Family creation is available from Settings SE-01 and the family selector FM-02; selection and switching follow [Family Management UI](family_management.md). If the user has no family membership, open FM-01 instead of showing family-scoped actions. If the user follows an invitation deep link, open its join flow before the menu.
 
 On every return, show the currently active family. A family switch opens that family's menu and refreshes the expense action label. Do not carry a callback or family-scoped screen from the previous family into the new one.
 
 ## 4. Coverage
 
-- Cover menu routes, the draft-dependent expense label, active-family display and switching, no-family onboarding, and return from each section.
+- Cover menu routes, the full-menu draft-dependent expense action, active-family display and switching, no-family onboarding, and return from each section.

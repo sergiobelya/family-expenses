@@ -105,7 +105,7 @@ Use standard Telegram controls. The MVP supports private chats with the bot only
 
 ### Reply-keyboard main menu
 
-- Expense action: **Add expense** when the active family has no resumable unfinished draft for this user; **Continue creating expense** when one exists for `(user_id, active_family_id)`. Both labels and `/add` invoke the same handler. After checking membership and active family, the handler resumes/re-anchors an Active or Paused draft, reports `Saving` as in progress, and routes `SaveUnknown` to reconciliation. If a stale Continue action finds no Active/Paused draft, explain that it expired and offer a fresh start. If `Add expense` or `/add` finds no draft, it starts a new expense directly. Refresh the label when draft status or active family changes and whenever a new keyboard is rendered. A stale label is safe because the handler rechecks the current family-scoped state.
+- The compact reply keyboard always labels the expense action **Add expense**. Selecting it or sending `/add` invokes the same handler: after checking membership and active family, the handler resumes/re-anchors an Active or Paused draft, reports `Saving` as in progress, and routes `SaveUnknown` to reconciliation; if there is no draft, it starts a new expense directly. The full inline main menu shows **Continue creating expense** as its top action when a resumable draft exists. A stale Continue action finds no Active/Paused draft, explains that it expired, and offers a fresh start. Starting a draft displays its expense card directly without a separate keyboard-update notice.
 - **Reports**
 - **History / Search**
 - **Stores**

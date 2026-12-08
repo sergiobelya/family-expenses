@@ -86,10 +86,8 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         self::assertLessThanOrEqual(64, strlen($callbackData));
         $handler->handle($this->callbackUpdate($callbackData), $context);
 
-        self::assertCount(4, $messages);
+        self::assertCount(3, $messages);
         self::assertStringContainsString('expense.add.card_header', $messages[2]['text']);
-        self::assertSame('expense.add.keyboard.draft_started', $messages[3]['text']);
-        self::assertSame($mainMenuKeyboard->build(true), $messages[3]['reply_markup']);
     }
 
     public function testContinueActionRemainsContinueAfterFamilySelection(): void

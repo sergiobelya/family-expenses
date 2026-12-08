@@ -49,7 +49,21 @@ final readonly class ExpenseConversionReviewPresenter
         }
         $buttons[] = $this->button($context, $session, 'expense.add.date_picker.back_to_review', CallbackActions::EXPENSE_BACK);
 
-        return new ExpenseDraftStepPresentation($this->trans('expense.add.review.rate_prompt', $context), $buttons);
+        $conversion = $session->draft->conversionDraft;
+        $sourceCurrency = $session->draft->currency
+            ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        $exampleRate = $conversion?->automaticSnapshot === null
+            ? '0,9234'
+            : (string) $conversion->automaticSnapshot->rateUsed;
+
+        return new ExpenseDraftStepPresentation(
+            $this->trans('expense.add.review.rate_prompt', $context, [
+                '%{source_currency}' => $sourceCurrency,
+                '%{target_currency}' => (string) $context->activeFamily->getReportingCurrency(),
+                '%{example_rate}' => $exampleRate,
+            ]),
+            $buttons,
+        );
     }
 
     /** @return list<array{text: string, callback: string}> */

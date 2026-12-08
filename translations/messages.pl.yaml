@@ -306,7 +306,6 @@ expense:
         prompt: "💰 Wyślij kwotę w %{currency}. Przykład: %{example_amount}"
     add:
         keyboard:
-            draft_started: "Utworzono szkic wydatku. Kontynuuj za pomocą przycisku poniżej."
             draft_ended: "Brak aktywnego szkicu wydatku. Użyj przycisku poniżej, aby dodać wydatek."
         card_header: "🧾 Nowy wydatek · 👪 %{family_name}"
         card:
@@ -429,7 +428,7 @@ expense:
             reporting_currency_changed: "Waluta raportowania rodziny zmieniła się podczas edycji szkicu. Sprawdź aktualną konwersję przed zapisem."
             rate_required: "Wybierz kurs lub jawnie zapisz bez konwersji."
             conversion_invalid: "Wybrana konwersja nie jest już prawidłowa. Sprawdź kurs ponownie."
-            rate_prompt: "💱 Wyślij kurs ręczny: jednostki waluty docelowej za jedną jednostkę waluty źródłowej (np. 0,9234)."
+            rate_prompt: "💱 Wprowadź ręczny kurs %{source_currency} do %{target_currency} (np. %{example_rate})."
             rate_invalid: "Wpisz dodatni kurs z maksymalnie 6 miejscami po przecinku, używając kropki lub przecinka."
             use_automatic_rate: "💱 Użyj kursu automatycznego"
             automatic_rate_unavailable: "Kurs automatyczny jest teraz niedostępny. Wprowadź kurs ręcznie lub wróć."

@@ -19,6 +19,7 @@ use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Expense\Application\ExpenseAuthorizationService;
@@ -529,6 +530,56 @@ final class ExpenseConversionReviewActionTest extends TestCase
         self::assertSame('0.25', (string) $conversion->selectedSnapshot()?->rateUsed);
     }
 
+    public function testManualRatePromptUsesCurrentCurrenciesAndAutomaticRateAsExample(): void
+    {
+        $context = $this->context('PLN');
+        $session = $this->session($context);
+        $session->draft->setAmount('100.00', 'EUR');
+        $date = $session->draft->purchaseDate;
+        self::assertNotNull($date);
+        $rate = ExchangeRate::create(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('PLN'),
+            ExchangeRateValue::fromString('0.2265'),
+            $date,
+            $date,
+            null,
+            'nbp',
+            'nbp',
+            $date,
+        );
+        $snapshot = ExpenseConversionSnapshot::automatic($rate, $date, 'nbp', false, false);
+        $session->draft->setConversionDraft(new ExpenseConversionDraft(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('PLN'),
+            $date,
+            'nbp',
+            $session->draft->revision,
+            ExpenseConversionLookupStatus::AVAILABLE,
+            automaticSnapshot: $snapshot,
+        ));
+        $parameters = $this->ratePromptParameters($context, $session);
+
+        self::assertSame([
+            '%{source_currency}' => 'EUR',
+            '%{target_currency}' => 'PLN',
+            '%{example_rate}' => '0.2265',
+        ], $parameters);
+    }
+
+    public function testManualRatePromptUsesFallbackExampleWhenAutomaticRateIsUnavailable(): void
+    {
+        $context = $this->context('PLN');
+        $session = $this->session($context);
+        $session->draft->setAmount('100.00', 'EUR');
+
+        self::assertSame([
+            '%{source_currency}' => 'EUR',
+            '%{target_currency}' => 'PLN',
+            '%{example_rate}' => '0,9234',
+        ], $this->ratePromptParameters($context, $session));
+    }
+
     public function testSameCurrencySkipsRateRequest(): void
     {
         $context = $this->context('PLN');
@@ -557,6 +608,35 @@ final class ExpenseConversionReviewActionTest extends TestCase
             ),
             $logger ?? $this->createMock(LoggerInterface::class),
         );
+    }
+
+    /** @return array<string, string> */
+    private function ratePromptParameters(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+    ): array {
+        $parameters = [];
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(
+            static function (string $key, array $messageParameters = []) use (&$parameters): string {
+                if ($key === 'expense.add.review.rate_prompt') {
+                    $parameters = $messageParameters;
+                }
+
+                return $key;
+            },
+        );
+        $presenter = new ExpenseConversionReviewPresenter(
+            new ExpenseDraftCallbackData(),
+            $translator,
+            new MoneyAmountFormatter(),
+            null,
+            new ExpenseConversionCalculator(),
+        );
+
+        $presenter->ratePrompt($context, $session);
+
+        return $parameters;
     }
 
     private function context(string $reportingCurrency = 'USD'): TelegramFamilyMemberContext

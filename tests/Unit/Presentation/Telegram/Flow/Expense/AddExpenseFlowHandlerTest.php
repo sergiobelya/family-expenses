@@ -106,7 +106,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             });
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $sentMessages = [];
-        $telegram->expects(self::exactly(2))
+        $telegram->expects(self::once())
             ->method('sendMessage')
             ->willReturnCallback(static function (
                 int|string $chatId,
@@ -116,7 +116,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
                 self::assertSame(111, $chatId);
                 $sentMessages[] = ['text' => $text, 'reply_markup' => $replyMarkup];
 
-                return ['result' => ['message_id' => count($sentMessages) === 1 ? 51 : 52]];
+                return ['result' => ['message_id' => 51]];
             });
 
         $translator = $this->createTranslator();
@@ -130,8 +130,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
 
         self::assertStringContainsString('expense.add.store.prompt', $sentMessages[0]['text']);
         self::assertNull($sentMessages[0]['reply_markup']);
-        self::assertSame('expense.add.keyboard.draft_started', $sentMessages[1]['text']);
-        self::assertSame((new MainMenuKeyboard($translator))->build(true), $sentMessages[1]['reply_markup']);
+        self::assertCount(1, $sentMessages);
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertNotNull($savedInteraction);
         self::assertNotNull($savedDraft->purchaseDate);
@@ -307,7 +306,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $restartCallback = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $sentMessages = [];
-        $telegram->expects(self::exactly(2))
+        $telegram->expects(self::once())
             ->method('sendMessage')
             ->willReturnCallback(static function (
                 int|string $chatId,
@@ -321,7 +320,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
                     $restartCallback = $buttons[0]['callback_data'];
                 }
 
-                return ['result' => ['message_id' => count($sentMessages) === 1 ? 51 : 52]];
+                return ['result' => ['message_id' => 51]];
             });
         $telegram->expects(self::once())
             ->method('answerCallbackQuery')
@@ -340,15 +339,15 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $handler = $this->createHandler(
             $repository,
             $telegram,
-            $translator = $this->createTranslator(),
+            $this->createTranslator(),
             session: $terminalDraft,
         );
         $handler->handle($this->message('main_menu.continue_expense'), $context);
         self::assertNotNull($restartCallback);
         $handler->handle($this->callbackUpdate($restartCallback, 51), $context);
 
-        self::assertSame('expense.add.keyboard.draft_started', $sentMessages[1]['text']);
-        self::assertSame((new MainMenuKeyboard($translator))->build(true), $sentMessages[1]['reply_markup']);
+        self::assertCount(1, $sentMessages);
+        self::assertSame('expense.add.callback.stale', $sentMessages[0]['text']);
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
         self::assertNotSame($terminalDraft->draft->idempotencyKey, $savedDraft->idempotencyKey);

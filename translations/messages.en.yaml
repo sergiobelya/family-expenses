@@ -307,7 +307,6 @@ expense:
     add:
         # Card anatomy
         keyboard:
-            draft_started: "Expense draft started. Use the button below to continue."
             draft_ended: "There is no active expense draft. Use the button below to add an expense."
         card_header: "🧾 New expense · 👪 %{family_name}"
         card:
@@ -429,7 +428,7 @@ expense:
             reporting_currency_changed: "The family's reporting currency changed while this draft was open. Review the updated conversion before saving."
             rate_required: "Choose a rate or explicitly save without conversion."
             conversion_invalid: "The selected conversion is no longer valid. Review the rate again."
-            rate_prompt: "💱 Send the manual rate: target-currency units for one source-currency unit (for example 0.9234)."
+            rate_prompt: "💱 Send the manual exchange rate from %{source_currency} to %{target_currency} (for example %{example_rate})."
             rate_invalid: "Enter a positive rate with up to 6 decimal places, using a dot or comma."
             use_automatic_rate: "💱 Use automatic rate"
             automatic_rate_unavailable: "No automatic rate is currently available. Enter a manual rate or go back."

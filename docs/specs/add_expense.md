@@ -497,7 +497,7 @@ The review card shows every field. The conversion block and rate lookup appear o
 
 | Key | English |
 |-----|---------|
-| `rate.prompt` | ✍️ Send the exchange rate: how many {target} for 1 {source}? Example: {example_rate} |
+| `rate.prompt` | 💱 Send the manual exchange rate from {source_currency} to {target_currency} (for example {example_rate}). Use the automatic rate as the example when available; otherwise use `0,9234`. |
 
 **Controls:** `🔄 Use automatic rate` (`btn.rate_use_automatic`, only if an automatic rate exists) · `⬅️ Back to review` · `✖️ Cancel`.
 
