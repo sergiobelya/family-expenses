@@ -3,6 +3,10 @@ parameters:
     app.expense.allocations.max_rows: 20
     app.currency.frankfurter.base_uri: 'https://api.frankfurter.dev/v2'
     app.currency.frankfurter.timeout_seconds: 5.0
+    app.currency.rate_cache.current_date_ttl_seconds: 3600
+    app.currency.rate_cache.recent_ttl_seconds: 86400
+    app.currency.rate_cache.monthly_ttl_seconds: 604800
+    app.currency.rate_cache.recent_miss_ttl_seconds: 86400
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'
@@ -59,6 +63,16 @@ services:
 
     App\Currency\Domain\Repository\ExchangeRateLookupMissRepositoryInterface:
         alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateLookupMissRepository
+
+    App\Currency\Application\Cache\CurrentDateRateCacheInterface:
+        alias: App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache
+
+    App\Currency\Application\Cache\ExchangeRateCacheLifecycle:
+        arguments:
+            $currentDateTtlSeconds: '%app.currency.rate_cache.current_date_ttl_seconds%'
+            $recentRateTtlSeconds: '%app.currency.rate_cache.recent_ttl_seconds%'
+            $monthlyRateTtlSeconds: '%app.currency.rate_cache.monthly_ttl_seconds%'
+            $recentMissTtlSeconds: '%app.currency.rate_cache.recent_miss_ttl_seconds%'
 
     App\Currency\Application\Provider\ExchangeRateProviderInterface:
         alias: App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider

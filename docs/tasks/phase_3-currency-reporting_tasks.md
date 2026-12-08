@@ -30,9 +30,10 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: typed Currency provider port and quote, Frankfurter provider/blended routes, strict response parsing with exact decimal preservation, a five-second request limit, and distinct confirmed-miss/technical-error outcomes.
   - Depends on: none; may proceed in parallel with P3-01.
 
-- [ ] **P3-03 — Rate-cache lifecycle** · Estimate: 350–700 lines
+- [x] **P3-03 — Rate-cache lifecycle** · Estimate: 350–700 lines
   - Implement current-date Redis caching and historical PostgreSQL positive/negative caching, applying the TTL and requested-date rules in System Design §8.
   - Test cache hits, expiry, provider-scope isolation, confirmed misses, and previous-day lookups as separate keys; technical failures must not become negative-cache entries.
+  - Implemented: exact-scope Redis entries for current-date rates/misses with configurable one-hour TTL, historical PostgreSQL freshness/negative-cache TTL policy, and cache lifecycle tests for expiry and date/provider isolation.
   - Depends on: P3-01.
 
 - [ ] **P3-04 — Rate resolution and queued lookup** · Estimate: 500–900 lines
