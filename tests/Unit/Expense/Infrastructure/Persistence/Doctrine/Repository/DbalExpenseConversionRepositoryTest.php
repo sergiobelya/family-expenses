@@ -16,6 +16,7 @@ use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -51,8 +52,10 @@ final class DbalExpenseConversionRepositoryTest extends TestCase
                     && $parameters['version'] === 1
                     && $parameters['supersedes_conversion_id'] === null
                     && $parameters['exchange_rate_id'] === null
+                    && $parameters['provider_fallback_used'] === false
                     && $parameters['rate_type'] === 'automatic',
                 ),
+                ['provider_fallback_used' => ParameterType::BOOLEAN],
             )
             ->willReturn(1);
 

@@ -17,6 +17,7 @@ use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
 
@@ -200,6 +201,7 @@ final readonly class DbalExpenseConversionRepository implements ExpenseConversio
                     ? null
                     : (string) $conversion->getSupersedesConversionId(),
             ],
+            ['provider_fallback_used' => ParameterType::BOOLEAN],
         );
     }
 
