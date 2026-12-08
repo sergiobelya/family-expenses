@@ -39,7 +39,7 @@ final class Version20261208155500 extends AbstractMigration
             . 'CONSTRAINT chk_expense_conversions_distinct_currencies CHECK (source_currency <> target_currency), '
             . 'CONSTRAINT chk_expense_conversions_positive_rate CHECK (rate_used > 0), '
             . "CONSTRAINT chk_expense_conversions_rate_type CHECK (rate_type IN ('automatic', 'manual')), "
-            . "CONSTRAINT chk_expense_conversions_positive_amount CHECK (converted_amount ~ '^[0-9]+$' AND converted_amount ~ '[1-9]'), "
+            . "CONSTRAINT chk_expense_conversions_non_negative_amount CHECK (converted_amount ~ '^[0-9]+$'), "
             . 'CONSTRAINT chk_expense_conversions_positive_version CHECK (version > 0), '
             . 'CONSTRAINT chk_expense_conversions_supersession_time CHECK (superseded_at IS NULL OR superseded_at >= calculated_at), '
             . 'CONSTRAINT chk_expense_conversions_not_self_superseding CHECK (supersedes_conversion_id IS NULL OR supersedes_conversion_id <> id), '

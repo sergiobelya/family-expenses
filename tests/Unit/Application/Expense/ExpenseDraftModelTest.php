@@ -3,9 +3,13 @@
 namespace App\Tests\Unit\Application\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
+use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
+use App\Expense\Application\Draft\ExpenseConversionDraft;
+use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
@@ -19,6 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ExpenseDraft::class)]
+#[CoversClass(ExpenseConversionDraft::class)]
 #[CoversClass(ExpenseDraftInteractionState::class)]
 #[CoversClass(ExpenseDraftSerializer::class)]
 final class ExpenseDraftModelTest extends TestCase
@@ -136,6 +141,32 @@ final class ExpenseDraftModelTest extends TestCase
         self::assertSame(789, $restoredInteraction->cardMessageId);
         self::assertSame(4, $restoredDraft->persistenceRevision);
         self::assertSame(2, $restoredInteraction->persistenceRevision);
+    }
+
+    public function testSerializerPersistsRateLookupTimezone(): void
+    {
+        $date = new DateTimeImmutable('2026-12-07', new \DateTimeZone('UTC'));
+        $draft = ExpenseDraft::createNew(UserId::generate(), FamilyId::generate(), $date);
+        $draft->setPurchaseDate($date);
+        $draft->setConversionDraft(new ExpenseConversionDraft(
+            sourceCurrency: CurrencyCode::fromString('PLN'),
+            targetCurrency: CurrencyCode::fromString('USD'),
+            purchaseDate: $date,
+            requestedProvider: 'nbp',
+            draftRevision: $draft->revision,
+            lookupStatus: ExpenseConversionLookupStatus::LOOKING_UP,
+            lookupIdempotencyKey: 'lookup-key',
+            requestedTimezone: Timezone::fromString('Europe/Warsaw'),
+            lookupAttempt: 2,
+        ));
+
+        $serializer = new ExpenseDraftSerializer();
+        $payload = $serializer->serialize($draft, null, 0, null);
+        $restoredDraft = $serializer->deserializeDraft($payload);
+
+        self::assertNotNull($restoredDraft);
+        self::assertSame('Europe/Warsaw', (string) $restoredDraft->conversionDraft?->requestedTimezone);
+        self::assertSame(2, $restoredDraft->conversionDraft?->lookupAttempt);
     }
 
     public function testSerializerReadsLegacyFlatPayloadAndAllowsMissingInteraction(): void

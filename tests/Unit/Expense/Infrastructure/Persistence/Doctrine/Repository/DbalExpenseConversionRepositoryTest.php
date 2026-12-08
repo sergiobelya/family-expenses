@@ -16,6 +16,7 @@ use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
 final class DbalExpenseConversionRepositoryTest extends TestCase
@@ -222,7 +223,10 @@ final class DbalExpenseConversionRepositoryTest extends TestCase
 
     private function repository(Connection $connection): ExpenseConversionRepositoryInterface
     {
-        return new DbalExpenseConversionRepository($connection);
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('flush');
+
+        return new DbalExpenseConversionRepository($connection, $entityManager);
     }
 
     private function createConversion(

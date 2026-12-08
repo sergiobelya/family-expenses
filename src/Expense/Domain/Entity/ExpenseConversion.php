@@ -208,7 +208,7 @@ final class ExpenseConversion
 
     public function getConvertedAmount(): MoneyAmount
     {
-        return MoneyAmount::fromMinorUnits($this->convertedAmount, $this->targetCurrency);
+        return MoneyAmount::fromMinorUnitsAllowZero($this->convertedAmount, $this->targetCurrency);
     }
 
     public function getCalculatedAt(): DateTimeImmutable

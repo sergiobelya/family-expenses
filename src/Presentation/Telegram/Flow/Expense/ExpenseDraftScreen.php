@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Domain\Entity\ExpenseStore;
@@ -12,11 +13,13 @@ use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
-use IntlDateFormatter;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ExpenseDraftScreen
 {
+    private ExpenseConversionReviewPresenter $reviewPresenter;
+    private ExpenseDraftCalendarPresenter $calendarPresenter;
+
     public function __construct(
         private ExpenseCardRenderer $cardRenderer,
         private ExpenseDraftCallbackData $callbackData,
@@ -24,7 +27,18 @@ final readonly class ExpenseDraftScreen
         private TranslatorInterface $translator,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private MoneyAmountFormatter $amountFormatter,
-    ) {}
+        private ?ExpenseConversionReviewAction $conversionReviewAction = null,
+        ?ExpenseConversionCalculator $conversionCalculator = null,
+    ) {
+        $this->reviewPresenter = new ExpenseConversionReviewPresenter(
+            $callbackData,
+            $translator,
+            $amountFormatter,
+            $conversionReviewAction,
+            $conversionCalculator ?? new ExpenseConversionCalculator(),
+        );
+        $this->calendarPresenter = new ExpenseDraftCalendarPresenter($callbackData, $translator);
+    }
 
     public function renderDraft(
         TelegramFamilyMemberContext $context,
@@ -156,84 +170,51 @@ final readonly class ExpenseDraftScreen
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         ?int $messageId,
+        ?string $errorKey = null,
     ): int {
-        $buttons = [
-            ['text' => $this->trans('expense.add.review.confirm', $context), 'callback' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_CONFIRM)],
-            ['text' => $this->trans('expense.add.review.edit_store', $context), 'callback' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_EDIT_STORE)],
-            ['text' => $this->trans('expense.add.review.edit_amount', $context), 'callback' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_EDIT_AMOUNT)],
-            ['text' => $this->trans('expense.add.review.edit_category', $context), 'callback' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_EDIT_CATEGORY)],
-            ['text' => $this->trans('expense.add.review.edit_date', $context), 'callback' => $this->callbackData->forDraftSession($draftSession, CallbackActions::EXPENSE_EDIT_DATE)],
-        ];
-        return $this->renderFlowStep($context, $draftSession, $messageId, $this->trans('expense.add.review.prompt', $context), $buttons);
+        $presentation = $this->reviewPresenter->review($context, $draftSession);
+
+        return $this->renderFlowStep(
+            $context,
+            $draftSession,
+            $messageId,
+            $presentation->prompt,
+            $presentation->buttons,
+            $errorKey,
+        );
+    }
+
+    public function renderRatePrompt(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        ?int $messageId,
+        ?string $errorKey = null,
+    ): int {
+        $presentation = $this->reviewPresenter->ratePrompt($context, $session);
+
+        return $this->renderFlowStep(
+            $context,
+            $session,
+            $messageId,
+            $presentation->prompt,
+            $presentation->buttons,
+            $errorKey,
+        );
     }
 
     public function renderDatePrompt(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, ?int $messageId, ?string $errorKey = null, ?string $errorText = null): int
     {
-        $month = $this->selectedCalendarMonth($context, $session);
-        $buttons = $this->calendarButtons($context, $session, $month);
-        return $this->renderFlowStep($context, $session, $messageId, $this->trans('expense.add.date.entry_prompt', $context), $buttons, $errorKey, $errorText);
-    }
+        $presentation = $this->calendarPresenter->present($context, $session);
 
-    private function selectedCalendarMonth(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): \DateTimeImmutable
-    {
-        $timezone = $context->activeFamily->getTimezone()->toDateTimeZone();
-        $defaultMonth = ($session->draft->purchaseDate ?? new \DateTimeImmutable('today', $timezone))->setTimezone($timezone)->modify('first day of this month');
-        $monthValue = str_starts_with($session->interaction->returnStep ?? '', 'date:')
-            ? substr((string) $session->interaction->returnStep, 5)
-            : $defaultMonth->format('Ym');
-
-        return \DateTimeImmutable::createFromFormat('!Ym', $monthValue, $timezone) ?: $defaultMonth;
-    }
-
-    /**
-     * @return list<array{text: string, callback: string, row: int}>
-     * @throws \DateMalformedStringException
-     */
-    private function calendarButtons(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, \DateTimeImmutable $month): array
-    {
-        $timezone = $month->getTimezone();
-        $previousMonth = $month->modify('-1 month');
-        $nextMonth = $month->modify('+1 month');
-        $buttons = [
-            ['text' => '‹ ' . $this->formatCalendarMonth($previousMonth, $context), 'callback' => $this->callbackData->forDraftSession($session, 'm:' . $previousMonth->format('Ym')), 'row' => 0],
-            ['text' => $this->formatCalendarMonth($month, $context), 'callback' => $this->callbackData->forDraftSession($session, 'm:' . $month->format('Ym')), 'row' => 0],
-            ['text' => $this->formatCalendarMonth($nextMonth, $context) . ' ›', 'callback' => $this->callbackData->forDraftSession($session, 'm:' . $nextMonth->format('Ym')), 'row' => 0],
-        ];
-        $days = (int) $month->format('t');
-        $weekdayOffset = (int) $month->format('N') - 1;
-        for ($blank = 0; $blank < $weekdayOffset; $blank++) {
-            $buttons[] = ['text' => '·', 'callback' => $this->callbackData->forDraftSession($session, 'm:' . $month->format('Ym')), 'row' => 1];
-        }
-        for ($day = 1; $day <= $days; $day++) {
-            $date = $month->setDate((int) $month->format('Y'), (int) $month->format('m'), $day);
-            if ($date > new \DateTimeImmutable('today', $timezone) || $date < new \DateTimeImmutable('2020-01-01', $timezone)) {
-                continue;
-            }
-            $row = 1 + intdiv($weekdayOffset + $day - 1, 7);
-            $buttons[] = ['text' => (string) $day, 'callback' => $this->callbackData->forDraftSession($session, 'd:' . $date->format('Ymd')), 'row' => $row];
-        }
-        $buttons = [...$buttons,
-            ['text' => $this->trans('expense.add.date_picker.today', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_DATE_TODAY), 'row' => 7],
-            ['text' => $this->trans('expense.add.date_picker.yesterday', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_DATE_YESTERDAY), 'row' => 7],
-            ['text' => $this->trans('expense.add.date_picker.type_date', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_DATE_TYPE), 'row' => 8],
-            ['text' => $this->trans('expense.add.date_picker.back_to_review', $context), 'callback' => $this->callbackData->forDraftSession($session, CallbackActions::EXPENSE_BACK), 'row' => 8],
-        ];
-        return $buttons;
-    }
-
-    private function formatCalendarMonth(\DateTimeImmutable $date, TelegramFamilyMemberContext $context): string
-    {
-        $formatter = new IntlDateFormatter(
-            $context->language,
-            IntlDateFormatter::NONE,
-            IntlDateFormatter::NONE,
-            $date->getTimezone()->getName(),
-            IntlDateFormatter::GREGORIAN,
-            'MMM yyyy',
+        return $this->renderFlowStep(
+            $context,
+            $session,
+            $messageId,
+            $presentation->prompt,
+            $presentation->buttons,
+            $errorKey,
+            $errorText,
         );
-        $formatted = $formatter->format($date);
-
-        return $formatted === false ? $date->format('Y-m') : $formatted;
     }
 
     public function showExpired(

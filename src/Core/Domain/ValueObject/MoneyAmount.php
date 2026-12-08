@@ -43,9 +43,9 @@ final readonly class MoneyAmount
     /**
      * @throws InvalidValueException if the amount is zero or negative
      */
-    public function __construct(Money $money)
+    public function __construct(Money $money, bool $allowZero = false)
     {
-        if (!$money->isPositive()) {
+        if ($money->isNegative() || (!$allowZero && !$money->isPositive())) {
             throw new InvalidValueException(ErrorType::MONEY_AMOUNT_NOT_POSITIVE);
         }
         $this->money = $money;
@@ -148,6 +148,28 @@ final readonly class MoneyAmount
         }
 
         return new self($money);
+    }
+
+    /**
+     * Create a non-negative amount for conversion results that round to zero minor units.
+     *
+     * @throws InvalidValueException if the amount is not a non-negative integer
+     */
+    public static function fromMinorUnitsAllowZero(string $amountInMinorUnits, CurrencyCode $currency): self
+    {
+        if (preg_match('/^[0-9]+$/D', $amountInMinorUnits) !== 1) {
+            throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
+        }
+
+        try {
+            /** @var numeric-string&non-empty-string $numericAmount */
+            $numericAmount = $amountInMinorUnits;
+            $money = new Money($numericAmount, $currency->toMoneyCurrency());
+        } catch (\InvalidArgumentException|\ValueError) {
+            throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
+        }
+
+        return new self($money, allowZero: true);
     }
 
     /**

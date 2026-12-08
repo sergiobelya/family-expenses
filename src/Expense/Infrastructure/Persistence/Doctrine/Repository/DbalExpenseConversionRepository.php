@@ -17,11 +17,15 @@ use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
 
 final readonly class DbalExpenseConversionRepository implements ExpenseConversionRepositoryInterface
 {
-    public function __construct(private Connection $connection) {}
+    public function __construct(
+        private Connection $connection,
+        private EntityManagerInterface $entityManager,
+    ) {}
 
     #[\Override]
     public function findLatestApplicable(
@@ -54,6 +58,8 @@ final readonly class DbalExpenseConversionRepository implements ExpenseConversio
     #[\Override]
     public function saveNewVersion(ExpenseConversion $conversion): ExpenseConversion
     {
+        $this->entityManager->flush();
+
         return $this->connection->transactional(function () use ($conversion): ExpenseConversion {
             $this->lockExpense($conversion->getFamilyId(), $conversion->getExpenseId());
 

@@ -57,10 +57,11 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: versioned conversion entity with exact rate/amount snapshots and provider provenance, family-scoped DBAL persistence with atomic replacement/supersession, XML mapping, and PostgreSQL constraints.
   - Depends on: P3-01.
 
-- [ ] **P3-06 — Add Expense conversion flow** · Estimate: 500–900 lines
+- [x] **P3-06 — Add Expense conversion flow** · Estimate: 500–900 lines
   - Complete AE-10/AE-12 conversion review: use an immediate rate-cache hit, queue a lookup on a miss, allow manual rate or save without conversion, and skip conversion when source and reporting currencies match.
   - Persist an accepted conversion atomically with the expense and allocations; revalidate draft revision and the reporting-currency snapshot before save.
   - Cover automatic, manual, unavailable, technical-failure, stale-result, and same-currency paths.
+  - Implemented: AE-10/AE-12 review with cache-first queued rate resolution, manual-rate and explicit save-without-conversion choices, exact-decimal rounding, revision/settings revalidation, and atomic expense/conversion persistence; review outcomes refresh on the next draft interaction.
   - Depends on: P3-04a, P3-05.
 
 - [ ] **P3-07 — Saved conversion on expense details** · Estimate: 200–400 lines

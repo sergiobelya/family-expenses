@@ -71,6 +71,9 @@ services:
     App\Currency\Application\Cache\CurrentDateRateCacheInterface:
         alias: App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache
 
+    App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface:
+        alias: App\Currency\Application\RateResolution\ExchangeRateResolutionService
+
     App\Currency\Application\Cache\ExchangeRateCacheLifecycle:
         arguments:
             $currentDateTtlSeconds: '%app.currency.rate_cache.current_date_ttl_seconds%'

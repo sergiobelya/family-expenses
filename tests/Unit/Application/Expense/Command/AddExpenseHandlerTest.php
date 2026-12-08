@@ -10,26 +10,35 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
+use App\Core\Domain\ValueObject\Timezone;
+use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Currency\Domain\Entity\ExchangeRate;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\AddExpenseHandler;
 use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Entity\ExpenseAllocation;
 use App\Expense\Domain\Entity\ExpenseCategory;
 use App\Expense\Domain\Entity\ExpenseStore;
+use App\Expense\Domain\Entity\ExpenseConversion;
 use App\Expense\Domain\Exception\CategoryNotFoundException;
 use App\Expense\Domain\Exception\StoreNotFoundException;
 use App\Expense\Domain\Repository\CategoryRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface;
 use App\Expense\Domain\Repository\StoreRepositoryInterface;
 use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 use DateTimeImmutable;
 use DateTimeZone;
+use App\Family\Domain\Entity\Family;
+use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -42,10 +51,13 @@ final class AddExpenseHandlerTest extends TestCase
     private StoreRepositoryInterface&MockObject $storeRepository;
     private CategoryRepositoryInterface&MockObject $categoryRepository;
     private ExpenseSaveAttemptRepositoryInterface&MockObject $saveAttemptRepository;
+    private ExpenseConversionRepositoryInterface&MockObject $conversionRepository;
+    private FamilyRepositoryInterface&MockObject $familyRepository;
     private MockObject $authorization;
     private AddExpenseHandler $handler;
 
     private FamilyId $familyId;
+    private Family $familyEntity;
     private UserId $userId;
     private StoreId $storeId;
     private CategoryId $categoryId;
@@ -55,10 +67,19 @@ final class AddExpenseHandlerTest extends TestCase
     #[\Override]
     protected function setUp(): void
     {
+        $this->familyId = FamilyId::generate();
+        $this->userId = UserId::generate();
+        $this->storeId = StoreId::generate();
+        $this->categoryId = CategoryId::generate();
+        $this->familyEntity = $this->family('PLN');
         $this->expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);
         $this->storeRepository = $this->createMock(StoreRepositoryInterface::class);
         $this->categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
         $this->saveAttemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
+        $this->conversionRepository = $this->createMock(ExpenseConversionRepositoryInterface::class);
+        $this->familyRepository = $this->createMock(FamilyRepositoryInterface::class);
+        $this->familyRepository->method('findReportingCurrencyForExpenseWrite')
+            ->willReturnCallback(fn(): CurrencyCode => $this->familyEntity->getReportingCurrency());
         $this->authorization = $this->createMock(ExpenseAuthorizationService::class);
 
         $this->handler = new AddExpenseHandler(
@@ -69,12 +90,10 @@ final class AddExpenseHandlerTest extends TestCase
             new ExpenseAllocationCountValidator(),
             $this->authorization,
             $this->saveAttemptRepository,
+            $this->conversionRepository,
+            $this->familyRepository,
+            new ExpenseConversionCalculator(),
         );
-
-        $this->familyId = FamilyId::generate();
-        $this->userId = UserId::generate();
-        $this->storeId = StoreId::generate();
-        $this->categoryId = CategoryId::generate();
 
         $this->store = new ExpenseStore($this->storeId, 'Aldi', $this->familyId);
         $this->category = new ExpenseCategory($this->categoryId, 'Food', $this->familyId);
@@ -116,6 +135,146 @@ final class AddExpenseHandlerTest extends TestCase
         $this->assertSame($this->userId, $expense->getAuthorUserId());
         $this->assertSame('Aldi', $expense->getStore()->getName());
         $this->assertCount(1, $expense->getAllocations());
+    }
+
+    #[Test]
+    public function testPersistsManualConversionWithExpense(): void
+    {
+        $this->familyEntity = $this->family('USD');
+        $this->storeRepository->method('findById')->willReturn($this->store);
+        $this->categoryRepository->method('findById')->willReturn($this->category);
+        $this->expenseRepository->expects(self::once())->method('save')->with(self::isInstanceOf(Expense::class));
+        $this->conversionRepository->expects(self::once())
+            ->method('saveNewVersion')
+            ->with(self::callback(static function ($conversion): bool {
+                return (string) $conversion->getSourceCurrency() === 'PLN'
+                    && (string) $conversion->getTargetCurrency() === 'USD'
+                    && $conversion->getConvertedAmount()->toDecimalString() === '404.01'
+                    && (string) $conversion->getRateUsed() === '4.02'
+                    && $conversion->getRateType()->value === 'manual';
+            }))
+            ->willReturnCallback(static fn(ExpenseConversion $conversion): ExpenseConversion => $conversion);
+
+        $purchaseDate = new DateTimeImmutable('2026-01-15 00:00:00', new DateTimeZone('UTC'));
+        $conversion = ExpenseConversionSnapshot::manual(
+            CurrencyCode::fromString('PLN'),
+            CurrencyCode::fromString('USD'),
+            ExchangeRateValue::fromString('4.02'),
+            $purchaseDate,
+        );
+        $command = new AddExpenseCommand(
+            familyId: $this->familyId,
+            userId: $this->userId,
+            storeId: $this->storeId,
+            amount: '100.50',
+            currency: 'PLN',
+            allocations: [new AllocationItem($this->categoryId, '100.50')],
+            purchaseDate: $purchaseDate,
+            conversion: $conversion,
+        );
+
+        $expense = ($this->handler)($command);
+
+        self::assertSame($this->familyId, $expense->getFamilyId());
+    }
+
+    #[Test]
+    public function testPersistsAutomaticConversionWithExpense(): void
+    {
+        $this->familyEntity = $this->family('USD');
+        $this->storeRepository->method('findById')->willReturn($this->store);
+        $this->categoryRepository->method('findById')->willReturn($this->category);
+        $date = new DateTimeImmutable('2026-01-15', new DateTimeZone('UTC'));
+        $rate = ExchangeRate::create(
+            CurrencyCode::fromString('PLN'),
+            CurrencyCode::fromString('USD'),
+            ExchangeRateValue::fromString('0.25'),
+            $date,
+            $date,
+            null,
+            'nbp',
+            'frankfurter',
+            $date,
+        );
+        $snapshot = ExpenseConversionSnapshot::automatic($rate, $date, 'nbp', false, true);
+        $this->conversionRepository->expects(self::once())
+            ->method('saveNewVersion')
+            ->with(self::callback(static fn(ExpenseConversion $conversion): bool
+                => $conversion->getRateType()->value === 'automatic'
+                    && $conversion->getExchangeRateId() !== null
+                    && $conversion->getConvertedAmount()->toDecimalString() === '25.13'))
+            ->willReturnCallback(static fn(ExpenseConversion $conversion): ExpenseConversion => $conversion);
+
+        ($this->handler)(new AddExpenseCommand(
+            familyId: $this->familyId,
+            userId: $this->userId,
+            storeId: $this->storeId,
+            amount: '100.50',
+            currency: 'PLN',
+            allocations: [new AllocationItem($this->categoryId, '100.50')],
+            purchaseDate: $date,
+            conversion: $snapshot,
+            conversionRequestedProvider: 'nbp',
+        ));
+    }
+
+    #[Test]
+    public function testRejectsConversionWhenReportingCurrencyChanged(): void
+    {
+        $this->familyEntity = $this->family('EUR');
+        $conversion = ExpenseConversionSnapshot::manual(
+            CurrencyCode::fromString('PLN'),
+            CurrencyCode::fromString('USD'),
+            ExchangeRateValue::fromString('4.02'),
+            new DateTimeImmutable('2026-01-15', new DateTimeZone('UTC')),
+        );
+        $this->conversionRepository->expects(self::never())->method('saveNewVersion');
+
+        try {
+            ($this->handler)(new AddExpenseCommand(
+                familyId: $this->familyId,
+                userId: $this->userId,
+                storeId: $this->storeId,
+                amount: '100.50',
+                currency: 'PLN',
+                allocations: [new AllocationItem($this->categoryId, '100.50')],
+                purchaseDate: new DateTimeImmutable('2026-01-15', new DateTimeZone('UTC')),
+                conversion: $conversion,
+            ));
+            self::fail('Expected a reporting-currency change to reject the conversion.');
+        } catch (\App\Expense\Domain\Exception\InvalidExpenseConversionException $exception) {
+            self::assertSame(
+                \App\Expense\Domain\Exception\ExpenseConversionValidationError::REPORTING_CURRENCY_CHANGED,
+                $exception->reason,
+            );
+        }
+    }
+
+    #[Test]
+    public function testRequiresExplicitRateOrSkipWhenCurrenciesDiffer(): void
+    {
+        $this->familyEntity = $this->family('USD');
+
+        try {
+            ($this->handler)($this->createValidCommand());
+            self::fail('Expected conversion to be required for different currencies.');
+        } catch (\App\Expense\Domain\Exception\InvalidExpenseConversionException $exception) {
+            self::assertSame(
+                \App\Expense\Domain\Exception\ExpenseConversionValidationError::RATE_REQUIRED,
+                $exception->reason,
+            );
+        }
+    }
+
+    private function family(string $reportingCurrency): Family
+    {
+        return Family::create(
+            'Test family',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('PLN'),
+            CurrencyCode::fromString($reportingCurrency),
+            id: $this->familyId,
+        );
     }
 
     #[Test]

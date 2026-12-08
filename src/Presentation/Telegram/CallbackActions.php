@@ -191,6 +191,9 @@ final readonly class CallbackActions
     // Review (AE-10)
     public const string EXPENSE_CONFIRM = 'exp:confirm';
     public const string EXPENSE_CONFIRM_NO_CONVERSION = 'exp:confirm:no-conv';
+    public const string EXPENSE_EDIT_RATE = 'exp:edit:rate';
+    public const string EXPENSE_RATE_USE_AUTOMATIC = 'exp:rate:auto';
+    public const string EXPENSE_RATE_RETRY = 'exp:rate:retry';
     public const string EXPENSE_EDIT_STORE = 'exp:edit:store';
     public const string EXPENSE_EDIT_AMOUNT = 'exp:edit:amount';
     public const string EXPENSE_EDIT_CATEGORY = 'exp:edit:category';

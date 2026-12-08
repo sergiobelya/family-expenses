@@ -14,6 +14,9 @@ use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
+use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Currency\Application\RateResolution\ExchangeRateResolution;
+use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
@@ -38,6 +41,8 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftReplyKeyboardUpdater;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen;
+use App\Presentation\Telegram\Flow\Expense\ExpenseConversionReviewAction;
+use App\Presentation\Telegram\Flow\Expense\ExpenseConversionReviewStateStore;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftSession;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryDetailsOpenerInterface;
@@ -753,6 +758,16 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $this->createMock(ExpenseAuthorizationService::class),
             $saveAttemptRepository ?? $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
+        $rateResolution = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $rateResolution->method('request')->willReturn(
+            ExchangeRateResolution::unavailable(new \DateTimeImmutable('2026-01-01', new \DateTimeZone('UTC'))),
+        );
+        $conversionCalculator = new ExpenseConversionCalculator();
+        $conversionReviewAction = new ExpenseConversionReviewAction(
+            $rateResolution,
+            new ExpenseConversionReviewStateStore($draftService, $interactionRepository),
+            $this->createMock(\Psr\Log\LoggerInterface::class),
+        );
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter()),
             $callbackData,
@@ -760,6 +775,8 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $translator,
             $this->createMock(MessageBusDispatcherInterface::class),
             new MoneyAmountFormatter(),
+            $conversionReviewAction,
+            $conversionCalculator,
         );
         $stepRouter = new AddExpenseStepRouter($steps);
         $saveScreen = ExpenseSaveScreenFactory::create($screen, $telegram, $translator);

@@ -11,7 +11,7 @@ use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use LogicException;
 
-final readonly class ExchangeRateResolutionService
+final readonly class ExchangeRateResolutionService implements ExchangeRateResolutionRequestInterface
 {
     public function __construct(
         private FamilyRepositoryInterface $familyRepository,
@@ -20,6 +20,7 @@ final readonly class ExchangeRateResolutionService
         private AsyncCommandQueueInterface $commandQueue,
     ) {}
 
+    #[\Override]
     public function request(ExchangeRateLookupRequest $request): ExchangeRateResolution
     {
         $family = $this->authorizedFamily($request);

@@ -145,7 +145,7 @@ This table stores only confirmed absence for requested dates of yesterday or ear
 - `requested_provider` (the family's configured provider used for the first lookup; nullable when no provider was requested or for a fully manual rate)
 - `provider_fallback_used` (whether the broader-source availability fallback supplied this automatic rate)
 - `rate_type` (automatic/manual)
-- `converted_amount`
+- `converted_amount` (non-negative integer string in target-currency minor units; zero is valid when a positive conversion rounds to zero at the target currency precision)
 - `calculated_at`
 - `version` (positive, sequential per expense and target currency)
 - `supersedes_conversion_id` (nullable self-reference to the previous version)

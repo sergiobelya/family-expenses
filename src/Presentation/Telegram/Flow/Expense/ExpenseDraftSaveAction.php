@@ -5,16 +5,16 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AddExpenseCommand;
-use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\Command\FailExpenseSaveAttemptCommand;
-use App\Expense\Application\Command\PrepareExpenseSaveAttemptCommand;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseDraftService;
-use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Exception\CategoryNotFoundException;
+use App\Expense\Domain\Exception\ExpenseConversionValidationError;
+use App\Expense\Domain\Exception\InvalidExpenseConversionException;
 use App\Expense\Domain\Exception\StoreNotFoundException;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\CallbackActions;
@@ -22,6 +22,7 @@ use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Throwable;
 
 final readonly class ExpenseDraftSaveAction
@@ -33,6 +34,8 @@ final readonly class ExpenseDraftSaveAction
         private ExpenseAmountScreen $amountScreen,
         private ExpenseCategoryPickerScreen $categoryScreen,
         private ExpenseDraftService $draftService,
+        private ExpenseDraftSaveChoiceSelector $saveChoiceSelector,
+        private ExpenseDraftSaveCommandDispatcher $saveCommandDispatcher,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionRepository,
         private MessageBusDispatcherInterface $messageBus,
         private CoreExceptionMapper $exceptionMapper,
@@ -40,19 +43,19 @@ final readonly class ExpenseDraftSaveAction
         private LoggerInterface $logger,
     ) {}
 
-    public function save(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
-    {
-        $draft = $session->draft;
-        $storeId = $draft->storeId;
-        $amount = $draft->amount;
-        $currency = $draft->currency;
-        $purchaseDate = $draft->purchaseDate;
-        if ($storeId === null || $amount === null || $currency === null || $purchaseDate === null || $draft->categoryAllocations === []) {
+    public function save(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        ?bool $saveWithoutConversion = null,
+    ): void {
+        $choice = $this->saveChoiceSelector->select($context, $session, $saveWithoutConversion);
+        if ($choice === null) {
             $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
             return;
         }
+        $session->draft->setSaveWithoutConversion($choice->saveWithoutConversion);
         $this->persistSavingState($context, $session);
-        $this->dispatchSave($context, $session, $storeId, $amount, $currency, $purchaseDate);
+        $this->dispatchSave($context, $session, $choice);
     }
 
     private function persistSavingState(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
@@ -66,82 +69,25 @@ final readonly class ExpenseDraftSaveAction
     private function dispatchSave(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
-        StoreId $storeId,
-        string $amount,
-        string $currency,
-        DateTimeImmutable $purchaseDate,
+        ExpenseDraftSaveChoice $choice,
     ): void {
-        $allocations = $this->allocationItems($session);
         $attemptPrepared = false;
         try {
-            $this->prepareSaveAttempt($context, $session, $storeId, $amount, $currency, $purchaseDate, $allocations);
+            $this->saveCommandDispatcher->prepare($context, $session, $choice);
             $attemptPrepared = true;
-            $this->dispatchAddExpense($context, $session, $storeId, $amount, $currency, $purchaseDate, $allocations);
-            $session->draft->setStatus(ExpenseDraftStatus::SAVED);
-            $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
+            $this->saveCommandDispatcher->dispatch($context, $session, $choice);
+            $this->completeSuccessfulSave($context, $session);
         } catch (Throwable $exception) {
             $this->handleSaveFailure($context, $session, $attemptPrepared, $exception);
         }
     }
 
-    /**
-     * @return list<AllocationItem>
-     */
-    private function allocationItems(ExpenseDraftSession $session): array
+    private function completeSuccessfulSave(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
-        return array_map(
-            static fn(ExpenseAllocationData $item): AllocationItem => new AllocationItem($item->categoryId, $item->amount),
-            $session->draft->categoryAllocations,
-        );
+        $session->draft->setStatus(ExpenseDraftStatus::SAVED);
+        $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
     }
 
-    /**
-     * @param list<AllocationItem> $allocations
-     */
-    private function prepareSaveAttempt(
-        TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $session,
-        StoreId $storeId,
-        string $amount,
-        string $currency,
-        DateTimeImmutable $purchaseDate,
-        array $allocations,
-    ): void {
-        $this->messageBus->dispatchCommand(new PrepareExpenseSaveAttemptCommand(
-            familyId: $context->activeFamily->getId(),
-            userId: $context->user->getId(),
-            storeId: $storeId,
-            amount: $amount,
-            currency: $currency,
-            allocations: $allocations,
-            purchaseDate: $purchaseDate,
-            idempotencyKey: $session->draft->idempotencyKey,
-        ));
-    }
-
-    /**
-     * @param list<AllocationItem> $allocations
-     */
-    private function dispatchAddExpense(
-        TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $session,
-        StoreId $storeId,
-        string $amount,
-        string $currency,
-        DateTimeImmutable $purchaseDate,
-        array $allocations,
-    ): void {
-        $this->messageBus->dispatchCommand(new AddExpenseCommand(
-            familyId: $context->activeFamily->getId(),
-            userId: $context->user->getId(),
-            storeId: $storeId,
-            amount: $amount,
-            currency: $currency,
-            allocations: $allocations,
-            purchaseDate: $purchaseDate,
-            idempotencyKey: $session->draft->idempotencyKey,
-        ));
-    }
 
     private function handleSaveFailure(
         TelegramFamilyMemberContext $context,
@@ -149,12 +95,15 @@ final readonly class ExpenseDraftSaveAction
         bool $attemptPrepared,
         Throwable $exception,
     ): void {
+        $exception = $this->unwrapHandlerException($exception);
         if ($exception instanceof StoreNotFoundException) {
             $this->handleDefiniteRejection($context, $session, $attemptPrepared, ExpenseDraftStep::STORE, 'expense.add.store.unavailable_generic');
         } elseif ($exception instanceof CategoryNotFoundException) {
             $this->handleDefiniteRejection($context, $session, $attemptPrepared, ExpenseDraftStep::CATEGORY, 'expense.add.category.unavailable_generic');
         } elseif ($exception instanceof InvalidValueException) {
             $this->handleInvalidValue($context, $session, $attemptPrepared, $exception);
+        } elseif ($exception instanceof InvalidExpenseConversionException) {
+            $this->handleConversionRejection($context, $session, $attemptPrepared, $exception);
         } elseif ($exception instanceof NotFamilyMemberException) {
             $this->draftService->discardAfterMembershipLoss($session->draft, $context->user->getId(), $context->activeFamily->getId());
             $session->draft->setStatus(ExpenseDraftStatus::DISCARDED);
@@ -164,6 +113,46 @@ final readonly class ExpenseDraftSaveAction
             $session->draft->setStatus(ExpenseDraftStatus::SAVE_UNKNOWN);
             $session->interaction->setCardMessage($this->saveScreen->showSaveUnknown($context, $session));
         }
+    }
+
+    private function unwrapHandlerException(Throwable $exception): Throwable
+    {
+        while ($exception instanceof HandlerFailedException) {
+            $wrapped = $exception->getWrappedExceptions();
+            if ($wrapped === []) {
+                break;
+            }
+            $exception = reset($wrapped);
+        }
+
+        return $exception;
+    }
+
+    private function handleConversionRejection(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        bool $attemptPrepared,
+        InvalidExpenseConversionException $exception,
+    ): void {
+        if (!$this->markAttemptFailed($context, $session, $attemptPrepared)) {
+            return;
+        }
+
+        $session->draft->setStatus(ExpenseDraftStatus::ACTIVE);
+        $session->draft->setConversionDraft(null);
+        $session->draft->setSaveWithoutConversion(false);
+        $session->interaction->setStep(ExpenseDraftStep::REVIEW);
+        $errorKey = match ($exception->reason) {
+            ExpenseConversionValidationError::REPORTING_CURRENCY_CHANGED => 'expense.add.review.reporting_currency_changed',
+            ExpenseConversionValidationError::RATE_REQUIRED => 'expense.add.review.rate_required',
+            default => 'expense.add.review.conversion_invalid',
+        };
+        $session->interaction->setCardMessage($this->screen->renderReviewSummary(
+            $context,
+            $session,
+            $session->interaction->cardMessageId,
+            $errorKey,
+        ));
     }
 
 

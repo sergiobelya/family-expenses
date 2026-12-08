@@ -452,9 +452,9 @@ The review card shows every field. The conversion block and rate lookup appear o
 | Looking up | `conversion.loading` | 💱 Checking the exchange rate… |
 | Automatic rate found | `conversion.automatic` | 💱 ≈ {converted} {reporting_currency} · rate {rate} ({source}, {rate_date}). Provider rates are reference rates and may differ from your bank's. |
 | Automatic rate found via provider fallback | `conversion.automatic_fallback` | 💱 ≈ {converted} {reporting_currency} · rate {rate} ({source}, {rate_date}; fallback without {configured_provider}). |
-| Manual rate | `conversion.manual` | 💱 {converted} {reporting_currency} · manual rate {rate}. |
-| No rate available | `conversion.unavailable` | ⚠️ No exchange rate is available for {source}→{target} on {date}. You can save the expense without conversion (reports will mark it as not converted) or enter a rate manually. |
-| Lookup failed | `conversion.failed` | ⚠️ I couldn't get the exchange rate right now. You can enter a rate manually or save without conversion. |
+| Manual rate | `conversion.manual` | ✍️ Manual rate {rate} · rate date {rate_date} · ≈ {converted}. |
+| No rate available | `conversion.unavailable` | ⚠️ No rate is available for this date. Enter a manual rate or save without conversion. |
+| Lookup failed | `conversion.failed` | ⚠️ The rate service could not be reached. This is not a confirmed missing rate; tap Retry rate lookup, enter a manual rate, or save without conversion. |
 | Reporting currency changed | `conversion.reporting_changed` | The family reporting currency changed to {reporting_currency}. Please review the conversion. |
 
 **Controls**
@@ -468,12 +468,13 @@ The review card shows every field. The conversion block and rate lookup appear o
 | `🏷 Category` | `btn.edit_category` | AE-08 (opened from review). |
 | `📅 Date` | `btn.edit_date` | AE-11. |
 | `✍️ Exchange rate` | `btn.edit_rate` | AE-12. Shown whenever the expense currency differs from the reporting currency, whether or not an automatic rate was found. |
+| `🔄 Retry rate lookup` | `btn.retry_rate` | Starts a new automatic lookup after a technical failure; shown only for that failure state. |
 | `✖️ Cancel` | `btn.cancel` | AE-16. |
 
 **Rules**
 
 - When the expense currency equals the reporting currency, omit the conversion block, do not look up a rate, and do not create or display an `ExpenseConversion`.
-- The rate lookup starts when the review is opened or when currency, purchase date, or reporting currency changes. Resolve the rate applicable to the purchase date under Business Requirements §§7.2, 7.5. Show `conversion.automatic_fallback` when the §7.2 availability fallback supplies the rate; show `conversion.failed` for technical errors and `conversion.unavailable` only when no rate is available. Render `conversion.loading` while lookups run, then edit the card with the result. Provider request timeout, cache freshness, automatic retry/backoff, and suppression of retries while a provider is unhealthy are NFR/System Design concerns (§3 and System Design §8). The UI has no `Retry rate` button. Keep manual rate entry and `Save without conversion` available in either failure case.
+- The rate lookup starts when the review is opened or when currency, purchase date, or reporting currency changes. Resolve the rate applicable to the purchase date under Business Requirements §§7.2, 7.5. Show `conversion.automatic_fallback` when the §7.2 availability fallback supplies the rate; show `conversion.failed` for technical errors and `conversion.unavailable` only when no rate is available. Render `conversion.loading` while a queued lookup is pending; reconcile its durable outcome and refresh the card on the next update for this draft. Ignore results if the currency pair, purchase date, requested provider/time zone, or reporting-currency snapshot no longer matches the lookup. Changes to amount, store, or category allocations do not invalidate a pending lookup; apply its rate to the current draft. Provider request timeout, cache freshness, automatic retry/backoff, and suppression of retries while a provider is unhealthy are NFR/System Design concerns (§3 and System Design §8). On a technical failure, show `btn.retry_rate`; pressing it starts a new lookup with a new idempotency key. Keep manual rate entry and `Save without conversion` available in either failure case.
 - The conversion shown on the card is a **snapshot** in the draft (rate reference or manual value, rate date, converted amount). It is saved with the expense without silently recalculating at save time; only the revalidation rule below can force a recalculation.
 - **Invalidation:**
   - amount change → recalculate the converted amount with the same rate;
@@ -527,7 +528,7 @@ The same card message is edited into the final view.
 | `success.conversion_none` | ⚠️ Saved without conversion. Reports will try to convert it with an available rate and mark it as not converted if none exists. |
 | `success.conversion_ok` | 💱 ≈ {converted} {reporting_currency} · {source} ({rate_date}) |
 | `success.conversion_fallback` | 💱 ≈ {converted} {reporting_currency} · {source} ({rate_date}; fallback without {configured_provider}) |
-| `success.conversion_manual` | 💱 ≈ {converted} {reporting_currency} · manual rate |
+| `success.conversion_manual` | 💱 ≈ {converted} {reporting_currency} · manual rate {rate} |
 | `save.committed_meanwhile` | This expense was already saved. |
 
 **Controls:** `➕ Add another` (`btn.add_another`) · `📋 Open expense` (`btn.open_expense`, opens the saved expense card in [Expense history](expense_history.md), HS-03).

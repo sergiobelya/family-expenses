@@ -38,6 +38,9 @@ final class ExpenseDraft
         public DateTimeImmutable $updatedAt,
         public DateTimeImmutable $expiresAt,
         public ?int $persistenceRevision = null,
+        public ?ExpenseConversionDraft $conversionDraft = null,
+        public int $revision = 0,
+        public bool $saveWithoutConversion = false,
     ) {}
 
     public static function createNew(
@@ -103,6 +106,8 @@ final class ExpenseDraft
             createdAt: $attempt->createdAt,
             updatedAt: $now,
             expiresAt: $now->modify('+100 years'),
+            conversionDraft: self::conversionDraftFromSnapshot($snapshot),
+            saveWithoutConversion: ($snapshot['save_without_conversion'] ?? false) === true,
         );
     }
 
@@ -127,6 +132,8 @@ final class ExpenseDraft
 
         $this->storeId = $storeId;
         $this->defaultCategoryId = $defaultCategoryId;
+        $this->revision++;
+        $this->conversionDraft?->advanceRevision($this->revision);
         $this->refreshExpiry();
     }
 
@@ -136,8 +143,16 @@ final class ExpenseDraft
             return;
         }
 
+        $currencyChanged = $this->currency !== $currency;
         $this->amount = $amount;
         $this->currency = $currency;
+        $this->revision++;
+        if ($currencyChanged) {
+            $this->conversionDraft = null;
+            $this->saveWithoutConversion = false;
+        } else {
+            $this->conversionDraft?->advanceRevision($this->revision);
+        }
         $this->refreshExpiry();
     }
 
@@ -148,6 +163,9 @@ final class ExpenseDraft
         }
 
         $this->currency = $currency;
+        $this->revision++;
+        $this->conversionDraft = null;
+        $this->saveWithoutConversion = false;
         $this->refreshExpiry();
     }
 
@@ -162,6 +180,8 @@ final class ExpenseDraft
 
         $this->categoryAllocations = $allocations;
         $this->categoryCustomized = $customized;
+        $this->revision++;
+        $this->conversionDraft?->advanceRevision($this->revision);
         $this->refreshExpiry();
     }
 
@@ -172,6 +192,21 @@ final class ExpenseDraft
         }
 
         $this->purchaseDate = $date;
+        $this->revision++;
+        $this->conversionDraft = null;
+        $this->saveWithoutConversion = false;
+        $this->refreshExpiry();
+    }
+
+    public function setConversionDraft(?ExpenseConversionDraft $conversionDraft): void
+    {
+        $this->conversionDraft = $conversionDraft;
+        $this->refreshExpiry();
+    }
+
+    public function setSaveWithoutConversion(bool $saveWithoutConversion): void
+    {
+        $this->saveWithoutConversion = $saveWithoutConversion;
         $this->refreshExpiry();
     }
 
@@ -210,5 +245,20 @@ final class ExpenseDraft
         }
 
         return true;
+    }
+
+    /** @param array<string, mixed> $snapshot */
+    private static function conversionDraftFromSnapshot(array $snapshot): ?ExpenseConversionDraft
+    {
+        $conversion = $snapshot['conversion'] ?? null;
+        if (!is_array($conversion)) {
+            return null;
+        }
+
+        try {
+            return ExpenseConversionDraft::fromAcceptedSnapshot($conversion);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }
