@@ -134,10 +134,11 @@ This table stores only confirmed absence for requested dates of yesterday or ear
 
 **ExpenseConversion**
 - `id`
+- `family_id` (family scope, consistent with the linked expense)
 - `expense_id`
 - `source_currency`
 - `target_currency`
-- `exchange_rate_id` (nullable if a manually supplied rate is stored directly)
+- `exchange_rate_id` (nullable for manual rates and automatically resolved current-date rates held only in Redis)
 - `rate_used`
 - `rate_date`
 - `provider` (effective source as recorded on `ExchangeRate`; nullable for a fully manual rate)
@@ -146,9 +147,11 @@ This table stores only confirmed absence for requested dates of yesterday or ear
 - `rate_type` (automatic/manual)
 - `converted_amount`
 - `calculated_at`
-- `supersedes_conversion_id` (nullable) or equivalent version link
-- `superseded_at` (nullable) or equivalent metadata indicating whether a later conversion version superseded this record
-- Versioning metadata to preserve recalculation history. Do not store an `is_current` flag for whether the target matches the family reporting currency; determine that by comparing `target_currency` with the report's reporting currency. A conversion is the latest version when it has not been superseded.
+- `version` (positive, sequential per expense and target currency)
+- `supersedes_conversion_id` (nullable self-reference to the previous version)
+- `superseded_at` (nullable)
+
+Enforce uniqueness of `(family_id, expense_id, target_currency, version)` and at most one non-superseded version for `(family_id, expense_id, target_currency)`. Scope reads by family and enforce that the family matches the linked expense. Do not store an `is_current` flag for whether the target matches the family's reporting currency; determine that by comparing `target_currency` with the report's reporting currency. A conversion is the latest version when it has not been superseded.
 
 Create a conversion record only when source currency differs from target/reporting currency. Keep historical conversion records traceable. In MVP, changing reporting currency does not automatically recalculate them; the schema must support explicit future recalculation and supersession.
 

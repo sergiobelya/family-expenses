@@ -51,9 +51,10 @@ Estimates are initial ranges for changed application and test code; they exclude
 
 ## Expense conversions
 
-- [ ] **P3-05 — ExpenseConversion model and persistence** · Estimate: 400–800 lines
+- [x] **P3-05 — ExpenseConversion model and persistence** · Estimate: 400–800 lines
   - Implement the versioned conversion entity, repository, mapping, and migration using NFR §2; preserve rate type, source/provider provenance, effective date, and supersession history.
   - Add application/domain tests for manual and automatic conversions, reporting-currency applicability, and version replacement without changing original expense values.
+  - Implemented: versioned conversion entity with exact rate/amount snapshots and provider provenance, family-scoped DBAL persistence with atomic replacement/supersession, XML mapping, and PostgreSQL constraints.
   - Depends on: P3-01.
 
 - [ ] **P3-06 — Add Expense conversion flow** · Estimate: 500–900 lines

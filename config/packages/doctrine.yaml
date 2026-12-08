@@ -17,6 +17,7 @@ doctrine:
             telegram_update_inbox_id: App\Core\Infrastructure\Persistence\Doctrine\Type\TelegramUpdateInboxIdType
             expense_id: App\Core\Infrastructure\Persistence\Doctrine\Type\ExpenseIdType
             allocation_id: App\Core\Infrastructure\Persistence\Doctrine\Type\AllocationIdType
+            expense_conversion_id: App\Expense\Infrastructure\Persistence\Doctrine\Type\ExpenseConversionIdType
             expense_save_attempt_id: App\Expense\Infrastructure\Persistence\Doctrine\Type\ExpenseSaveAttemptIdType
             exchange_rate_id: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateIdType
             exchange_rate_lookup_miss_id: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateLookupMissIdType

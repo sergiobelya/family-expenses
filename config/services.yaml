@@ -65,6 +65,9 @@ services:
     App\Currency\Domain\Repository\ExchangeRateLookupMissRepositoryInterface:
         alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateLookupMissRepository
 
+    App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface:
+        alias: App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository
+
     App\Currency\Application\Cache\CurrentDateRateCacheInterface:
         alias: App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache
 

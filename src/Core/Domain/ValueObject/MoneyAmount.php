@@ -129,6 +129,28 @@ final readonly class MoneyAmount
     }
 
     /**
+     * Create from a decimal integer string in minor units.
+     *
+     * @throws InvalidValueException if the amount is not a positive integer
+     */
+    public static function fromMinorUnits(string $amountInMinorUnits, CurrencyCode $currency): self
+    {
+        if (preg_match('/^[0-9]+$/D', $amountInMinorUnits) !== 1) {
+            throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
+        }
+
+        try {
+            /** @var numeric-string&non-empty-string $numericAmount */
+            $numericAmount = $amountInMinorUnits;
+            $money = new Money($numericAmount, $currency->toMoneyCurrency());
+        } catch (\InvalidArgumentException|\ValueError) {
+            throw new InvalidValueException(ErrorType::MONEY_AMOUNT_INVALID_FORMAT);
+        }
+
+        return new self($money);
+    }
+
+    /**
      * Returns the amount as a numeric string in minor units (e.g. "10050" = 100.50 PLN).
      *
      * @return numeric-string
