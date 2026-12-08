@@ -82,6 +82,10 @@ services:
             $baseUri: '%app.currency.frankfurter.base_uri%'
             $timeoutSeconds: '%app.currency.frankfurter.timeout_seconds%'
 
+    Symfony\Component\Clock\NativeClock: ~
+    Psr\Clock\ClockInterface:
+        alias: Symfony\Component\Clock\NativeClock
+
     Predis\ClientInterface:
         class: Predis\Client
         arguments:
