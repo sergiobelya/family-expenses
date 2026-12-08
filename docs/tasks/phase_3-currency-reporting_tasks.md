@@ -36,11 +36,18 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: exact-scope Redis entries for current-date rates/misses with configurable one-hour TTL, historical PostgreSQL freshness/negative-cache TTL policy, and cache lifecycle tests for expiry and date/provider isolation.
   - Depends on: P3-01.
 
-- [ ] **P3-04 — Rate resolution and queued lookup** · Estimate: 500–900 lines
-  - Implement the application use case that resolves rates through the provider preference, broader-source availability fallback, exact requested date, and allowed previous-day lookup.
-  - Queue cache misses/refreshes idempotently; retain operation outcomes, revalidate authorization/settings before applying results, and distinguish confirmed absence from technical failures.
-  - Verify cache-hit and queued paths without blocking Telegram update acknowledgement or holding an expense write transaction open.
-  - Depends on: P3-00, P3-02, P3-03.
+- [x] **P3-04 — Rate resolution and source/date fallback** · Estimate: 700–900 lines
+  - Implement the cache-first resolver for configured-provider then broader-source lookups, exact requested dates, and the allowed previous-day fallback.
+  - Cover cache hits, current-date lookups, fallback provenance, confirmed misses, and technical provider failures without creating false negative-cache entries.
+  - Implemented: cache-first exact-date resolution with configured-provider and blended-source fallback, separate previous-day lookup keys, current-date latest requests, and technical quote validation.
+  - Depends on: P3-02, P3-03.
+
+- [x] **P3-04a — Queued rate lookup and outcome handling** · Estimate: 500–800 lines
+  - Add the application request and `interactive` command path for cache misses/refreshes; persist idempotent work and completed outcomes through the generalized outbox.
+  - Revalidate family membership, provider, timezone, and reporting currency in the worker; distinguish confirmed absence from retryable technical failures.
+  - Verify that cache hits return without queueing and misses are acknowledged without performing provider HTTP work in the update path or holding expense write transactions open.
+  - Implemented: typed rate-lookup messages, durable outcome serialization, idempotent enqueue, and worker-side authorization/settings checks before committing results.
+  - Depends on: P3-00, P3-04.
 
 ## Expense conversions
 
@@ -53,7 +60,7 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Complete AE-10/AE-12 conversion review: use an immediate rate-cache hit, queue a lookup on a miss, allow manual rate or save without conversion, and skip conversion when source and reporting currencies match.
   - Persist an accepted conversion atomically with the expense and allocations; revalidate draft revision and the reporting-currency snapshot before save.
   - Cover automatic, manual, unavailable, technical-failure, stale-result, and same-currency paths.
-  - Depends on: P3-04, P3-05.
+  - Depends on: P3-04a, P3-05.
 
 - [ ] **P3-07 — Saved conversion on expense details** · Estimate: 200–400 lines
   - Show the latest applicable saved conversion on HS-03 and keep the details view read-only: opening it must not request rates or create/update conversions.
@@ -64,7 +71,7 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Add conversion review to HS-04, following the reuse and rate-selection rules in Business Requirements §6.6 and the History UI specification.
   - Keep the existing expense unchanged until confirmation; save the edited expense, allocations, and selected conversion atomically, and reject stale revisions or changed family settings.
   - Cover same-currency edits, reusable prior rates, currency/date changes, manual rates, unavailable rates, and technical lookup failures.
-  - Depends on: P3-04, P3-05.
+  - Depends on: P3-04a, P3-05.
 
 ## Reports and exports
 
@@ -79,7 +86,7 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Add deduplication, access revalidation, and stable report data for pagination/export.
   - Resolve required rates in the worker, reuse report-only manual overrides from the session, and preserve the specified recovery path for unavailable rates and technical failures.
   - Verify repeated taps do not duplicate work and that generation remains asynchronous even when every rate is cached.
-  - Depends on: P3-00, P3-04, P3-09.
+  - Depends on: P3-00, P3-04a, P3-09.
 
 - [ ] **P3-11 — Report settings and rate-choice UI** · Estimate: 600–900 lines
   - Implement RP-01–RP-03: period/grouping settings, pair-specific choices, report-only manual rates, automatic-rate selection, and explicit final `Generate report` confirmation.
@@ -108,7 +115,7 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Extend HS-02 amount matching to use current-rate lookups for distinct required currency pairs and the latest applicable saved conversions, without creating or changing `ExpenseConversion`.
   - Preserve original amounts in result rows; disclose broader-source fallback and mark results potentially incomplete only for confirmed unavailable rates. Keep technical failures distinct and return results asynchronously when a cache miss requires queued work.
   - Test same-currency matching, duplicate prevention, rate fallbacks, incomplete results, and family isolation.
-  - Depends on: P3-00, P3-04, P3-05.
+  - Depends on: P3-00, P3-04a, P3-05.
 
 - [ ] **P3-16 — Phase 3 integration coverage** · Estimate: 400–800 lines
   - Add end-to-end coverage across Telegram, queues, Redis, and PostgreSQL for add/edit conversions, reports, exports, and cross-currency search.

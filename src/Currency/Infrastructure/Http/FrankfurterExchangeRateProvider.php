@@ -118,7 +118,7 @@ final readonly class FrankfurterExchangeRateProvider implements ExchangeRateProv
 
     private function fetchProviderExists(string $providerId): bool
     {
-        $response = $this->sendRequest($this->baseUri . '/providers/' . strtolower($providerId));
+        $response = $this->sendRequest($this->baseUri . '/providers/' . $this->pathSegment($providerId));
         if ($response->statusCode === 404) {
             return false;
         }
@@ -172,9 +172,10 @@ final readonly class FrankfurterExchangeRateProvider implements ExchangeRateProv
     ): string {
         $providerPath = $providerId === null
             ? ''
-            : '/providers/' . strtolower($providerId);
+            : '/providers/' . $this->pathSegment($providerId);
         $url = $this->baseUri . $providerPath . '/rate/'
-            . strtolower((string) $sourceCurrency) . '/' . strtolower((string) $targetCurrency);
+            . $this->pathSegment((string) $sourceCurrency) . '/'
+            . $this->pathSegment((string) $targetCurrency);
         if ($requestedRateDate === null) {
             return $url;
         }
@@ -185,5 +186,11 @@ final readonly class FrankfurterExchangeRateProvider implements ExchangeRateProv
             '&',
             PHP_QUERY_RFC3986,
         );
+    }
+
+    /** @psalm-taint-escape ssrf */
+    private function pathSegment(string $segment): string
+    {
+        return rawurlencode(strtolower($segment));
     }
 }
