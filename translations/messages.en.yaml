@@ -307,6 +307,7 @@ expense:
     add:
         # Card anatomy
         keyboard:
+            draft_started: "Expense draft started. Use the button below to continue."
             draft_ended: "There is no active expense draft. Use the button below to add an expense."
         card_header: "🧾 New expense · 👪 %{family_name}"
         card:

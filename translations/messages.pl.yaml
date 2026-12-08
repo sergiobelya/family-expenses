@@ -306,6 +306,7 @@ expense:
         prompt: "💰 Wyślij kwotę w %{currency}. Przykład: %{example_amount}"
     add:
         keyboard:
+            draft_started: "Utworzono szkic wydatku. Kontynuuj za pomocą przycisku poniżej."
             draft_ended: "Brak aktywnego szkicu wydatku. Użyj przycisku poniżej, aby dodać wydatek."
         card_header: "🧾 Nowy wydatek · 👪 %{family_name}"
         card:

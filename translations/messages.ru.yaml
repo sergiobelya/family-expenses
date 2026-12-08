@@ -306,6 +306,7 @@ expense:
         prompt: "💰 Отправьте сумму в %{currency}. Пример: %{example_amount}"
     add:
         keyboard:
+            draft_started: "Черновик расхода создан. Продолжайте с помощью кнопки ниже."
             draft_ended: "Активного черновика расхода нет. Нажмите кнопку ниже, чтобы добавить расход."
         card_header: "🧾 Новый расход · 👪 %{family_name}"
         card:

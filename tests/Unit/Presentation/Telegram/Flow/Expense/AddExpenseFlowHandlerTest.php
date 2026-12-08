@@ -306,7 +306,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $restartCallback = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $sentMessages = [];
-        $telegram->expects(self::once())
+        $telegram->expects(self::exactly(2))
             ->method('sendMessage')
             ->willReturnCallback(static function (
                 int|string $chatId,
@@ -346,8 +346,9 @@ final class AddExpenseFlowHandlerTest extends TestCase
         self::assertNotNull($restartCallback);
         $handler->handle($this->callbackUpdate($restartCallback, 51), $context);
 
-        self::assertCount(1, $sentMessages);
+        self::assertCount(2, $sentMessages);
         self::assertSame('expense.add.callback.stale', $sentMessages[0]['text']);
+        self::assertSame('expense.add.keyboard.draft_started', $sentMessages[1]['text']);
         self::assertInstanceOf(ExpenseDraft::class, $savedDraft);
         self::assertSame(ExpenseDraftStatus::ACTIVE, $savedDraft->status);
         self::assertNotSame($terminalDraft->draft->idempotencyKey, $savedDraft->idempotencyKey);
@@ -694,7 +695,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $handler->handle($update, $context);
     }
 
-    public function testCompletingDraftRestoresAddExpenseReplyButton(): void
+    public function testCompletingDraftDoesNotSendDraftEndedNotification(): void
     {
         $context = $this->createContext();
         $draft = ExpenseDraftSession::createNew($context);
@@ -706,13 +707,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
 
         $translator = $this->createTranslator();
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::once())
-            ->method('sendMessage')
-            ->with(
-                111,
-                'expense.add.keyboard.draft_ended',
-                (new MainMenuKeyboard($translator))->build(),
-            );
+        $telegram->expects(self::never())->method('sendMessage');
 
         $update = $this->message('input for the active step');
         $step = $this->createMock(AddExpenseStepInterface::class);
@@ -727,6 +722,39 @@ final class AddExpenseFlowHandlerTest extends TestCase
             });
 
         $handler = $this->createHandler($repository, $telegram, $translator, [$step], $draft);
+        $handler->handle($update, $context);
+    }
+
+    public function testSavingFromDraftCardDoesNotSendDraftEndedNotification(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context);
+        $draft->interaction->setStep(ExpenseDraftStep::STORE);
+        $draft->interaction->setCardMessage(51);
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::once())->method('save')->with($draft->draft);
+
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::never())->method('sendMessage');
+
+        $callbackData = new ExpenseDraftCallbackData();
+        $callback = $callbackData->forDraftSession($draft, 'test:save');
+        $update = $this->callbackUpdate($callback, 51);
+        $step = $this->createMock(AddExpenseStepInterface::class);
+        $step->expects(self::once())->method('supports')->with($draft)->willReturn(true);
+        $step->expects(self::once())
+            ->method('handle')
+            ->with($update, $context, $draft)
+            ->willReturnCallback(static function () use ($draft): ExpenseDraftSession {
+                $draft->draft->setStatus(ExpenseDraftStatus::SAVED);
+
+                return $draft;
+            });
+
+        $handler = $this->createHandler($repository, $telegram, $this->createTranslator(), [$step], $draft);
         $handler->handle($update, $context);
     }
 

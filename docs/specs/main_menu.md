@@ -14,7 +14,7 @@
 
 - Use a Telegram reply keyboard for the main menu. Show the active family in the menu message and in family-scoped sections.
 - Revalidate active-family membership on every section entry and action. Family selection and switching follow [Family Management UI](family_management.md).
-- The compact reply keyboard always shows `Add expense`; the full inline menu's top action shows `Add expense` or `Continue creating expense` according to Business Requirements §5. The compact button resumes an existing draft when one is active. Starting a draft displays its expense card directly without a separate keyboard-update notice.
+- The compact reply keyboard always shows `Add expense`; the full inline menu's top action shows `Add expense` or `Continue creating expense` according to Business Requirements §5. The compact button resumes an existing draft when one is active. On the first `Add expense` when no draft exists, show the expense card without a separate keyboard-update notice; restarting after an existing or expired draft may retain that notice.
 - Keep UI strings in localization resources under `main_menu.*`; English is the source language.
 
 ## 2. Flow map

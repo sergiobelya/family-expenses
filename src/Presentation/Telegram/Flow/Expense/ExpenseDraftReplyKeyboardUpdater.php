@@ -17,14 +17,14 @@ final readonly class ExpenseDraftReplyKeyboardUpdater
 
     public function update(TelegramFamilyMemberContext $context, bool $hasActiveDraft): void
     {
-        if ($hasActiveDraft) {
-            return;
-        }
+        $messageKey = $hasActiveDraft
+            ? 'expense.add.keyboard.draft_started'
+            : 'expense.add.keyboard.draft_ended';
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('expense.add.keyboard.draft_ended', [], null, $context->language),
-            replyMarkup: $this->mainMenuKeyboard->build(),
+            text: $this->translator->trans($messageKey, [], null, $context->language),
+            replyMarkup: $this->mainMenuKeyboard->build($hasActiveDraft),
         );
     }
 }
