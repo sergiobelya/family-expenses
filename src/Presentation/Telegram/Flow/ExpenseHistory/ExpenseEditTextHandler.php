@@ -31,7 +31,12 @@ final readonly class ExpenseEditTextHandler
         ExpenseEditSession $session,
     ): void {
         $text = trim((string) $update->text);
-        if (in_array($session->view, [ExpenseEditView::STORE_SEARCH, ExpenseEditView::CATEGORY_SEARCH, ExpenseEditView::CURRENCY_SEARCH], true)) {
+        if (in_array($session->view, [
+            ExpenseEditView::STORE_SEARCH,
+            ExpenseEditView::CATEGORY_SEARCH,
+            ExpenseEditView::CURRENCY_SEARCH,
+            ExpenseEditView::CURRENCY_SEARCH_ALL,
+        ], true)) {
             $this->handleSearchText($context, $state, $session, $text);
             return;
         }

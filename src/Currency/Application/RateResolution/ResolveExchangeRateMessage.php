@@ -13,6 +13,8 @@ use InvalidArgumentException;
 
 final readonly class ResolveExchangeRateMessage implements InteractiveMessageInterface
 {
+    public const string TYPE = 'rates.resolve';
+
     public function __construct(
         public FamilyId $familyId,
         public UserId $requestedByUserId,
@@ -33,7 +35,7 @@ final readonly class ResolveExchangeRateMessage implements InteractiveMessageInt
     #[\Override]
     public function getCommandType(): string
     {
-        return self::class;
+        return self::TYPE;
     }
 
     /** @return array<string, mixed> */

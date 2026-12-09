@@ -9,23 +9,28 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class OutboxEnvelope implements JsonSerializable
 {
+    public const string SERIALIZER_TYPE = 'outbox.envelope';
     public const string LEGACY_VERSION = '1.0';
     public const string VERSION = '2.0';
     public const array SUPPORTED_VERSIONS = [self::LEGACY_VERSION, self::VERSION];
+
+    public string $messageType;
 
     /**
      * @param array<string, mixed> $payload
      */
     public function __construct(
         public string $messageId,
-        public string $messageType,
+        string $messageType,
         public array $payload,
         public DateTimeImmutable $occurredAt,
         public string $version = self::VERSION,
         public OutboxMessageKind $kind = OutboxMessageKind::DOMAIN_EVENT,
         public OutboxTransport $transport = OutboxTransport::DOMAIN_EVENTS,
         public ?string $idempotencyKey = null,
-    ) {}
+    ) {
+        $this->messageType = OutboxMessageType::canonicalize($messageType);
+    }
 
     /**
      * @param array<string, mixed> $payload

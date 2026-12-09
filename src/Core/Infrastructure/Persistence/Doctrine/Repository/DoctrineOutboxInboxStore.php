@@ -4,6 +4,7 @@ namespace App\Core\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Core\Infrastructure\Outbox\OutboxEnvelope;
 use App\Core\Infrastructure\Outbox\OutboxInboxStoreInterface;
+use App\Core\Infrastructure\Outbox\OutboxMessageType;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -69,7 +70,7 @@ final readonly class DoctrineOutboxInboxStore implements OutboxInboxStoreInterfa
     private function assertMatches(OutboxEnvelope $envelope, array $existing): void
     {
         if (
-            $existing['message_type'] !== $envelope->messageType
+            OutboxMessageType::canonicalize((string) $existing['message_type']) !== $envelope->messageType
             || $existing['message_kind'] !== $envelope->kind->value
             || $existing['version'] !== $envelope->version
         ) {

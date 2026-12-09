@@ -32,6 +32,25 @@ use PHPUnit\Framework\TestCase;
 
 final class ExchangeRateResolutionServiceTest extends TestCase
 {
+    public function testRateResolutionMessageUsesStableCommandType(): void
+    {
+        $message = $this->message($this->familyId(), $this->userId());
+
+        self::assertSame('rates.resolve', $message->getCommandType());
+    }
+
+    public function testRateResolutionHandlerMatchesStableCommandType(): void
+    {
+        $handler = new ResolveExchangeRateHandler(
+            $this->createMock(FamilyRepositoryInterface::class),
+            $this->createMock(FamilyMemberRepositoryInterface::class),
+            $this->resolver($this->createMock(ExchangeRateProviderInterface::class)),
+        );
+
+        self::assertTrue($handler->supports(ResolveExchangeRateMessage::TYPE));
+        self::assertFalse($handler->supports(ResolveExchangeRateMessage::class));
+    }
+
     public function testQueuesCacheMissThroughInteractiveOutboxWithSettingsSnapshot(): void
     {
         $familyId = $this->familyId();
@@ -270,7 +289,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
         return new CommandExecution(
             id: CommandExecutionId::fromString('01a1ad3d-d634-7263-ac8a-09c90c4c3706'),
             idempotencyKey: $idempotencyKey,
-            commandType: ResolveExchangeRateMessage::class,
+            commandType: ResolveExchangeRateMessage::TYPE,
             requestPayload: [],
             status: CommandExecutionStatus::PENDING,
             outcomePayload: null,

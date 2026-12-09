@@ -21,7 +21,7 @@ final readonly class OutboxEnvelopeSerializer implements SerializerInterface
             );
         }
 
-        $headers = ['type' => OutboxEnvelope::class];
+        $headers = ['type' => OutboxEnvelope::SERIALIZER_TYPE];
         if ($redeliveryStamp = $envelope->last(RedeliveryStamp::class)) {
             $headers['retry_count'] = (string) $redeliveryStamp->getRetryCount();
         }
@@ -38,9 +38,10 @@ final readonly class OutboxEnvelopeSerializer implements SerializerInterface
     #[\Override]
     public function decode(array $encodedEnvelope): Envelope
     {
+        $headers = $encodedEnvelope['headers'] ?? null;
         if (
-            !is_array($encodedEnvelope['headers'] ?? null)
-            || ($encodedEnvelope['headers']['type'] ?? null) !== OutboxEnvelope::class
+            !is_array($headers)
+            || !in_array($headers['type'] ?? null, [OutboxEnvelope::SERIALIZER_TYPE, OutboxEnvelope::class], true)
         ) {
             throw new MessageDecodingFailedException('Encoded envelope is not a valid OutboxEnvelope.');
         }
@@ -101,11 +102,11 @@ final readonly class OutboxEnvelopeSerializer implements SerializerInterface
         );
 
         $stamps = [];
-        $retryCount = $encodedEnvelope['headers']['retry_count'] ?? null;
+        $retryCount = $headers['retry_count'] ?? null;
         if (is_string($retryCount) && preg_match('/^\d+$/D', $retryCount) === 1 && (int) $retryCount > 0) {
             $stamps[] = new RedeliveryStamp((int) $retryCount);
         }
-        $failureTransport = $encodedEnvelope['headers']['failure_transport'] ?? null;
+        $failureTransport = $headers['failure_transport'] ?? null;
         if (is_string($failureTransport) && $failureTransport !== '') {
             $stamps[] = new SentToFailureTransportStamp($failureTransport);
         }

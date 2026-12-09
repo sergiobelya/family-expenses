@@ -223,7 +223,7 @@ Audit snapshots must not have a hard foreign-key dependency on the audited entit
 **CommandExecution**
 - `id`
 - `idempotency_key` (unique)
-- `command_type`
+- `command_type` (stable language-neutral protocol identifier, not an implementation class name)
 - `request_payload` (minimum data needed to execute or identify a retry)
 - `status` (`pending`/`succeeded`/`failed`)
 - `outcome_payload` (nullable until final)
@@ -235,7 +235,7 @@ Keep the final outcome durable until delivery is confirmed. Reusing an idempoten
 
 **OutboxInboxMessage**
 - `message_id` (stable outbox message ID, primary key)
-- `message_type`
+- `message_type` (stable language-neutral protocol identifier, not an implementation class name)
 - `message_kind` (`domain_event`/`application_command`)
 - `version`
 - `processed_at`
@@ -244,7 +244,7 @@ Insert the inbox marker in the same database transaction as consumer side effect
 
 **OutboxMessage**
 - `id`
-- `message_type`
+- `message_type` (stable language-neutral protocol identifier, not an implementation class name)
 - `message_kind` (`domain_event`/`application_command`)
 - `transport_name` (durable destination lane: `domain-events`, `interactive`, or `reporting`)
 - `idempotency_key` (nullable for domain events; unique for queued application commands)

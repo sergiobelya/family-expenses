@@ -19,7 +19,7 @@ final readonly class ResolveExchangeRateHandler implements AsyncCommandHandlerIn
     #[\Override]
     public function supports(string $commandType): bool
     {
-        return $commandType === ResolveExchangeRateMessage::class;
+        return $commandType === ResolveExchangeRateMessage::TYPE;
     }
 
     /**

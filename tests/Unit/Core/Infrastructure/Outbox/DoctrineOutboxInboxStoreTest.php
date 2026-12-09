@@ -3,6 +3,8 @@
 namespace App\Tests\Unit\Core\Infrastructure\Outbox;
 
 use App\Core\Infrastructure\Outbox\OutboxEnvelope;
+use App\Core\Infrastructure\Outbox\OutboxMessageKind;
+use App\Core\Infrastructure\Outbox\OutboxTransport;
 use App\Core\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxInboxStore;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
@@ -34,6 +36,29 @@ final class DoctrineOutboxInboxStoreTest extends TestCase
             ]);
 
         self::assertTrue((new DoctrineOutboxInboxStore($connection))->isProcessed($this->createEnvelope()));
+    }
+
+    public function testMatchesLegacyClassNameInAnExistingInboxMarker(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())
+            ->method('fetchAssociative')
+            ->willReturn([
+                'message_type' => 'App\\Currency\\Application\\RateResolution\\ResolveExchangeRateMessage',
+                'message_kind' => 'application_command',
+                'version' => OutboxEnvelope::VERSION,
+            ]);
+        $envelope = new OutboxEnvelope(
+            messageId: 'message-legacy',
+            messageType: 'rates.resolve',
+            payload: [],
+            occurredAt: new DateTimeImmutable('2026-12-06T12:00:00+00:00'),
+            kind: OutboxMessageKind::APPLICATION_COMMAND,
+            transport: OutboxTransport::INTERACTIVE,
+            idempotencyKey: 'execution-123',
+        );
+
+        self::assertTrue((new DoctrineOutboxInboxStore($connection))->isProcessed($envelope));
     }
 
     public function testIdentifiesAlreadyProcessedEnvelope(): void

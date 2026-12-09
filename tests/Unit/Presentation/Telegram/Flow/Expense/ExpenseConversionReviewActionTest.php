@@ -103,7 +103,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $execution = new CommandExecution(
             CommandExecutionId::generate(),
             'lookup-execution-key',
-            ResolveExchangeRateMessage::class,
+            ResolveExchangeRateMessage::TYPE,
             [],
             CommandExecutionStatus::PENDING,
             null,
@@ -247,7 +247,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $execution = static fn(string $key): CommandExecution => new CommandExecution(
             CommandExecutionId::generate(),
             $key,
-            ResolveExchangeRateMessage::class,
+            ResolveExchangeRateMessage::TYPE,
             [],
             CommandExecutionStatus::PENDING,
             null,
@@ -356,7 +356,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $execution = static fn(string $key): CommandExecution => new CommandExecution(
             CommandExecutionId::generate(),
             $key,
-            ResolveExchangeRateMessage::class,
+            ResolveExchangeRateMessage::TYPE,
             [],
             CommandExecutionStatus::PENDING,
             null,
@@ -416,7 +416,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $execution = static fn(string $key): CommandExecution => new CommandExecution(
             CommandExecutionId::generate(),
             $key,
-            ResolveExchangeRateMessage::class,
+            ResolveExchangeRateMessage::TYPE,
             [],
             CommandExecutionStatus::PENDING,
             null,
@@ -484,7 +484,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $execution = new CommandExecution(
             CommandExecutionId::generate(),
             'lookup-execution-key',
-            ResolveExchangeRateMessage::class,
+            ResolveExchangeRateMessage::TYPE,
             [],
             CommandExecutionStatus::PENDING,
             null,

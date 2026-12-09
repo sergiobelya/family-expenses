@@ -27,7 +27,7 @@ final class OutboxEnvelopeSerializerTest extends TestCase
         $encoded = $serializer->encode(new Envelope($message));
         $body = json_decode($encoded['body'], true, 512, JSON_THROW_ON_ERROR);
 
-        self::assertSame(['type' => OutboxEnvelope::class], $encoded['headers'] ?? null);
+        self::assertSame(['type' => OutboxEnvelope::SERIALIZER_TYPE], $encoded['headers'] ?? null);
         self::assertSame('message-123', $body['message_id']);
         self::assertSame('family.settings_updated', $body['message_type']);
         self::assertSame('domain_event', $body['message_kind']);
@@ -57,6 +57,27 @@ final class OutboxEnvelopeSerializerTest extends TestCase
         self::assertSame('family.created', $decoded->messageType);
         self::assertSame(OutboxMessageKind::DOMAIN_EVENT, $decoded->kind);
         self::assertSame(OutboxTransport::DOMAIN_EVENTS, $decoded->transport);
+    }
+
+    public function testDecodesLegacyPhpCommandTypeAndEnvelopeHeader(): void
+    {
+        $serializer = new OutboxEnvelopeSerializer();
+        $decoded = $serializer->decode([
+            'body' => json_encode([
+                'message_id' => 'message-legacy-command',
+                'message_type' => 'App\\Currency\\Application\\RateResolution\\ResolveExchangeRateMessage',
+                'message_kind' => 'application_command',
+                'transport' => 'interactive',
+                'idempotency_key' => 'execution-123',
+                'version' => '2.0',
+                'occurred_at' => '2026-11-06T16:00:00+00:00',
+                'payload' => [],
+            ], JSON_THROW_ON_ERROR),
+            'headers' => ['type' => OutboxEnvelope::class],
+        ])->getMessage();
+
+        self::assertInstanceOf(OutboxEnvelope::class, $decoded);
+        self::assertSame('rates.resolve', $decoded->messageType);
     }
 
     public function testRoundTripsRetryAndFailureTransportStamps(): void
