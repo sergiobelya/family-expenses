@@ -17,7 +17,9 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 {
     public function testKeepsProviderAndRequestedDateScopesIndependent(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = new RedisCurrentDateRateCache(
+            new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
+        );
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $today = new DateTimeImmutable('2026-12-08');
@@ -44,7 +46,9 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testStoresAndReadsConfirmedMisses(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = new RedisCurrentDateRateCache(
+            new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
+        );
         $lookup = ExchangeRateCacheLookup::confirmedMiss();
         $cache->save(
             CurrencyCode::fromString('EUR'),
@@ -68,7 +72,9 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testOlderRateDoesNotReplaceNewerCachedRate(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = new RedisCurrentDateRateCache(
+            new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
+        );
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
@@ -167,7 +173,7 @@ final class InMemoryPredisClient extends Client
     /** @var array<string, array{observed_at: string, lookup: string, expires_at: int}> */
     private array $hashes = [];
 
-    public function __construct() {}
+    public function __construct(private ?DateTimeImmutable $now = null) {}
 
     /** @param array<array-key, mixed> $arguments */
     #[\Override]
@@ -227,7 +233,7 @@ final class InMemoryPredisClient extends Client
 
     private function nowInMilliseconds(): int
     {
-        $now = new DateTimeImmutable();
+        $now = $this->now ?? new DateTimeImmutable();
 
         return $now->getTimestamp() * 1000 + (int) substr($now->format('u'), 0, 3);
     }
