@@ -18,7 +18,9 @@ readonly class MainMenuKeyboard
         return [
             'keyboard' => [[
                 $this->translator->trans('common.main_menu'),
-                $this->translator->trans('main_menu.add_expense'),
+                $this->translator->trans(
+                    $hasActiveDraft ? 'main_menu.continue_expense_reply' : 'main_menu.add_expense',
+                ),
             ]],
             'resize_keyboard' => true,
             'is_persistent' => true,

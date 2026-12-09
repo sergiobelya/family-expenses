@@ -14,7 +14,7 @@
 
 - Use a Telegram reply keyboard for the main menu. Show the active family in the menu message and in family-scoped sections.
 - Revalidate active-family membership on every section entry and action. Family selection and switching follow [Family Management UI](family_management.md).
-- The compact reply keyboard always shows `Add expense`; the full inline menu's top action shows `Add expense` or `Continue creating expense` according to Business Requirements §5. The compact button resumes an existing draft when one is active. On the first `Add expense` when no draft exists, show the expense card without a separate keyboard-update notice; restarting after an existing or expired draft may retain that notice.
+- The compact reply keyboard shows `Add expense` or the short `Continue` label according to whether a draft is active; either button starts or resumes the expense flow. The full inline menu's top action shows `Add expense` or `Continue creating expense` according to Business Requirements §5. Creating or resuming a draft refreshes the reply keyboard silently. Keep the service message carrying the keyboard; deleting it can make Telegram clients hide the keyboard. Starting a new draft from `Add expense` when an expired unsaved draft exists, or choosing Restart on an expired card, may show the draft-started notice.
 - Keep UI strings in localization resources under `main_menu.*`; English is the source language.
 
 ## 2. Flow map
@@ -36,17 +36,12 @@
 
 ## 3. MN-01 — Main menu
 
-Show `👪 {family_name}` and the compact reply-keyboard actions:
+Show `👪 {family_name}` and a compact reply keyboard with:
 
-- `Add expense` (resumes an existing draft when one is active).
-- `Reports`
-- `History / Search`
-- `Stores`
-- `Categories`
-- `Members`
-- `Recurring expenses`
-- `Settings`
-- `Switch family` when the user belongs to more than one family.
+- `Main menu` to open the full inline menu.
+- `Add expense` or `Continue`, according to whether an expense draft is active.
+
+The full inline menu provides Reports, History / Search, Stores, Categories, Members, Recurring expenses, Settings, and Switch family when the user belongs to more than one family.
 
 When the user opens the full inline menu, its top action is `Add expense` or `Continue creating expense` according to the active draft.
 

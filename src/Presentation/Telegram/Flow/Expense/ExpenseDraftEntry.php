@@ -64,7 +64,7 @@ final readonly class ExpenseDraftEntry
     public function startDraft(
         TelegramFamilyMemberContext $context,
         ?int $messageId = null,
-        bool $notifyAboutStart = true,
+        bool $notifyAboutStart = false,
     ): void {
         $draft = $this->draftService->createDraft(
             $context->user->getId(),
@@ -89,6 +89,8 @@ final readonly class ExpenseDraftEntry
         $this->draftCard->render($context, $session, $messageId);
         if ($notifyAboutStart) {
             $this->replyKeyboardUpdater->update($context, true);
+        } else {
+            $this->replyKeyboardUpdater->refreshWithoutNotice($context, true);
         }
     }
 
@@ -134,7 +136,11 @@ final readonly class ExpenseDraftEntry
             $context->activeFamily->getId(),
             $session->draft->persistenceRevision,
         );
-        $this->handleMissingSession($context, $intent, notifyAboutStart: true);
+        $this->handleMissingSession(
+            $context,
+            $intent,
+            notifyAboutStart: $session->draft->status !== ExpenseDraftStatus::SAVED,
+        );
     }
 
     private function handleExistingSession(
@@ -158,7 +164,7 @@ final readonly class ExpenseDraftEntry
             return;
         }
 
-        $this->handleMissingSession($context, $intent, notifyAboutStart: true);
+        $this->handleMissingSession($context, $intent);
     }
 
     private function handleTerminalDraft(
@@ -168,6 +174,7 @@ final readonly class ExpenseDraftEntry
         if ($session->draft->status === ExpenseDraftStatus::SAVED && $this->isCommitted($context, $session)) {
             $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
             $this->persistSession($context, $session);
+            $this->replyKeyboardUpdater->refreshWithoutNotice($context, false);
             return;
         }
 
@@ -188,6 +195,7 @@ final readonly class ExpenseDraftEntry
         }
 
         $this->draftCard->reanchor($context, $session);
+        $this->replyKeyboardUpdater->refreshWithoutNotice($context, true);
     }
 
     private function recoverInteractionState(
@@ -225,6 +233,7 @@ final readonly class ExpenseDraftEntry
             $draft->setStatus(ExpenseDraftStatus::SAVED);
             $session->interaction->setCardMessage($this->saveScreen->renderSuccess($context, $session));
             $this->persistSession($context, $session);
+            $this->replyKeyboardUpdater->refreshWithoutNotice($context, false);
             return;
         }
         if ($status === ExpenseSaveAttemptStatus::PENDING) {

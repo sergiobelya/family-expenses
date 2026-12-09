@@ -537,7 +537,7 @@ The same card message is edited into the final view.
 
 **Controls:** `➕ Add another` (`btn.add_another`) · `📋 Open expense` (`btn.open_expense`, opens the saved expense card in [Expense history](expense_history.md), HS-03).
 
-**Rules:** After a successful save, do not send a separate no-active-draft keyboard notice; the success card is the confirmation. `Add another` starts a **new** draft with a new card message (the saved card stays as a record) and may show the draft-started keyboard notice. The draft is cleared. All other old buttons become stale.
+**Rules:** After a successful save, refresh the compact reply keyboard to `Add expense` without a visible no-active-draft notice; the success card is the confirmation. `Add another` starts a **new** draft with a new card message (the saved card stays as a record) and refreshes the reply keyboard silently. The draft is cleared. All other old buttons become stale.
 
 ### AE-15 — Save error or unknown outcome
 

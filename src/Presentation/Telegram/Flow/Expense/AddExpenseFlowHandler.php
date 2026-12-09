@@ -157,10 +157,9 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             $session->draft,
             $session->interaction,
         );
-        if (
-            $session->draft->status->isTerminal()
-            && $session->draft->status !== ExpenseDraftStatus::SAVED
-        ) {
+        if ($session->draft->status === ExpenseDraftStatus::SAVED) {
+            $this->replyKeyboardUpdater->refreshWithoutNotice($context, false);
+        } elseif ($session->draft->status->isTerminal()) {
             $this->replyKeyboardUpdater->update($context, false);
         }
     }

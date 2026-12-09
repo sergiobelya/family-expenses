@@ -12,6 +12,18 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[CoversClass(TelegramApiClient::class)]
 final class TelegramApiClientTest extends TestCase
 {
+    public function testSendMessageCanDisableNotifications(): void
+    {
+        $requests = [];
+        $client = $this->createClient([
+            $this->response(['ok' => true, 'result' => ['message_id' => 51]]),
+        ], $requests);
+
+        $client->sendMessage(111, 'Refresh keyboard', disableNotification: true);
+
+        self::assertSame(true, $requests[0]['payload']['disable_notification']);
+    }
+
     public function testSuccessfulEditReturnsTheExistingMessageId(): void
     {
         $requests = [];
