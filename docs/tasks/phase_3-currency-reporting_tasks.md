@@ -70,10 +70,11 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: family-scoped details queries load only the active conversion for a different reporting currency; HS-03 shows the saved amount, rate type, source/date, and fallback provenance without rate lookups or writes.
   - Depends on: P3-05.
 
-- [ ] **P3-08 — Edit Expense conversion flow** · Estimate: 500–900 lines
+- [x] **P3-08 — Edit Expense conversion flow** · Estimate: 500–900 lines
   - Add conversion review to HS-04, following the reuse and rate-selection rules in Business Requirements §6.6 and the History UI specification.
   - Keep the existing expense unchanged until confirmation; save the edited expense, allocations, and selected conversion atomically, and reject stale revisions or changed family settings.
   - Cover same-currency edits, reusable prior rates, currency/date changes, manual rates, unavailable rates, and technical lookup failures.
+  - Implemented: HS-04 reuses a saved exact-pair/date rate for amount-only edits, performs cache-first queued resolution after currency/date changes, supports manual/retry/save-without choices, and atomically versions the edited expense and conversion with optimistic revision/settings checks.
   - Depends on: P3-04a, P3-05.
 
 ## Reports and exports

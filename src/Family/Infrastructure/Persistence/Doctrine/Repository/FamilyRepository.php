@@ -6,6 +6,8 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
+use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
@@ -43,6 +45,25 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
         );
 
         return $currency === false ? null : CurrencyCode::fromString((string) $currency);
+    }
+
+    #[\Override]
+    public function findExpenseWriteSettings(FamilyId $id): ?FamilyExpenseWriteSettings
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT reporting_currency, timezone, default_exchange_rate_provider '
+            . 'FROM families WHERE id = :id FOR SHARE',
+            ['id' => $id->toRfc4122()],
+        );
+        if ($row === false) {
+            return null;
+        }
+
+        return new FamilyExpenseWriteSettings(
+            CurrencyCode::fromString((string) $row['reporting_currency']),
+            Timezone::fromString((string) $row['timezone']),
+            (string) $row['default_exchange_rate_provider'],
+        );
     }
 
     /**

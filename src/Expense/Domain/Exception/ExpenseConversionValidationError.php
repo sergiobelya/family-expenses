@@ -12,5 +12,6 @@ enum ExpenseConversionValidationError: string
     case INVALID_SUPERSESSION_TIME = 'invalid_supersession_time';
     case ALREADY_SUPERSEDED = 'already_superseded';
     case REPORTING_CURRENCY_CHANGED = 'reporting_currency_changed';
+    case FAMILY_SETTINGS_CHANGED = 'family_settings_changed';
     case RATE_REQUIRED = 'rate_required';
 }

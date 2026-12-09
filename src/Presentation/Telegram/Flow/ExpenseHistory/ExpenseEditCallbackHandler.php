@@ -25,6 +25,8 @@ final readonly class ExpenseEditCallbackHandler
         private ExpenseEditSessionValidator $sessionValidator,
         private ExpenseEditSaveHandler $saveHandler,
         private ExpenseEditCallbackData $callbackData,
+        private ExpenseEditConversionAction $conversionAction,
+        private ExpenseEditConversionCallbackHandler $conversionCallbackHandler,
         private TranslatorInterface $translator,
     ) {}
 
@@ -40,7 +42,33 @@ final readonly class ExpenseEditCallbackHandler
             $this->sessionPresenter->returnToDetails($context, $state, null);
             return;
         }
+        if ($this->conversionCallbackHandler->supports($action)) {
+            $this->conversionCallbackHandler->handle($update, $context, $state, $session, $action);
+            return;
+        }
         if ($action === 'save') {
+            if ($session->expenseVersion < 1) {
+                $this->answer($update, $context, 'expense.history.edit.stale_revision', true);
+                $this->sessionPresenter->returnToDetails($context, $state, 'expense.history.edit.stale_revision');
+                return;
+            }
+            if ($session->familySettingsChanged(
+                $context->activeFamily->getReportingCurrency(),
+                $context->activeFamily->getDefaultExchangeRateProvider(),
+                $context->activeFamily->getTimezone(),
+            )) {
+                $session = $this->conversionAction->prepare($context, $session);
+                $key = 'expense.history.edit.conversion_settings_changed';
+                $this->answer($update, $context, $key, true);
+                $this->sessionPresenter->render(
+                    $context,
+                    $state,
+                    $session,
+                    error: $this->translator->trans($key, [], null, $context->language),
+                );
+                return;
+            }
+            $session = $this->conversionAction->prepare($context, $session);
             $this->saveHandler->save($update, $context, $state, $session);
             return;
         }
@@ -109,7 +137,8 @@ final readonly class ExpenseEditCallbackHandler
             return;
         }
         $this->answer($update);
-        $this->sessionPresenter->render($context, $state, $session->transition(ExpenseEditView::REVIEW));
+        $session = $this->conversionAction->prepare($context, $session->transition(ExpenseEditView::REVIEW));
+        $this->sessionPresenter->render($context, $state, $session);
     }
 
     private function addAllocation(

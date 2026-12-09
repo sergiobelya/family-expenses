@@ -7,6 +7,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\Expense\AmountParser;
 use App\Presentation\Telegram\Flow\Expense\DateParser;
+use App\Presentation\Telegram\Flow\Expense\ManualExpenseRateParser;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
@@ -22,6 +23,8 @@ final readonly class ExpenseEditTextHandler
         private DateParser $dateParser,
         private MapExceptionToTranslatableMessage $exceptionToMessage,
         private TranslatorInterface $translator,
+        private ManualExpenseRateParser $manualRateParser,
+        private ExpenseEditConversionAction $conversionAction,
     ) {}
 
     public function handle(
@@ -46,6 +49,10 @@ final readonly class ExpenseEditTextHandler
         }
         if ($session->view === ExpenseEditView::DATE) {
             $this->handleDateText($context, $state, $session, $text);
+            return;
+        }
+        if ($session->view === ExpenseEditView::RATE_INPUT) {
+            $this->handleRateText($context, $state, $session, $text);
         }
     }
 
@@ -111,6 +118,37 @@ final readonly class ExpenseEditTextHandler
             return;
         }
         $this->sessionPresenter->render($context, $state, $session->withPurchaseDate($result['date']));
+    }
+
+    private function handleRateText(
+        TelegramFamilyMemberContext $context,
+        ExpenseHistoryInteractionState $state,
+        ExpenseEditSession $session,
+        string $text,
+    ): void {
+        try {
+            $rate = $this->manualRateParser->parse($text);
+        } catch (\InvalidArgumentException) {
+            $this->sessionPresenter->render(
+                $context,
+                $state,
+                $session,
+                error: $this->trans($context, 'expense.history.edit.rate_invalid'),
+            );
+            return;
+        }
+
+        $next = $this->conversionAction->useManualRate($context, $session, $rate);
+        if ($next === null) {
+            $this->sessionPresenter->render(
+                $context,
+                $state,
+                $session,
+                error: $this->trans($context, 'expense.history.edit.stale'),
+            );
+            return;
+        }
+        $this->sessionPresenter->render($context, $state, $next);
     }
 
     private function exceptionText(Throwable $exception, TelegramFamilyMemberContext $context): string

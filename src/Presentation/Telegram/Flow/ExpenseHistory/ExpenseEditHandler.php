@@ -51,7 +51,12 @@ final readonly class ExpenseEditHandler implements ExpenseEditHandlerInterface
         }
 
         $this->answer($update);
-        $this->sessionPresenter->render($context, $state, ExpenseEditSession::fromDetails($details));
+        $this->sessionPresenter->render($context, $state, ExpenseEditSession::fromDetails(
+            $details,
+            $context->activeFamily->getReportingCurrency(),
+            $context->activeFamily->getDefaultExchangeRateProvider(),
+            $context->activeFamily->getTimezone(),
+        ));
     }
 
     #[\Override]

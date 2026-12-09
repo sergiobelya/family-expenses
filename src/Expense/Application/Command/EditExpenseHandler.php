@@ -11,24 +11,34 @@ use App\Core\Domain\ValueObject\{
 };
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Entity\{
     Expense,
     ExpenseAllocation,
     ExpenseCategory,
+    ExpenseConversion,
     ExpenseStore
 };
 use App\Expense\Domain\Exception\{
     CategoryNotFoundException,
+    ExpenseRevisionConflictException,
     ExpenseNotFoundException,
+    ExpenseConversionValidationError,
+    InvalidExpenseConversionException,
     StoreNotFoundException
 };
 use App\Expense\Domain\Repository\{
     CategoryRepositoryInterface,
+    ExpenseConversionRepositoryInterface,
     ExpenseRepositoryInterface,
     StoreRepositoryInterface
 };
+use App\Family\Domain\Exception\FamilyNotFoundException;
+use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use DateTimeImmutable;
+use DateTimeZone;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -41,6 +51,9 @@ final readonly class EditExpenseHandler
         private ExpenseAllocationCountValidator $allocationCountValidator,
         private ExpenseAmountValidator $amountValidator,
         private ExpenseAuthorizationService $authorization,
+        private ExpenseConversionRepositoryInterface $conversionRepository,
+        private FamilyRepositoryInterface $familyRepository,
+        private ExpenseConversionCalculator $conversionCalculator,
     ) {}
 
     public function __invoke(EditExpenseCommand $command): Expense
@@ -49,9 +62,23 @@ final readonly class EditExpenseHandler
 
         $expense = $this->assertExpenseExists($command->expenseId, $command->familyId);
         $this->authorization->assertAuthor($expense, $command->userId);
+        if ($expense->getVersion() !== $command->expectedVersion) {
+            throw new ExpenseRevisionConflictException();
+        }
         $this->allocationCountValidator->validate(count($command->allocations));
 
         $currency = $this->assertCurrencyCode($command->currency);
+        $settings = $this->familyRepository->findExpenseWriteSettings($command->familyId)
+            ?? throw FamilyNotFoundException::withId((string) $command->familyId);
+        if (
+            !$settings->reportingCurrency->equals($command->reportingCurrency)
+            || $settings->exchangeRateProvider !== $command->expectedProvider
+            || !$settings->timezone->equals($command->expectedTimezone)
+        ) {
+            throw new InvalidExpenseConversionException(ExpenseConversionValidationError::FAMILY_SETTINGS_CHANGED);
+        }
+        $reportingCurrency = $settings->reportingCurrency;
+        $this->validateConversionSelection($command, $currency, $reportingCurrency);
         /** @var numeric-string $totalAmountStr */
         $totalAmountStr = $command->amount;
         $totalAmount = MoneyAmount::fromDecimalWithValidation($totalAmountStr, $currency);
@@ -69,8 +96,76 @@ final readonly class EditExpenseHandler
         );
 
         $this->expenseRepository->save($expense);
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $this->conversionRepository->supersedeAllActiveForExpense($command->familyId, $command->expenseId, $now);
+        $this->persistConversion($command, $expense, $currency, $reportingCurrency, $now);
 
         return $expense;
+    }
+
+    private function validateConversionSelection(
+        EditExpenseCommand $command,
+        CurrencyCode $currency,
+        CurrencyCode $reportingCurrency,
+    ): void {
+        if ($currency->equals($reportingCurrency)) {
+            if ($command->conversion !== null || $command->saveWithoutConversion) {
+                throw new InvalidExpenseConversionException(ExpenseConversionValidationError::INVALID_RATE_PROVENANCE);
+            }
+
+            return;
+        }
+
+        $snapshot = $command->conversion;
+        if ($snapshot === null) {
+            if (!$command->saveWithoutConversion) {
+                throw new InvalidExpenseConversionException(ExpenseConversionValidationError::RATE_REQUIRED);
+            }
+
+            return;
+        }
+
+        if (
+            $command->saveWithoutConversion
+            || !$snapshot->sourceCurrency->equals($currency)
+            || !$snapshot->targetCurrency->equals($reportingCurrency)
+            || $snapshot->requestedRateDate->format('Y-m-d') !== $command->purchaseDate->format('Y-m-d')
+            || ($snapshot->rateType === \App\Expense\Domain\ValueObject\ExpenseConversionRateType::MANUAL
+                && $snapshot->rateDate->format('Y-m-d') !== $command->purchaseDate->format('Y-m-d'))
+        ) {
+            throw new InvalidExpenseConversionException(ExpenseConversionValidationError::INVALID_RATE_PROVENANCE);
+        }
+    }
+
+    private function persistConversion(
+        EditExpenseCommand $command,
+        Expense $expense,
+        CurrencyCode $currency,
+        CurrencyCode $reportingCurrency,
+        DateTimeImmutable $now,
+    ): void {
+        $snapshot = $command->conversion;
+        if ($snapshot === null) {
+            return;
+        }
+
+        $convertedAmount = $this->conversionCalculator->convert($command->amount, $currency, $snapshot);
+        $conversion = ExpenseConversion::create(
+            familyId: $command->familyId,
+            expenseId: $expense->getId(),
+            sourceCurrency: $snapshot->sourceCurrency,
+            targetCurrency: $snapshot->targetCurrency,
+            exchangeRateId: $snapshot->exchangeRateId,
+            rateUsed: $snapshot->rateUsed,
+            rateDate: $snapshot->rateDate,
+            provider: $snapshot->provider,
+            requestedProvider: $snapshot->requestedProvider,
+            providerFallbackUsed: $snapshot->providerFallbackUsed,
+            rateType: $snapshot->rateType,
+            convertedAmount: $convertedAmount,
+            calculatedAt: $now,
+        );
+        $this->conversionRepository->saveNewVersion($conversion);
     }
 
     private function assertExpenseExists(ExpenseId $expenseId, FamilyId $familyId): Expense

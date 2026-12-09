@@ -19,10 +19,16 @@ interface ExpenseConversionRepositoryInterface
 
     public function saveNewVersion(ExpenseConversion $conversion): ExpenseConversion;
 
-    public function supersedeCurrent(
+    public function supersedeActiveForTargetCurrency(
         FamilyId $familyId,
         ExpenseId $expenseId,
         CurrencyCode $targetCurrency,
+        DateTimeImmutable $supersededAt,
+    ): void;
+
+    public function supersedeAllActiveForExpense(
+        FamilyId $familyId,
+        ExpenseId $expenseId,
         DateTimeImmutable $supersededAt,
     ): void;
 }

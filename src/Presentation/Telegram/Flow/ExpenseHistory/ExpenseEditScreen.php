@@ -2,6 +2,8 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
@@ -20,6 +22,7 @@ final readonly class ExpenseEditScreen
         private MoneyAmountFormatter $amountFormatter,
         private ExpenseEditCallbackData $callbackData,
         private ExpenseEditSessionValidator $sessionValidator,
+        private ExpenseEditConversionPresentation $conversionPresentation,
     ) {}
 
     public function render(
@@ -34,6 +37,7 @@ final readonly class ExpenseEditScreen
             ExpenseEditView::EDIT => $this->renderEdit($context, $session, $keyboard, $notice, $error),
             ExpenseEditView::REVIEW => $this->renderReview($context, $session, $keyboard, $notice, $error),
             ExpenseEditView::AMOUNT_MENU => $this->renderAmountMenu($context, $session, $keyboard),
+            ExpenseEditView::RATE_INPUT => $this->renderRatePrompt($context, $session, $keyboard, $error),
             ExpenseEditView::AMOUNT_INPUT, ExpenseEditView::DATE, ExpenseEditView::ALLOCATION_AMOUNT
                 => $this->renderInputPrompt($context, $session, $keyboard, $error),
             default => $this->selectorScreen->render($context, $session, $keyboard, $error),
@@ -63,9 +67,13 @@ final readonly class ExpenseEditScreen
         ?string $notice,
         ?string $error,
     ): string {
-        if ($this->sessionValidator->isReadyToSave($session)) {
+        if (
+            $this->sessionValidator->isReadyToSave($session)
+            && $this->sessionValidator->canSaveConversion($session, $context->activeFamily->getReportingCurrency())
+        ) {
             $keyboard->row()->button($this->trans($context, 'expense.history.edit.save'), $this->callbackData->forSession($session, 'save'));
         }
+        $this->conversionPresentation->appendControls($context, $session, $keyboard);
         $keyboard->row()->button($this->trans($context, 'expense.history.edit.continue'), $this->callbackData->forSession($session, 'continue'));
 
         return $this->summary($context, $session, 'expense.history.edit.review_prompt', $notice, $error);
@@ -107,6 +115,26 @@ final readonly class ExpenseEditScreen
         return $this->screenText($context, $key, $error, ['%{currency}' => $session->currency]);
     }
 
+    private function renderRatePrompt(
+        TelegramFamilyMemberContext $context,
+        ExpenseEditSession $session,
+        InlineKeyboardBuilder $keyboard,
+        ?string $error,
+    ): string {
+        $keyboard->row()->button($this->trans($context, 'expense.history.edit.back'), $this->callbackData->forSession($session, 'review'));
+        $conversion = $session->conversionDraft;
+        $parameters = [
+            '%{source_currency}' => $session->currency,
+            '%{target_currency}' => (string) $context->activeFamily->getReportingCurrency(),
+            '%{example_rate}' => '0.9234',
+        ];
+        if ($conversion?->automaticSnapshot !== null) {
+            $parameters['%{example_rate}'] = (string) $conversion->automaticSnapshot->rateUsed;
+        }
+
+        return $this->screenText($context, 'expense.history.edit.rate_prompt', $error, $parameters);
+    }
+
     private function summary(
         TelegramFamilyMemberContext $context,
         ExpenseEditSession $session,
@@ -137,6 +165,9 @@ final readonly class ExpenseEditScreen
                 : $this->escape($this->formatAmount($allocation->amount, $session->currency, $context->language));
             $lines[] = '• ' . $name . ' — ' . $amount;
         }
+        if ($session->view === ExpenseEditView::REVIEW) {
+            array_push($lines, ...$this->conversionPresentation->lines($context, $session));
+        }
         $lines[] = '';
         $lines[] = $this->trans($context, $promptKey);
         if ($notice !== null) {
@@ -161,6 +192,7 @@ final readonly class ExpenseEditScreen
         $keyboard->row()->button($this->trans($context, 'expense.history.edit.categories'), $this->callbackData->forSession($session, 'allocations'))
             ->button($this->trans($context, 'expense.history.edit.date'), $this->callbackData->forSession($session, 'date'));
     }
+
 
     private function formatDate(DateTimeImmutable $date, TelegramFamilyMemberContext $context): string
     {

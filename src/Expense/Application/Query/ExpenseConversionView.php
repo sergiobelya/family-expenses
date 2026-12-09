@@ -3,6 +3,7 @@
 namespace App\Expense\Application\Query;
 
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
+use App\Currency\Domain\ValueObject\ExchangeRateId;
 use DateTimeImmutable;
 
 final readonly class ExpenseConversionView
@@ -17,5 +18,6 @@ final readonly class ExpenseConversionView
         public bool $providerFallbackUsed,
         public ExpenseConversionRateType $rateType,
         public string $convertedAmount,
+        public ?ExchangeRateId $exchangeRateId = null,
     ) {}
 }

@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
+use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
@@ -50,5 +51,26 @@ final readonly class ExpenseEditSessionValidator
     public function canAddAllocation(ExpenseEditSession $session): bool
     {
         return $this->allocationCountValidator->canAdd(count($session->allocations));
+    }
+
+    public function canSaveConversion(ExpenseEditSession $session, CurrencyCode $reportingCurrency): bool
+    {
+        $source = CurrencyCode::fromString($session->currency);
+        if ($source->equals($reportingCurrency)) {
+            return !$session->saveWithoutConversion && $session->conversionDraft === null;
+        }
+
+        $conversion = $session->conversionDraft;
+        if ($session->saveWithoutConversion) {
+            return $conversion !== null && in_array($conversion->lookupStatus, [
+                ExpenseConversionLookupStatus::UNAVAILABLE,
+                ExpenseConversionLookupStatus::TECHNICAL_FAILURE,
+            ], true);
+        }
+
+        return $conversion !== null
+            && $conversion->lookupStatus === ExpenseConversionLookupStatus::AVAILABLE
+            && $conversion->selectedSnapshot() !== null
+            && $conversion->matches($source, $reportingCurrency, $session->purchaseDate);
     }
 }
