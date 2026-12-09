@@ -120,6 +120,7 @@ final class DbalExpenseConversionRepositoryTest extends TestCase
                     self::stringContains('c.family_id = :family_id'),
                     self::stringContains('c.source_currency = :source_currency AND c.target_currency = :target_currency'),
                     self::stringContains('c.superseded_at IS NULL AND e.deleted_at IS NULL'),
+                    self::stringContains('ORDER BY c.version DESC LIMIT 1'),
                 ),
                 [
                     'family_id' => '019ba2a3-4f13-7b6e-9fd9-aee42d90a6d1',

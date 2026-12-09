@@ -64,9 +64,10 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: AE-10/AE-12 review with cache-first queued rate resolution, manual-rate and explicit save-without-conversion choices, exact-decimal rounding, revision/settings revalidation, and atomic expense/conversion persistence; review outcomes refresh on the next draft interaction.
   - Depends on: P3-04a, P3-05.
 
-- [ ] **P3-07 — Saved conversion on expense details** · Estimate: 200–400 lines
+- [x] **P3-07 — Saved conversion on expense details** · Estimate: 200–400 lines
   - Show the latest applicable saved conversion on HS-03 and keep the details view read-only: opening it must not request rates or create/update conversions.
   - Test same-currency display, applicable and superseded conversions, no conversion, and family scoping.
+  - Implemented: family-scoped details queries load only the active conversion for a different reporting currency; HS-03 shows the saved amount, rate type, source/date, and fallback provenance without rate lookups or writes.
   - Depends on: P3-05.
 
 - [ ] **P3-08 — Edit Expense conversion flow** · Estimate: 500–900 lines

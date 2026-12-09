@@ -63,7 +63,7 @@ Allow users to combine family-scoped filters for store, category, purchase date,
 
 Show the fields from Business Requirements §6.5: store, purchase date, original amount/currency, category allocations, and reporting-currency amount.
 
-- If original currency equals reporting currency, show the original amount without a conversion. Otherwise show the latest applicable, non-superseded saved conversion for the active reporting currency, including whether it is automatic or manual and its source/date; if none applies, show `Not converted`.
+- If original currency equals reporting currency, show the original amount without a conversion. Otherwise show the latest applicable, non-superseded saved conversion for the active reporting currency, including the converted amount, rate type, source/date, and any broader-source fallback; if none applies, show `Not converted`.
 - Displaying HS-03 does not change the expense or its conversions: never request or queue an exchange-rate lookup and never create or update an `ExpenseConversion`. Do not show report-only manual rates here. To obtain or change a conversion, the author must explicitly enter HS-04; follow Business Requirements §§6.6 and 7.2.
 - The author sees `✏️ Edit` and `🗑 Delete`. Other family members see the card without these controls.
 - `⬅️ History` returns to the prior result page and retains its filters.

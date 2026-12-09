@@ -45,6 +45,7 @@ final readonly class ExpenseDetailsPresenter
                 expenseId: $expenseId,
                 familyId: $context->activeFamily->getId(),
                 requestedByUserId: $context->user->getId(),
+                reportingCurrency: $context->activeFamily->getReportingCurrency(),
             ));
         } catch (ExpenseNotFoundException) {
             return null;

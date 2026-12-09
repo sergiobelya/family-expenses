@@ -5,6 +5,7 @@ namespace App\Expense\Application\Query;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
+use App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -13,6 +14,7 @@ final readonly class GetExpenseDetailsHandler
 {
     public function __construct(
         private ExpenseRepositoryInterface $expenseRepository,
+        private ExpenseConversionRepositoryInterface $conversionRepository,
         private ExpenseAuthorizationService $authorization,
         private ExpenseHistoryMapper $mapper,
     ) {}
@@ -25,6 +27,16 @@ final readonly class GetExpenseDetailsHandler
             throw new ExpenseNotFoundException((string) $query->expenseId);
         }
 
-        return $this->mapper->toDetails($expense, $query->requestedByUserId);
+        $sourceCurrency = $expense->getAmount()->getCurrency();
+        $conversion = $sourceCurrency->equals($query->reportingCurrency)
+            ? null
+            : $this->conversionRepository->findLatestApplicable(
+                $query->familyId,
+                $expense->getId(),
+                $sourceCurrency,
+                $query->reportingCurrency,
+            );
+
+        return $this->mapper->toDetails($expense, $query->requestedByUserId, $conversion);
     }
 }

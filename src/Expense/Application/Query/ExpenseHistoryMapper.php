@@ -4,6 +4,7 @@ namespace App\Expense\Application\Query;
 
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Domain\Entity\Expense;
+use App\Expense\Domain\Entity\ExpenseConversion;
 
 final readonly class ExpenseHistoryMapper
 {
@@ -20,8 +21,11 @@ final readonly class ExpenseHistoryMapper
         );
     }
 
-    public function toDetails(Expense $expense, UserId $requestedByUserId): ExpenseDetails
-    {
+    public function toDetails(
+        Expense $expense,
+        UserId $requestedByUserId,
+        ?ExpenseConversion $conversion = null,
+    ): ExpenseDetails {
         return new ExpenseDetails(
             $expense->getId(),
             $expense->getStore()->getId(),
@@ -32,6 +36,22 @@ final readonly class ExpenseHistoryMapper
             $expense->getAuthorUserId(),
             $expense->getAuthorUserId()->equals($requestedByUserId),
             $this->toAllocationViews($expense),
+            $conversion === null ? null : $this->toConversionView($conversion),
+        );
+    }
+
+    private function toConversionView(ExpenseConversion $conversion): ExpenseConversionView
+    {
+        return new ExpenseConversionView(
+            sourceCurrency: (string) $conversion->getSourceCurrency(),
+            targetCurrency: (string) $conversion->getTargetCurrency(),
+            rate: (string) $conversion->getRateUsed(),
+            rateDate: $conversion->getRateDate(),
+            provider: $conversion->getProvider(),
+            requestedProvider: $conversion->getRequestedProvider(),
+            providerFallbackUsed: $conversion->isProviderFallbackUsed(),
+            rateType: $conversion->getRateType(),
+            convertedAmount: $conversion->getConvertedAmount()->toDecimalString(),
         );
     }
 
