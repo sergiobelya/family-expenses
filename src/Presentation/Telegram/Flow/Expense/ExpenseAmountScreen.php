@@ -16,7 +16,6 @@ final readonly class ExpenseAmountScreen
 {
     private const int CURRENCIES_PER_PAGE = 12;
     private const int CURRENCIES_PER_ROW = 4;
-    private const array QUICK_CURRENCIES = ['PLN', 'UAH', 'EUR', 'USD'];
 
     public function __construct(
         private ExpenseCardRenderer $cardRenderer,
@@ -66,10 +65,16 @@ final readonly class ExpenseAmountScreen
         }
 
         $buttons = [];
-        $currencies = self::QUICK_CURRENCIES;
-        if (!in_array($currency, $currencies, true)) {
-            $currencies[] = $currency;
-        }
+        /** @var list<Currency> $recentCurrencies */
+        $recentCurrencies = $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $context->language,
+        ));
+        $currencies = ExpenseCurrencyOptions::forDraft(
+            $currency,
+            array_map(static fn(Currency $recentCurrency): string => $recentCurrency->code, $recentCurrencies),
+        );
         foreach ($currencies as $index => $code) {
             $buttons[] = [
                 'text' => ($code === $currency ? '✓ ' : '') . $code,
@@ -138,13 +143,15 @@ final readonly class ExpenseAmountScreen
         foreach ($pageCurrencies as $index => $currency) {
             $code = $currency->code;
             $buttons[] = [
-                'text' => $code,
+                'text' => $isAllCurrencies ? $code . ' — ' . $this->truncate($currency->localizedName) : $code,
                 'callback' => $this->currencyCallback($draftSession, $code),
-                'row' => intdiv($index, self::CURRENCIES_PER_ROW),
+                'row' => $isAllCurrencies ? $index : intdiv($index, self::CURRENCIES_PER_ROW),
             ];
         }
 
-        $navigationRow = (int) ceil(count($pageCurrencies) / self::CURRENCIES_PER_ROW);
+        $navigationRow = $isAllCurrencies
+            ? count($pageCurrencies)
+            : (int) ceil(count($pageCurrencies) / self::CURRENCIES_PER_ROW);
         if ($page > 0) {
             $buttons[] = $this->button(
                 $draftSession,
@@ -162,29 +169,27 @@ final readonly class ExpenseAmountScreen
             );
         }
 
-        $actionsRow = $navigationRow + 1;
-        $buttons[] = $this->button(
-            $draftSession,
-            $this->trans(
-                $isAllCurrencies ? 'expense.add.currency.recent' : 'expense.add.currency.all',
-                $context,
-            ),
-            $isAllCurrencies
-                ? CallbackActions::EXPENSE_CURRENCY_RECENT_ACTION
-                : CallbackActions::EXPENSE_CURRENCY_ALL_ACTION,
-            $actionsRow,
-        );
+        $actionsRow = $navigationRow + ($page > 0 || $page + 1 < $totalPages ? 1 : 0);
+        if ($isAllCurrencies) {
+            $buttons[] = $this->button(
+                $draftSession,
+                $this->trans('expense.add.currency.recent', $context),
+                CallbackActions::EXPENSE_CURRENCY_RECENT_ACTION,
+                $actionsRow,
+            );
+            ++$actionsRow;
+        }
         $buttons[] = $this->button(
             $draftSession,
             $this->trans('expense.add.currency.search.button', $context),
             CallbackActions::EXPENSE_CURRENCY_SEARCH_ACTION,
-            $actionsRow + 1,
+            $actionsRow,
         );
         $buttons[] = $this->button(
             $draftSession,
             $this->trans('common.back', $context),
             CallbackActions::EXPENSE_CURRENCY_BACK_ACTION,
-            $actionsRow + 1,
+            $actionsRow,
         );
 
         $promptKey = $isAllCurrencies
@@ -336,5 +341,10 @@ final readonly class ExpenseAmountScreen
     private function escape(string $value): string
     {
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    private function truncate(string $value): string
+    {
+        return mb_strlen($value) > 40 ? mb_substr($value, 0, 37) . '…' : $value;
     }
 }

@@ -75,7 +75,7 @@ Open an edit card populated with the saved values. The original expense remains 
 **Phase 2 controls:** `🏪 Store` · `💰 Amount / currency` · `🏷 Categories` · `📅 Date` · `✅ Review changes` · `✖️ Cancel`. Conversion review and rate entry are deferred to Phase 3 (System Design §§2, 8).
 
 - Reuse input patterns from Add expense states AE-03–AE-12 and its [amount](add_expense.md#61-amount), [date](add_expense.md#63-purchase-date), and [category allocation](add_expense.md#64-category-allocation) validation.
-- Reuse the currency selector behavior defined in [Add expense AE-07](add_expense.md#ae-07--more-currencies).
+- The initial currency selector lists recent family currencies, then quick currencies, adding the expense currency at the end only if absent; it contains no duplicates and preserves the currency's existing position. `🌐 Other currencies` opens the supported catalog and reuses the search and pagination behavior from [Add expense AE-07](add_expense.md#ae-07--more-currencies).
 - Changing the store does not silently replace the expense's existing category allocation. Category changes are explicit; allocations must reconcile before saving (Business Requirements §6.4).
 - Editing an amount may keep an existing allocation split open for adjustment. Do not save incomplete or unreconciled allocations.
 - Phase 2 edits only the original expense fields and allocations; it does not calculate, create, retain, or supersede `ExpenseConversion` records. Apply the conversion policies in Business Requirements §§6.6, 7.2–7.5 when conversion editing is implemented in Phase 3.

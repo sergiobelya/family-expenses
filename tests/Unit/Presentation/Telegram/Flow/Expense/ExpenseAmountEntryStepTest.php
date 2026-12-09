@@ -146,7 +146,62 @@ final class ExpenseAmountEntryStepTest extends TestCase
         self::assertStringContainsString('Поточна сума: 12,345 ISK.', $text);
     }
 
-    public function testCurrencyPickerUsesLocalizedPromptAndSearchButton(): void
+    public function testAmountCurrencyButtonsMergeRecentCurrenciesWithoutDuplicates(): void
+    {
+        $context = $this->createContext();
+        $draft = $this->createDraft($context);
+        $draft->draft->setAmount('125.5', 'CAD');
+        $markups = [];
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::exactly(2))->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $cardText, ?array $replyMarkup = null) use (&$markups): int {
+                $markups[] = $replyMarkup;
+
+                return $messageId;
+            },
+        );
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->expects(self::exactly(2))
+            ->method('dispatchQuery')
+            ->with(self::callback(
+                static fn(object $query): bool => $query instanceof GetExpenseCurrenciesByLastPurchaseQuery
+                    && $query->familyId->equals($context->activeFamily->getId())
+                    && $query->requestedByUserId->equals($context->user->getId()),
+            ))
+            ->willReturn((new CurrencyCatalog())->forCodes([
+                CurrencyCode::fromString('EUR'),
+                CurrencyCode::fromString('USD'),
+                CurrencyCode::fromString('GBP'),
+                CurrencyCode::fromString('UAH'),
+            ], 'en'));
+        $step = $this->createStep($telegram, dispatcher: $dispatcher);
+
+        $step->render($context, $draft, 51);
+        $draft->draft->setAmount('125.5', 'USD');
+        $step->render($context, $draft, 51);
+
+        self::assertCount(2, $markups);
+        foreach ($markups as $index => $markup) {
+            self::assertIsArray($markup);
+            $currencyButtons = array_values(array_filter(
+                $this->buttonTexts($markup),
+                static fn(string $text): bool => preg_match('/[A-Z]{3}$/', $text) === 1,
+            ));
+            $currencyCodes = array_map(
+                static fn(string $text): string => substr($text, -3),
+                $currencyButtons,
+            );
+            self::assertSame(
+                $index === 0
+                    ? ['EUR', 'USD', 'GBP', 'UAH', 'PLN', 'CAD']
+                    : ['EUR', 'USD', 'GBP', 'UAH', 'PLN'],
+                $currencyCodes,
+            );
+            self::assertSame(count($currencyCodes), count(array_unique($currencyCodes)));
+        }
+    }
+
+    public function testOtherCurrenciesButtonOpensFullCatalogDirectly(): void
     {
         $context = $this->createContext('uk');
         $draft = $this->createDraft($context);
@@ -156,32 +211,50 @@ final class ExpenseAmountEntryStepTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->willReturn(true);
         $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
-            static function (int|string $chatId, int $messageId, string $cardText, array $replyMarkup, string $replacedText) use (&$text, &$markup): int {
+            static function (int|string $chatId, int $messageId, string $cardText, ?array $replyMarkup = null) use (&$text, &$markup): int {
                 $text = $cardText;
                 $markup = $replyMarkup;
 
                 return $messageId;
             },
         );
-        $recentCurrencies = (new CurrencyCatalog())->forCodes([
-            CurrencyCode::fromString('EUR'),
-            CurrencyCode::fromString('PLN'),
-        ], 'uk');
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
-        $dispatcher->expects(self::once())
-            ->method('dispatchQuery')
-            ->with(self::callback(
-                static fn(object $query): bool => $query instanceof GetExpenseCurrenciesByLastPurchaseQuery,
-            ))
-            ->willReturn($recentCurrencies);
+        $dispatcher->expects(self::never())->method('dispatchQuery');
         $step = $this->createStep($telegram, $callbackData, $this->createTranslator('uk'), $dispatcher);
         $callback = $callbackData->forDraftSession($draft, CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION);
 
         $step->handle($this->callbackUpdate($callback), $context, $draft);
 
-        self::assertStringContainsString('Оберіть нещодавно використану валюту', $text);
-        self::assertSame(['EUR', 'PLN'], array_values(array_intersect($this->buttonTexts($markup), ['EUR', 'PLN'])));
-        self::assertContains('🌐 Усі валюти', $this->buttonTexts($markup));
+        self::assertSame(ExpenseDraftStep::CURRENCY_ALL, $draft->interaction->currentStep);
+        self::assertStringContainsString('Оберіть будь-яку підтримувану валюту', $text);
+        self::assertContains('↩️ Нещодавні', $this->buttonTexts($markup));
+        self::assertNotContains('🌐 Усі валюти', $this->buttonTexts($markup));
+        self::assertContains('🔎 Пошук валют', $this->buttonTexts($markup));
+    }
+
+    public function testRecentCurrencyListDoesNotShowAllCurrenciesButton(): void
+    {
+        $context = $this->createContext('uk');
+        $draft = $this->createDraft($context);
+        $draft->interaction->setStep(ExpenseDraftStep::CURRENCY_LIST, null, 'amount');
+        $markup = null;
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $cardText, ?array $replyMarkup = null) use (&$markup): int {
+                $markup = $replyMarkup;
+
+                return $messageId;
+            },
+        );
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatchQuery')->willReturn(
+            (new CurrencyCatalog())->forCodes([CurrencyCode::fromString('EUR')], 'uk'),
+        );
+
+        $this->createStep($telegram, translator: $this->createTranslator('uk'), dispatcher: $dispatcher)
+            ->render($context, $draft, 51);
+
+        self::assertNotContains('🌐 Усі валюти', $this->buttonTexts($markup));
         self::assertContains('🔎 Пошук валют', $this->buttonTexts($markup));
     }
 
@@ -216,12 +289,17 @@ final class ExpenseAmountEntryStepTest extends TestCase
             $draft,
         );
 
-        $expectedCodes = array_map(
-            static fn($currency): string => $currency->code,
-            array_slice((new CurrencyCatalog())->all('en'), 0, 12),
+        $expectedCurrencies = array_slice((new CurrencyCatalog())->all('en'), 0, 12);
+        $expectedCodes = array_map(static fn($currency): string => $currency->code, $expectedCurrencies);
+        $expectedLabels = array_map(
+            static fn($currency): string => $currency->code . ' — ' . $currency->localizedName,
+            $expectedCurrencies,
         );
         self::assertSame(ExpenseDraftStep::CURRENCY_ALL, $draft->interaction->currentStep);
-        self::assertSame($expectedCodes, array_values(array_intersect($this->buttonTexts($markup), $expectedCodes)));
+        self::assertSame(
+            $expectedLabels,
+            array_values(array_intersect($this->buttonTexts($markup), $expectedLabels)),
+        );
         self::assertContains('↩️ Recently used', $this->buttonTexts($markup));
     }
 

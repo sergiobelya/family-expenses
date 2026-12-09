@@ -2041,7 +2041,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         }
     }
 
-    public function testEditCurrencySelectorTogglesBetweenAllAndRecentlyUsedCurrencies(): void
+    public function testEditCurrencySelectorTogglesBetweenOtherAndRecentlyUsedCurrencies(): void
     {
         $context = $this->createContext();
         $expenseId = ExpenseId::generate();
@@ -2051,7 +2051,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             StoreId::generate(),
             'Market',
             '10.00',
-            'EUR',
+            'CAD',
             new DateTimeImmutable('2026-03-01'),
             [],
             ExpenseEditView::CURRENCY,
@@ -2067,6 +2067,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $recentCurrencies = (new CurrencyCatalog())->forCodes([
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('PLN'),
+            CurrencyCode::fromString('CAD'),
+            CurrencyCode::fromString('USD'),
         ], 'en');
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBus->expects(self::once())
@@ -2113,8 +2115,11 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         self::assertIsArray($markups[0]);
         self::assertIsArray($markups[1]);
         self::assertSame($allCodes, $this->currencyCodesFromKeyboard($markups[0], $allCodes));
-        self::assertContains('expense.history.edit.all_currencies', $this->keyboardButtonTexts($markups[1]));
-        self::assertSame(['EUR', 'PLN'], $this->currencyCodesFromKeyboard($markups[1], ['EUR', 'PLN']));
+        self::assertContains('expense.history.edit.other_currencies', $this->keyboardButtonTexts($markups[1]));
+        self::assertSame(
+            ['EUR', 'PLN', 'CAD', 'USD', 'UAH'],
+            $this->currencyCodesFromKeyboard($markups[1], ['CAD', 'EUR', 'PLN', 'USD', 'UAH']),
+        );
     }
 
     private function redisWithState(UserInteractionState $state): ExpenseHistoryTestRedisClient

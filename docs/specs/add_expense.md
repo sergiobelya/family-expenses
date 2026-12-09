@@ -336,8 +336,8 @@ Business Requirements §6.2: stores are created only in the Stores section, and 
 
 | Button | Key | Action |
 |--------|-----|--------|
-| Currency chips: `PLN` `UAH` `EUR` `USD` | — | Set the currency for this expense only. The selected chip is marked `✓`. If the family default currency is not among the four, it is shown as an additional chip. |
-| `💱 More currencies` | `btn.currency_more` | AE-07. |
+| Currency chips: recently used currencies, then `PLN` `UAH` `EUR` `USD`; append the current currency only if absent | — | Set the currency for this expense only. Keep family currencies in last-purchase order, append quick currencies without duplicates, and preserve the current currency's position if already present. Mark it `✓`. |
+| `🌐 More currencies` | `btn.currency_more` | Open the full supported-currency list in AE-07. |
 | `⬅️ Back` / `⬅️ Back to review` | `btn.back` | See Shared controls. |
 | `✖️ Cancel` | `btn.cancel` | AE-16. |
 
@@ -354,17 +354,17 @@ Business Requirements §6.2: stores are created only in the Stores section, and 
 
 | Key | English |
 |-----|---------|
-| `currency.recent.prompt` | Choose a recently used currency, or browse all currencies. |
+| `currency.recent.prompt` | Choose a recently used currency. |
 | `currency.recent.empty` | This family has no saved expenses using a currency yet. |
 | `currency.all.prompt` | Choose any supported currency or send a code or name to search. |
 | `currency.not_found` | I couldn't find a supported currency for “{query}”. Send a 3-letter code (for example GBP) or a currency name. |
 
-**Controls:** Start with currencies used by the active family, ordered by most recent expense first (code only, 4 per row, 12 per page). Show `🌐 All currencies` to switch to the full supported list in alphabetical order, and `↩️ Recently used` on that list to return. Include pagination and `🔎 Search currencies`; keep `⬅️ Back` (to AE-06) and `✖️ Cancel`.
+**Controls:** `🌐 More currencies` on AE-06 opens the full supported list in alphabetical order, with each button showing `CODE — localized currency name` on one row (12 per page). Show `↩️ Recently used` on that list to open the active family's currencies ordered by most recent expense (code only, four per row); this recent list has no `All currencies` button. Include pagination and `🔎 Search currencies`; keep `⬅️ Back` (to AE-06) and `✖️ Cancel`.
 
 **Rules**
 
 - The list comes from the **centrally configured** supported-currency list built on ISO 4217 (Business Requirements §§6.2 and 6.7), not from a hard-coded list in handlers.
-- The initial list includes only currencies already used by non-deleted expenses in the active family, ordered by last purchase; if there are none, explain this and keep the `All currencies` action available. The full list remains alphabetically ordered.
+- The recent list includes currencies already used by non-deleted expenses in the active family, ordered by last purchase; if there are none, explain this. The full list remains alphabetically ordered.
 - Search matches the currency code and the currency name (English plus the user's language where available). Search results are one per row as `CODE — name`.
 - When search is opened from either list, `Back` returns to that same list.
 - Selecting a currency does not require an available exchange rate. A missing rate is handled in AE-10.

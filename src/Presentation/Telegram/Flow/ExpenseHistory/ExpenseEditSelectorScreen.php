@@ -10,11 +10,13 @@ use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Application\Currency;
 use App\Core\Application\CurrencyCatalog;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCurrencyOptions;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
+use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use UnexpectedValueException;
 
@@ -96,11 +98,7 @@ final readonly class ExpenseEditSelectorScreen
                 ? []
                 : $this->currencies->search($session->searchQuery, $context->language),
             $isAllCurrencies => $this->currencies->all($context->language),
-            default => $this->messageBus->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
-                $context->activeFamily->getId(),
-                $context->user->getId(),
-                $context->language,
-            )),
+            default => $this->recentAndQuickCurrencies($context, $session),
         };
         /** @var list<Currency> $currencies */
         $page = $this->pageItems($currencies, $session->page);
@@ -116,7 +114,7 @@ final readonly class ExpenseEditSelectorScreen
             $keyboard->row()->button(
                 $this->trans(
                     $context,
-                    $isAllCurrencies ? 'expense.history.edit.recent_currencies' : 'expense.history.edit.all_currencies',
+                    $isAllCurrencies ? 'expense.history.edit.recent_currencies' : 'expense.history.edit.other_currencies',
                 ),
                 $this->callbackData->forSession($session, $isAllCurrencies ? 'ur' : 'ua'),
             );
@@ -135,9 +133,8 @@ final readonly class ExpenseEditSelectorScreen
             $isSearchPrompt => 'expense.history.edit.currency_search_prompt',
             $isSearch && $currencies === [] => 'expense.history.edit.no_results',
             $isSearch => 'expense.history.edit.currency_results',
-            $isAllCurrencies => 'expense.history.edit.currency_prompt',
             $currencies === [] => 'expense.history.edit.no_recent_currencies',
-            default => 'expense.history.edit.recent_currencies_prompt',
+            default => 'expense.history.edit.currency_prompt',
         };
 
         return $this->screenText(
@@ -185,6 +182,30 @@ final readonly class ExpenseEditSelectorScreen
                 : ($categories === [] ? 'expense.history.edit.no_results' : 'expense.history.edit.category_results'));
 
         return $this->screenText($context, $prompt, $error, $session->searchQuery === null ? [] : ['%{query}' => $this->escape($session->searchQuery)]);
+    }
+
+    /**
+     * @return list<Currency>
+     */
+    private function recentAndQuickCurrencies(
+        TelegramFamilyMemberContext $context,
+        ExpenseEditSession $session,
+    ): array {
+        /** @var list<Currency> $recentCurrencies */
+        $recentCurrencies = $this->messageBus->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $context->language,
+        ));
+        $codes = ExpenseCurrencyOptions::forDraft(
+            $session->currency,
+            array_map(static fn(Currency $currency): string => $currency->code, $recentCurrencies),
+        );
+
+        return $this->currencies->forCodes(
+            array_map(static fn(string $code): CurrencyCode => CurrencyCode::fromString($code), $codes),
+            $context->language,
+        );
     }
 
     private function renderAllocationList(

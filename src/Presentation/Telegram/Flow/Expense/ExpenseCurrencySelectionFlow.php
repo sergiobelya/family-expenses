@@ -132,7 +132,7 @@ final readonly class ExpenseCurrencySelectionFlow
         ExpenseDraftSession $draftSession,
     ): bool {
         if ($action === CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION) {
-            $this->showCurrencyList($callbackQueryId, $context, $draftSession, ExpenseDraftStep::CURRENCY_LIST);
+            $this->showCurrencyList($callbackQueryId, $context, $draftSession, ExpenseDraftStep::CURRENCY_ALL);
 
             return true;
         }
