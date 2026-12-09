@@ -19,7 +19,8 @@ final readonly class FamilySettingsRenderer
     {
         $family = $context->activeFamily;
 
-        $escapedFamilyName = htmlspecialchars((string) $family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escapedFamilyName = $this->escape((string) $family->getName());
+        $provider = $family->getDefaultExchangeRateProvider() ?? $this->translator->trans('family.provider.default_source');
         $lines = [
             $this->translator->trans('settings.family_settings_title', [
                 '%{family_name}' => $escapedFamilyName,
@@ -29,7 +30,7 @@ final readonly class FamilySettingsRenderer
             sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_timezone_btn'), (string) $family->getTimezone()),
             sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_default_currency_btn'), (string) $family->getDefaultExpenseCurrency()),
             sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_reporting_currency_btn'), (string) $family->getReportingCurrency()),
-            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_provider_btn'), $family->getDefaultExchangeRateProvider()),
+            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_provider_btn'), $this->escape($provider)),
         ];
 
         $kb = (new InlineKeyboardBuilder())
@@ -49,5 +50,10 @@ final readonly class FamilySettingsRenderer
             text: implode("\n", $lines),
             replyMarkup: $kb,
         );
+    }
+
+    private function escape(string $provider): string
+    {
+        return htmlspecialchars($provider, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

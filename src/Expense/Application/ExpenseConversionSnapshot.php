@@ -29,7 +29,7 @@ final readonly class ExpenseConversionSnapshot
             throw new InvalidArgumentException('An expense conversion requires distinct currencies.');
         }
         if (
-            ($rateType === ExpenseConversionRateType::AUTOMATIC && ($provider === null || $requestedProvider === null))
+            ($rateType === ExpenseConversionRateType::AUTOMATIC && $provider === null)
             || ($rateType === ExpenseConversionRateType::MANUAL && (
                 $exchangeRateId !== null
                 || $provider !== null
@@ -44,7 +44,7 @@ final readonly class ExpenseConversionSnapshot
     public static function automatic(
         ExchangeRate $rate,
         DateTimeImmutable $requestedRateDate,
-        string $requestedProvider,
+        ?string $requestedProvider,
         bool $providerFallbackUsed,
         bool $persistedRate,
     ): self {

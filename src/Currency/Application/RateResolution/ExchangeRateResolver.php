@@ -30,7 +30,7 @@ final readonly class ExchangeRateResolver
         CurrencyCode $sourceCurrency,
         CurrencyCode $targetCurrency,
         DateTimeImmutable $requestedRateDate,
-        string $requestedProvider,
+        ?string $requestedProvider,
         Timezone $familyTimezone,
         bool $fetchMissing,
     ): ExchangeRateResolution {
@@ -76,7 +76,7 @@ final readonly class ExchangeRateResolver
         CurrencyCode $sourceCurrency,
         CurrencyCode $targetCurrency,
         DateTimeImmutable $requestedDate,
-        string $requestedProvider,
+        ?string $requestedProvider,
         Timezone $familyTimezone,
         bool $fetchMissing,
         DateTimeImmutable $resolutionVersion,
@@ -120,13 +120,14 @@ final readonly class ExchangeRateResolver
         CurrencyCode $targetCurrency,
         DateTimeImmutable $requestedDate,
         DateTimeImmutable $lookupDate,
-        string $requestedProvider,
+        ?string $requestedProvider,
         Timezone $familyTimezone,
         bool $previousDayFallbackUsed,
         bool $fetchMissing,
         DateTimeImmutable $resolutionVersion,
     ): ?ExchangeRateResolution {
-        foreach ([$requestedProvider, null] as $requestedProviderScope) {
+        $providerScopes = $requestedProvider === null ? [null] : [$requestedProvider, null];
+        foreach ($providerScopes as $requestedProviderScope) {
             $resolution = $this->resolveScope(
                 $sourceCurrency,
                 $targetCurrency,
@@ -135,6 +136,7 @@ final readonly class ExchangeRateResolver
                 $requestedProviderScope,
                 $familyTimezone,
                 $previousDayFallbackUsed,
+                $requestedProvider !== null && $requestedProviderScope === null,
                 $fetchMissing,
                 $resolutionVersion,
             );
@@ -154,6 +156,7 @@ final readonly class ExchangeRateResolver
         ?string $requestedProviderScope,
         Timezone $familyTimezone,
         bool $previousDayFallbackUsed,
+        bool $providerFallbackUsed,
         bool $fetchMissing,
         DateTimeImmutable $resolutionVersion,
     ): ?ExchangeRateResolution {
@@ -172,7 +175,7 @@ final readonly class ExchangeRateResolver
             return ExchangeRateResolution::rateFound(
                 $requestedDate,
                 $cached->rate ?? throw new LogicException('Cached rate result has no rate.'),
-                $requestedProviderScope === null,
+                $providerFallbackUsed,
                 $previousDayFallbackUsed,
             );
         }
@@ -191,6 +194,7 @@ final readonly class ExchangeRateResolver
             $requestedProviderScope,
             $familyTimezone,
             $previousDayFallbackUsed,
+            $providerFallbackUsed,
             $today,
             $resolutionVersion,
         );
@@ -204,6 +208,7 @@ final readonly class ExchangeRateResolver
         ?string $requestedProviderScope,
         Timezone $familyTimezone,
         bool $previousDayFallbackUsed,
+        bool $providerFallbackUsed,
         DateTimeImmutable $today,
         DateTimeImmutable $resolutionVersion,
     ): ?ExchangeRateResolution {
@@ -237,7 +242,7 @@ final readonly class ExchangeRateResolver
         return ExchangeRateResolution::rateFound(
             $requestedDate,
             $rate,
-            $requestedProviderScope === null,
+            $providerFallbackUsed,
             $previousDayFallbackUsed,
         );
     }

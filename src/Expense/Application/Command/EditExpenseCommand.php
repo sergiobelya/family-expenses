@@ -27,7 +27,7 @@ final readonly class EditExpenseCommand
         public DateTimeImmutable $purchaseDate,
         public int $expectedVersion,
         public CurrencyCode $reportingCurrency,
-        public string $expectedProvider,
+        public ?string $expectedProvider,
         public Timezone $expectedTimezone,
         public ?ExpenseConversionSnapshot $conversion = null,
         public bool $saveWithoutConversion = false,

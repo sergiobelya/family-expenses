@@ -45,6 +45,21 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
         // Set provider
         if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX)) {
             $providerId = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX));
+            if ($callbackData === CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE) {
+                $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
+                    familyId: $context->activeFamily->getId(),
+                    userId: $context->user->getId(),
+                    clearDefaultExchangeRateProvider: true,
+                ));
+
+                $this->telegramClient->sendMessage(
+                    chatId: $context->chatId,
+                    text: $this->translator->trans('settings.saved'),
+                );
+                $this->familySettingsRenderer->render($context);
+                return null;
+            }
+
             $provider = ExchangeRateProvider::tryFromString($providerId);
             if ($provider === null) {
                 $this->telegramClient->sendMessage(
@@ -75,6 +90,12 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
     {
         $page = ExchangeRateProviderOptions::normalizePage($page);
         $builder = new InlineKeyboardBuilder();
+        $builder
+            ->button(
+                $this->translator->trans('family.provider.default_source'),
+                CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE,
+            )
+            ->row();
         foreach (ExchangeRateProviderOptions::page($page) as $provider) {
             $builder
                 ->button(

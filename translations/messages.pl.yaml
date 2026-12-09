@@ -34,6 +34,8 @@ selector:
     page: "Strona %{current} z %{total}"
 
 family:
+    provider:
+        default_source: "Kurs mieszany Frankfurter (bez preferowanego dostawcy)"
     onboarding:
         title: "👋 Witaj w <b>Family Expenses</b>!"
         text: "Nie należysz jeszcze do żadnej rodziny.\n\nMożesz utworzyć nową rodzinę lub poprosić członka rodziny o link z zaproszeniem."
@@ -43,8 +45,8 @@ family:
         step_timezone: "<b>Utwórz rodzinę · Krok 2/5</b>\n\nWybierz strefę czasową rodziny:"
         step_default_currency: "<b>Utwórz rodzinę · Krok 3/5</b>\n\nWybierz domyślną walutę wprowadzania wydatków:"
         step_reporting_currency: "<b>Utwórz rodzinę · Krok 4/5</b>\n\nWybierz walutę raportowania:"
-        step_provider: "<b>Utwórz rodzinę · Krok 5/5</b>\n\nWybierz domyślnego dostawcę kursów walut:"
-        step_confirm: "<b>Utwórz rodzinę · Potwierdzenie</b>\n\nNazwa: <b>%{name}</b>\nStrefa czasowa: <code>%{timezone}</code>\nWaluta wydatków: <code>%{default_currency}</code>\nWaluta raportowania: <code>%{reporting_currency}</code>\nDostawca kursów: <code>%{provider}</code>\n\nUtworzyć tę rodzinę?"
+        step_provider: "<b>Utwórz rodzinę · Krok 5/5</b>\n\nWybierz preferowanego dostawcę kursów lub używaj mieszanego kursu Frankfurter bez preferowanego dostawcy:"
+        step_confirm: "<b>Utwórz rodzinę · Potwierdzenie</b>\n\nNazwa: <b>%{name}</b>\nStrefa czasowa: <code>%{timezone}</code>\nWaluta wydatków: <code>%{default_currency}</code>\nWaluta raportowania: <code>%{reporting_currency}</code>\nŹródło kursu: <code>%{provider}</code>\n\nUtworzyć tę rodzinę?"
         created_success: "🎉 Rodzina <b>%{name}</b> została pomyślnie utworzona!"
         cancelled: "Tworzenie rodziny zostało anulowane."
         unsupported_provider: "Ten dostawca kursów walut nie jest obsługiwany. Wybierz jednego z dostępnych dostawców."

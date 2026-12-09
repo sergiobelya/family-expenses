@@ -114,4 +114,31 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $this->assertSame('EUR', (string) $family->getReportingCurrency());
         $this->assertSame('NBP', $family->getDefaultExchangeRateProvider());
     }
+
+    public function testUpdateFamilySettingsCanClearDefaultExchangeRateProvider(): void
+    {
+        $family = Family::create(
+            'Family',
+            new Timezone('UTC'),
+            new CurrencyCode('USD'),
+            new CurrencyCode('EUR'),
+            'NBP',
+        );
+        $userId = UserId::generate();
+        $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $memberRepo->method('isMember')->with($family->getId(), $userId)->willReturn(true);
+        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepo->method('findById')->with($family->getId())->willReturn($family);
+        $familyRepo->expects(self::once())->method('save')->with($family);
+
+        (new UpdateFamilySettingsHandler($familyRepo, $memberRepo))(
+            new UpdateFamilySettingsCommand(
+                familyId: $family->getId(),
+                updatedByUserId: $userId,
+                clearDefaultExchangeRateProvider: true,
+            ),
+        );
+
+        self::assertNull($family->getDefaultExchangeRateProvider());
+    }
 }

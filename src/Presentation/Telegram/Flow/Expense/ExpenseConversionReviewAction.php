@@ -180,7 +180,7 @@ final readonly class ExpenseConversionReviewAction
             (string) $conversion->sourceCurrency,
             (string) $conversion->targetCurrency,
             $conversion->purchaseDate->format('Y-m-d'),
-            $conversion->requestedProvider,
+            $conversion->requestedProvider ?? 'blended',
             (string) $conversion->requestedTimezone,
             (string) $conversion->lookupAttempt,
         ]));

@@ -28,6 +28,11 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
         $callbackData = $update->callbackData;
         $data = $state->data;
 
+        if ($callbackData === CallbackActions::FAMILY_CREATE_PROVIDER_NONE) {
+            $data['provider'] = null;
+            return new UserInteractionState($context->telegramUserId, 'family_create', 'confirm', $data);
+        }
+
         if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX)) {
             $page = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX));
             $this->renderProviderSelector($context, ctype_digit($page) ? (int) $page : 0);
@@ -59,6 +64,12 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
     {
         $page = ExchangeRateProviderOptions::normalizePage($page);
         $builder = new InlineKeyboardBuilder();
+        $builder
+            ->button(
+                $this->translator->trans('family.provider.default_source'),
+                CallbackActions::FAMILY_CREATE_PROVIDER_NONE,
+            )
+            ->row();
         foreach (ExchangeRateProviderOptions::page($page) as $provider) {
             $builder
                 ->button(

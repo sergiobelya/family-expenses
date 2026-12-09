@@ -32,6 +32,7 @@ final readonly class CallbackActions
     public const string FAMILY_CREATE_DEF_CURR_PREFIX = 'family:create:def_curr:';
     public const string FAMILY_CREATE_REP_CURR_PREFIX = 'family:create:rep_curr:';
     public const string FAMILY_CREATE_PROVIDER_PREFIX = 'family:create:provider:';
+    public const string FAMILY_CREATE_PROVIDER_NONE = 'family:create:provider:none';
     public const string FAMILY_CREATE_PROVIDER_PAGE_PREFIX = 'family:create:provider:page:';
 
     // ── Family Selector ───────────────────────────────────────────────────────
@@ -80,6 +81,7 @@ final readonly class CallbackActions
     public const string SETTINGS_FAMILY_SET_REP_CURR_PREFIX = 'settings:family:set:rep_curr:';
     public const string SETTINGS_FAMILY_EDIT_PROVIDER = 'settings:family:edit:provider';
     public const string SETTINGS_FAMILY_SET_PROVIDER_PREFIX = 'settings:family:set:provider:';
+    public const string SETTINGS_FAMILY_SET_PROVIDER_NONE = 'settings:family:set:provider:none';
     public const string SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX = 'settings:family:provider:page:';
 
     // ── Catalog ───────────────────────────────────────────────────────────────

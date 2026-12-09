@@ -281,7 +281,7 @@ The family must have three independent currency settings:
 
 1. `default_expense_currency` — the currency preselected when adding a new expense. It can be changed temporarily, for example during a holiday.
 2. `reporting_currency` — the currency used for reports, summaries, analytics, and exports.
-3. `default_exchange_rate_provider` — the exchange rate provider used by default for automatic currency conversions.
+3. `default_exchange_rate_provider` — an optional preferred provider for automatic currency conversions. If unset, use the generally available blended reference source directly.
 
 An optional `country_code` setting may be used to suggest an appropriate exchange rate provider based on the family's country. The family also has a `timezone` setting used for “today”, future-date validation, recurring occurrence scheduling, and report-period boundaries. During family creation, suggest a time zone using available context (such as Telegram locale or family country) and ask the user to confirm or change it. Use UTC only as a fallback when no reasonable suggestion is available. Any active family member may change it in Settings.
 
@@ -297,8 +297,8 @@ These settings must be configurable independently.
 
 ### 7.2 Conversion policy
 
-- Use the family's configured `default_exchange_rate_provider` as the preferred source for automatic rates. If it has no applicable rate for the requested currency pair and date, the system may use a generally available blended reference rate from other supported sources, when available. This availability fallback does not change the family's configured provider.
-- If neither the configured provider nor a broader available source supplies a rate, follow the applicable unavailable-rate behavior below. Record the configured provider, effective source, effective rate date, and whether the broader-source fallback supplied the rate. Wherever a rate or a result based on it is shown, identify its effective source and disclose use of the fallback; never attribute it to the configured provider or silently change the family setting.
+- If a preferred provider is configured, use it first for automatic rates. If it has no applicable rate for the requested currency pair and date, the system may use a generally available blended reference rate from other supported sources, when available. If no provider is configured, use that blended source directly rather than defaulting to a specific provider. This availability fallback does not change the family's configured preference.
+- If neither the configured provider nor a broader available source supplies a rate, follow the applicable unavailable-rate behavior below. Record the configured provider when present, effective source, effective rate date, and whether the broader-source fallback supplied the rate. Wherever a rate or a result based on it is shown, identify its effective source and disclose use of the fallback; never attribute it to the configured provider or silently change the family setting.
 - NBP is an example provider for Poland, not a universal default for all countries.
 - Allow the user to enter a manual rate during expense creation/editing, even when an automatic rate is available. During report generation, default to automatic historical rates, but allow an explicit report-only manual override-all rate for each needed currency pair; explain that it applies to all expenses of that pair without a saved conversion, even if historical provider rates exist. Allow selecting automatic rates for all pairs, but require a separate `Generate report` confirmation to start generation. There is no manual-rate source or manual-rate setting in family Settings.
 - Store the rate source and whether the rate was automatic or manually adjusted; automatic rates must retain the configured provider and effective source/fallback provenance described above.
@@ -311,7 +311,7 @@ A provider may publish reference rates that differ from the rate actually applie
 #### Exchange-rate provider selection
 
 - Support multiple exchange-rate providers through a provider abstraction layer.
-- Use the family's `default_exchange_rate_provider` for automatic retrieval.
+- Use the family's `default_exchange_rate_provider` for the preferred automatic retrieval when configured; when unset, use the broader blended source directly.
 - Suggest a suitable provider based on the family's country or reporting currency where possible.
 - Allow any active family member to select a supported provider.
 - Do not assume one national bank is suitable for every country. NBP may be used for Poland; other countries may require different national banks or supported reference-rate providers.

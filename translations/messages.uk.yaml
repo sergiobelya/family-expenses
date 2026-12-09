@@ -34,6 +34,8 @@ selector:
     page: "Сторінка %{current} з %{total}"
 
 family:
+    provider:
+        default_source: "Змішаний курс Frankfurter (без пріоритетного провайдера)"
     onboarding:
         title: "👋 Ласкаво просимо до <b>Family Expenses</b>!"
         text: "Ви ще не належите до жодної сім'ї.\n\nВи можете створити нову сім'ю або попросити учасника сім'ї надіслати вам посилання-запрошення."
@@ -43,8 +45,8 @@ family:
         step_timezone: "<b>Створення сім'ї · Крок 2/5</b>\n\nОберіть часовий пояс сім'ї:"
         step_default_currency: "<b>Створення сім'ї · Крок 3/5</b>\n\nОберіть валюту введення витрат:"
         step_reporting_currency: "<b>Створення сім'ї · Крок 4/5</b>\n\nОберіть валюту звітності сім'ї:"
-        step_provider: "<b>Створення сім'ї · Крок 5/5</b>\n\nОберіть провайдера курсів валют за замовчуванням:"
-        step_confirm: "<b>Створення сім'ї · Підтвердження</b>\n\nНазва сім'ї: <b>%{name}</b>\nЧасовий пояс: <code>%{timezone}</code>\nВалюта витрат: <code>%{default_currency}</code>\nВалюта звітності: <code>%{reporting_currency}</code>\nПровайдер курсів: <code>%{provider}</code>\n\nСтворити цю сім'ю?"
+        step_provider: "<b>Створення сім'ї · Крок 5/5</b>\n\nОберіть бажаного провайдера курсів валют або використовуйте змішаний курс Frankfurter без пріоритетного провайдера:"
+        step_confirm: "<b>Створення сім'ї · Підтвердження</b>\n\nНазва сім'ї: <b>%{name}</b>\nЧасовий пояс: <code>%{timezone}</code>\nВалюта витрат: <code>%{default_currency}</code>\nВалюта звітності: <code>%{reporting_currency}</code>\nДжерело курсу: <code>%{provider}</code>\n\nСтворити цю сім'ю?"
         created_success: "🎉 Сім'ю <b>%{name}</b> успішно створено!"
         cancelled: "Створення сім'ї скасовано."
         unsupported_provider: "Цей провайдер курсів не підтримується. Оберіть одного з перелічених провайдерів."

@@ -31,13 +31,14 @@ final readonly class SettingsMenuRenderer
 
         if ($context instanceof TelegramFamilyMemberContext) {
             $family = $context->activeFamily;
+            $provider = $family->getDefaultExchangeRateProvider() ?? $this->translator->trans('family.provider.default_source');
             $lines[] = '';
             $lines[] = $this->translator->trans('settings.family_section', [
                 '%{family_name}' => htmlspecialchars($family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                 '%{timezone}' => (string) $family->getTimezone(),
                 '%{default_currency}' => (string) $family->getDefaultExpenseCurrency(),
                 '%{reporting_currency}' => (string) $family->getReportingCurrency(),
-                '%{provider}' => $family->getDefaultExchangeRateProvider(),
+                '%{provider}' => htmlspecialchars($provider, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             ]);
 
             $builder->button($this->translator->trans('settings.family_settings_btn'), CallbackActions::SETTINGS_FAMILY_VIEW)->row();

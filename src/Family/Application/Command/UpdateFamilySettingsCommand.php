@@ -14,6 +14,7 @@ final readonly class UpdateFamilySettingsCommand
     public ?string $defaultExpenseCurrency;
     public ?string $reportingCurrency;
     public ?string $defaultExchangeRateProvider;
+    public bool $clearDefaultExchangeRateProvider;
     public ?string $countryCode;
 
     public function __construct(
@@ -26,6 +27,7 @@ final readonly class UpdateFamilySettingsCommand
         ?string $defaultExchangeRateProvider = null,
         ?string $countryCode = null,
         ?UserId $userId = null,
+        bool $clearDefaultExchangeRateProvider = false,
     ) {
         $this->familyId = $familyId;
         $this->updatedByUserId = $updatedByUserId ?? $userId ?? throw new \InvalidArgumentException('Actor user ID is required.');
@@ -34,6 +36,7 @@ final readonly class UpdateFamilySettingsCommand
         $this->defaultExpenseCurrency = $defaultExpenseCurrency;
         $this->reportingCurrency = $reportingCurrency;
         $this->defaultExchangeRateProvider = $defaultExchangeRateProvider;
+        $this->clearDefaultExchangeRateProvider = $clearDefaultExchangeRateProvider;
         $this->countryCode = $countryCode;
     }
 }

@@ -20,7 +20,7 @@ final readonly class FamilyCreated implements AuditableEventInterface
         public Timezone $timezone,
         public CurrencyCode $defaultExpenseCurrency,
         public CurrencyCode $reportingCurrency,
-        public string $defaultExchangeRateProvider,
+        public ?string $defaultExchangeRateProvider,
         public ?string $countryCode,
         public ?UserId $creatorUserId = null,
         ?DateTimeImmutable $occurredAt = null,

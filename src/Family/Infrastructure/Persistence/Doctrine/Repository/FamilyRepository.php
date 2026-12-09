@@ -62,7 +62,7 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
         return new FamilyExpenseWriteSettings(
             CurrencyCode::fromString((string) $row['reporting_currency']),
             Timezone::fromString((string) $row['timezone']),
-            (string) $row['default_exchange_rate_provider'],
+            $row['default_exchange_rate_provider'] === null ? null : (string) $row['default_exchange_rate_provider'],
         );
     }
 

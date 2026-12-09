@@ -525,6 +525,7 @@ class TelegramFlowHandlersTest extends TestCase
             static fn($provider): string => CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $provider->id,
             ExchangeRateProviderOptions::page(0),
         );
+        array_unshift($expectedCallbacks, CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE);
         $expectedCallbacks[] = CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '1';
         $expectedCallbacks[] = CallbackActions::SETTINGS_FAMILY_VIEW;
 
@@ -567,10 +568,11 @@ class TelegramFlowHandlersTest extends TestCase
         $expectedProvider = ExchangeRateProviderOptions::page(1)[0];
 
         self::assertStringContainsString('selector.page', $messages[0]['text']);
-        self::assertSame(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $expectedProvider->id, $callbacks[0]);
-        self::assertSame(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '0', $callbacks[10]);
-        self::assertSame(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '2', $callbacks[11]);
-        self::assertSame(CallbackActions::SETTINGS_FAMILY_VIEW, $callbacks[12]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE, $callbacks[0]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $expectedProvider->id, $callbacks[1]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '0', $callbacks[11]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '2', $callbacks[12]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_VIEW, $callbacks[13]);
     }
 
     public function testFamilyCreationProviderSelectorCanNavigateToNextPage(): void
@@ -603,10 +605,11 @@ class TelegramFlowHandlersTest extends TestCase
         $expectedProvider = ExchangeRateProviderOptions::page(1)[0];
 
         self::assertStringContainsString('selector.page', $messages[0]['text']);
-        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX . $expectedProvider->id, $callbacks[0]);
-        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '0', $callbacks[10]);
-        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '2', $callbacks[11]);
-        self::assertSame(CallbackActions::FAMILY_CREATE_CANCEL, $callbacks[12]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_NONE, $callbacks[0]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX . $expectedProvider->id, $callbacks[1]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '0', $callbacks[11]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '2', $callbacks[12]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_CANCEL, $callbacks[13]);
     }
 
     public function testSettingsFlowRejectsManualAsAnExchangeRateProvider(): void

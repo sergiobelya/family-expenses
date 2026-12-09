@@ -22,7 +22,7 @@ final class Family extends AggregateRoot
     private string $timezone;
     private string $defaultExpenseCurrency;
     private string $reportingCurrency;
-    private string $defaultExchangeRateProvider;
+    private ?string $defaultExchangeRateProvider;
     private DateTimeImmutable $createdAt;
     private DateTimeImmutable $updatedAt;
 
@@ -31,7 +31,7 @@ final class Family extends AggregateRoot
         Timezone $timezone,
         CurrencyCode $defaultExpenseCurrency,
         CurrencyCode $reportingCurrency,
-        string $defaultExchangeRateProvider = 'NBP',
+        ?string $defaultExchangeRateProvider = null,
         ?CountryCode $countryCode = null,
         ?FamilyId $id = null,
         ?DateTimeImmutable $now = null,
@@ -41,7 +41,7 @@ final class Family extends AggregateRoot
         $this->timezone = (string) $timezone;
         $this->defaultExpenseCurrency = (string) $defaultExpenseCurrency;
         $this->reportingCurrency = (string) $reportingCurrency;
-        $this->defaultExchangeRateProvider = strtoupper(trim($defaultExchangeRateProvider));
+        $this->defaultExchangeRateProvider = self::normalizeProvider($defaultExchangeRateProvider);
         $this->countryCode = $countryCode;
         $this->createdAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $this->updatedAt = $this->createdAt;
@@ -52,7 +52,7 @@ final class Family extends AggregateRoot
         Timezone $timezone,
         CurrencyCode $defaultExpenseCurrency,
         CurrencyCode $reportingCurrency,
-        string $defaultExchangeRateProvider = 'NBP',
+        ?string $defaultExchangeRateProvider = null,
         ?CountryCode $countryCode = null,
         ?UserId $creatorUserId = null,
         ?FamilyId $id = null,
@@ -114,7 +114,7 @@ final class Family extends AggregateRoot
         return CurrencyCode::fromString($this->reportingCurrency);
     }
 
-    public function getDefaultExchangeRateProvider(): string
+    public function getDefaultExchangeRateProvider(): ?string
     {
         return $this->defaultExchangeRateProvider;
     }
@@ -134,7 +134,7 @@ final class Family extends AggregateRoot
         Timezone $timezone,
         CurrencyCode $defaultExpenseCurrency,
         CurrencyCode $reportingCurrency,
-        string $defaultExchangeRateProvider = 'NBP',
+        ?string $defaultExchangeRateProvider,
         ?CountryCode $countryCode = null,
         ?UserId $actorUserId = null,
         ?DateTimeImmutable $now = null,
@@ -152,7 +152,7 @@ final class Family extends AggregateRoot
         $this->timezone = (string) $timezone;
         $this->defaultExpenseCurrency = (string) $defaultExpenseCurrency;
         $this->reportingCurrency = (string) $reportingCurrency;
-        $this->defaultExchangeRateProvider = strtoupper(trim($defaultExchangeRateProvider));
+        $this->defaultExchangeRateProvider = self::normalizeProvider($defaultExchangeRateProvider);
         $this->countryCode = $countryCode;
         $this->updatedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
@@ -172,6 +172,15 @@ final class Family extends AggregateRoot
             actorUserId: $actorUserId,
             occurredAt: $this->updatedAt,
         ));
+    }
+
+    private static function normalizeProvider(?string $provider): ?string
+    {
+        if ($provider === null || trim($provider) === '') {
+            return null;
+        }
+
+        return strtoupper(trim($provider));
     }
 
 }

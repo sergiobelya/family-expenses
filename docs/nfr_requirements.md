@@ -32,7 +32,7 @@ This is a logical model; names and normalization can be adjusted during implemen
 - `timezone`
 - `default_expense_currency`
 - `reporting_currency`
-- `default_exchange_rate_provider`
+- `default_exchange_rate_provider` (nullable preferred provider; `NULL` selects the blended source directly)
 - `created_at`
 - `updated_at`
 

@@ -60,7 +60,7 @@ final readonly class ExchangeRateResolutionService implements ExchangeRateResolu
     private function enqueue(
         ExchangeRateLookupRequest $request,
         Family $family,
-        string $requestedProvider,
+        ?string $requestedProvider,
     ): ExchangeRateResolution {
         $message = new ResolveExchangeRateMessage(
             $request->familyId,

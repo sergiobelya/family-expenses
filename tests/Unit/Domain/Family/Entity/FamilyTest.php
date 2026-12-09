@@ -23,7 +23,7 @@ class FamilyTest extends TestCase
         $this->assertSame('Europe/Warsaw', (string) $family->getTimezone());
         $this->assertSame('PLN', (string) $family->getDefaultExpenseCurrency());
         $this->assertSame('PLN', (string) $family->getReportingCurrency());
-        $this->assertSame('NBP', $family->getDefaultExchangeRateProvider());
+        $this->assertNull($family->getDefaultExchangeRateProvider());
     }
 
     public function testEmptyNameThrowsException(): void

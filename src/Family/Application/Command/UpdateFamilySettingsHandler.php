@@ -38,7 +38,9 @@ readonly class UpdateFamilySettingsHandler
             timezone: $command->timezone !== null ? Timezone::fromString($command->timezone) : $family->getTimezone(),
             defaultExpenseCurrency: $command->defaultExpenseCurrency !== null ? CurrencyCode::fromString($command->defaultExpenseCurrency) : $family->getDefaultExpenseCurrency(),
             reportingCurrency: $command->reportingCurrency !== null ? CurrencyCode::fromString($command->reportingCurrency) : $family->getReportingCurrency(),
-            defaultExchangeRateProvider: $command->defaultExchangeRateProvider ?? $family->getDefaultExchangeRateProvider(),
+            defaultExchangeRateProvider: $command->clearDefaultExchangeRateProvider
+                ? null
+                : ($command->defaultExchangeRateProvider ?? $family->getDefaultExchangeRateProvider()),
             countryCode: $command->countryCode !== null ? CountryCode::fromString($command->countryCode) : $family->getCountryCode(),
             actorUserId: $userId,
         );

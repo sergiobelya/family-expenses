@@ -10,6 +10,6 @@ final readonly class FamilyExpenseWriteSettings
     public function __construct(
         public CurrencyCode $reportingCurrency,
         public Timezone $timezone,
-        public string $exchangeRateProvider,
+        public ?string $exchangeRateProvider,
     ) {}
 }
