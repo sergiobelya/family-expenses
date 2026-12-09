@@ -1,4 +1,4 @@
-FROM php:8.5.12-cli-bookworm AS base
+FROM php:8.6.0-cli-bookworm AS base
 
 ARG APP_UID=1000
 ARG APP_GID=1000
