@@ -26,12 +26,12 @@ final readonly class ExpenseEditConversionAction
     {
         if ($session->familySettingsChanged(
             $context->activeFamily->getReportingCurrency(),
-            $context->activeFamily->getDefaultExchangeRateProvider(),
+            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             $context->activeFamily->getTimezone(),
         )) {
             $session = $session->withFamilySettings(
                 $context->activeFamily->getReportingCurrency(),
-                $context->activeFamily->getDefaultExchangeRateProvider(),
+                $context->activeFamily->getDefaultExchangeRateProvider()?->id,
                 $context->activeFamily->getTimezone(),
             );
         }
@@ -46,7 +46,7 @@ final readonly class ExpenseEditConversionAction
             $session = $session->withConversionDraft($conversion);
         }
         $conversion->refreshSettings(
-            $context->activeFamily->getDefaultExchangeRateProvider(),
+            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             $context->activeFamily->getTimezone(),
             $session->revision,
         );
@@ -151,7 +151,7 @@ final readonly class ExpenseEditConversionAction
             sourceCurrency: $snapshot->sourceCurrency,
             targetCurrency: $snapshot->targetCurrency,
             purchaseDate: $session->purchaseDate,
-            requestedProvider: $context->activeFamily->getDefaultExchangeRateProvider(),
+            requestedProvider: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             draftRevision: $session->revision,
             lookupStatus: ExpenseConversionLookupStatus::AVAILABLE,
             automaticSnapshot: $automatic,
@@ -171,7 +171,7 @@ final readonly class ExpenseEditConversionAction
             sourceCurrency: $source,
             targetCurrency: $target,
             purchaseDate: $session->purchaseDate,
-            requestedProvider: $context->activeFamily->getDefaultExchangeRateProvider(),
+            requestedProvider: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             draftRevision: $session->revision,
             lookupStatus: ExpenseConversionLookupStatus::NOT_REQUESTED,
             requestedTimezone: $context->activeFamily->getTimezone(),
@@ -193,7 +193,7 @@ final readonly class ExpenseEditConversionAction
             ExpenseConversionLookupStatus::SETTINGS_CHANGED,
         ], true)
             && $conversion->draftRevision === $session->revision
-            && $conversion->requestedProvider === $context->activeFamily->getDefaultExchangeRateProvider()
+            && $conversion->requestedProvider === $context->activeFamily->getDefaultExchangeRateProvider()?->id
             && $conversion->requestedTimezone?->equals($context->activeFamily->getTimezone()) === true;
     }
 
@@ -207,7 +207,7 @@ final readonly class ExpenseEditConversionAction
             $conversion->beginLookup(
                 $lookupKey,
                 $session->revision,
-                $context->activeFamily->getDefaultExchangeRateProvider(),
+                $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             );
             $session = $session->withConversionDraft($conversion);
         }

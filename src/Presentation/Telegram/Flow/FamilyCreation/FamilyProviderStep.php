@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\FamilyCreation;
 
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramUserContext;
@@ -27,6 +28,17 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
         $callbackData = $update->callbackData;
         $data = $state->data;
 
+        if ($callbackData === CallbackActions::FAMILY_CREATE_PROVIDER_NONE) {
+            $data['provider'] = null;
+            return new UserInteractionState($context->telegramUserId, 'family_create', 'confirm', $data);
+        }
+
+        if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX)) {
+            $page = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX));
+            $this->renderProviderSelector($context, ctype_digit($page) ? (int) $page : 0);
+            return null;
+        }
+
         if (
             $callbackData === null
             || !str_starts_with($callbackData, CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX)
@@ -34,8 +46,9 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
             return null;
         }
 
-        $provider = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX));
-        if (!ExchangeRateProviderOptions::contains($provider)) {
+        $providerId = substr($callbackData, strlen(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX));
+        $provider = ExchangeRateProvider::tryFromString($providerId);
+        if ($provider === null) {
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $this->translator->trans('family.create.unsupported_provider'),
@@ -43,17 +56,42 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
             return null;
         }
 
-        $data['provider'] = $provider;
+        $data['provider'] = $provider->id;
         return new UserInteractionState($context->telegramUserId, 'family_create', 'confirm', $data);
     }
 
-    public function renderProviderSelector(TelegramUserContext $context): void
+    public function renderProviderSelector(TelegramUserContext $context, int $page = 0): void
     {
+        $page = ExchangeRateProviderOptions::normalizePage($page);
         $builder = new InlineKeyboardBuilder();
-        foreach (array_chunk(ExchangeRateProviderOptions::ALL, 2, true) as $providers) {
-            foreach ($providers as $provider => $label) {
-                $builder->button($label, CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX . $provider);
-            }
+        $builder
+            ->button(
+                $this->translator->trans('family.provider.default_source'),
+                CallbackActions::FAMILY_CREATE_PROVIDER_NONE,
+            )
+            ->row();
+        foreach (ExchangeRateProviderOptions::page($page) as $provider) {
+            $builder
+                ->button(
+                    sprintf('%s (%s)', $provider->name, strtoupper($provider->id)),
+                    CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX . $provider->id,
+                )
+                ->row();
+        }
+
+        if ($page > 0) {
+            $builder->button(
+                $this->translator->trans('selector.previous'),
+                CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . ($page - 1),
+            );
+        }
+        if ($page < ExchangeRateProviderOptions::pageCount() - 1) {
+            $builder->button(
+                $this->translator->trans('selector.next'),
+                CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . ($page + 1),
+            );
+        }
+        if ($page > 0 || $page < ExchangeRateProviderOptions::pageCount() - 1) {
             $builder->row();
         }
         $kb = $builder
@@ -62,7 +100,10 @@ final class FamilyProviderStep implements FamilyCreationStepInterface
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('family.create.step_provider'),
+            text: $this->translator->trans('family.create.step_provider') . "\n" . $this->translator->trans(
+                'selector.page',
+                ['%{current}' => $page + 1, '%{total}' => ExchangeRateProviderOptions::pageCount()],
+            ),
             replyMarkup: $kb,
         );
     }

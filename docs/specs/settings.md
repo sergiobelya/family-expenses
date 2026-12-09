@@ -51,16 +51,16 @@ Show the four supported languages in Business Requirements §12 and mark the cur
 
 ## 5. SE-03 — Family settings
 
-Show each setting's current value. Use the same screen during family setup, where all required values must be set before completing family creation (Family Management UI FM-03).
+Show each setting's current value. Use the same screen during family setup; provider selection is optional (Family Management UI FM-03).
 
 - **Family name:** edit and save the name.
 - **Country:** optionally select or clear a country. Use it only for provider and time-zone suggestions; changing it does not silently change other settings.
 - **Time zone:** show the IANA time-zone identifier, such as `Europe/Warsaw`. Start with common options, putting the active family's time zone first when available; search across all valid IANA identifiers and paginate matching results. During setup, mark the active family's time zone as the suggestion, or UTC if no family context exists, and ask the user to confirm or change it (Business Requirements §7.1). When changed later, confirm the new value before saving. After saving, show the recalculated `next_due_date` and reminder time for affected recurring templates.
 - **Expense-entry currency:** select from the supported currency list (Business Requirements §6.1). This changes only the default for new expenses.
 - **Reporting currency:** select from the supported currency list. Do not change the expense-entry currency automatically. Offer the current or suggested exchange-rate provider for explicit selection as described below. Explain that saving does not rewrite historical conversions.
-- **Default exchange-rate provider:** show the current provider and a suggestion based on country or reporting currency when available. Allow selection from supported providers. Changing it affects future automatic retrieval; it does not rewrite historical conversions.
+- **Default exchange-rate provider:** show the selected provider or `Frankfurter blended rates (no provider preference)`. Allow selection from supported providers or clear the preference. When unset, use the blended source directly; when set, use the selected provider first and only use the broader source if that provider has no applicable rate. Changing this setting affects future automatic retrieval; it does not rewrite historical conversions.
 
-Changing reporting currency and changing the default provider are separate saved choices. Selecting a reporting currency may open the provider selector, but keep the current provider selected unless the user explicitly chooses another. Do not provide a manual-rate setting here (Business Requirements §7.2).
+Changing reporting currency and changing the default provider are separate saved choices. Selecting a reporting currency may open the provider selector, but keep the current preference—including an unset preference—unless the user explicitly chooses another or clears it. Do not provide a manual-rate setting here (Business Requirements §7.2).
 
 **Controls:** setting-specific value choices · `✅ Save` · `✖️ Cancel`.
 

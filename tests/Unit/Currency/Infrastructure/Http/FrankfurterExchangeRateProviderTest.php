@@ -5,12 +5,12 @@ namespace App\Tests\Unit\Currency\Infrastructure\Http;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Currency\Application\Exception\ExchangeRateProviderException;
 use App\Currency\Application\Exception\ExchangeRateProviderFailureReason;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider;
 use App\Currency\Infrastructure\Http\FrankfurterRateResponseParser;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -71,7 +71,7 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
 
     public function testMapsAllProviderKeysAcceptedByFamilySettings(): void
     {
-        foreach (['nbp' => 'NBP', 'nbu' => 'NBU', 'ecb' => 'ECB'] as $settingKey => $providerId) {
+        foreach (ExchangeRateProvider::all() as $supportedProvider) {
             $requests = [];
             $provider = $this->createProvider(
                 new MockResponse('{"date":"2026-12-05","base":"EUR","quote":"USD","rate":1.1}'),
@@ -82,46 +82,23 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
                 CurrencyCode::fromString('EUR'),
                 CurrencyCode::fromString('USD'),
                 null,
-                $settingKey,
+                $supportedProvider->id,
             );
 
             self::assertNotNull($quote);
-            self::assertSame($providerId, $quote->provider);
+            self::assertSame($supportedProvider->id, $quote->provider);
             self::assertSame(
-                'https://api.frankfurter.test/v2/providers/' . $settingKey . '/rate/eur/usd',
+                'https://api.frankfurter.test/v2/providers/' . strtolower($supportedProvider->id) . '/rate/eur/usd',
                 $requests[0]['url'],
             );
         }
-    }
-
-    public function testFetchesRatesFromProvidersBeyondFamilySettingsOptions(): void
-    {
-        $requests = [];
-        $provider = $this->createProvider(
-            new MockResponse('{"date":"2026-12-05","base":"EUR","quote":"USD","rate":1.1}'),
-            $requests,
-        );
-
-        $quote = $provider->fetchRate(
-            CurrencyCode::fromString('EUR'),
-            CurrencyCode::fromString('USD'),
-            null,
-            'amcm',
-        );
-
-        self::assertNotNull($quote);
-        self::assertSame('AMCM', $quote->provider);
-        self::assertSame('https://api.frankfurter.test/v2/providers/amcm/rate/eur/usd', $requests[0]['url']);
     }
 
     public function testReturnsNullOnlyForConfirmedRateAbsence(): void
     {
         $requests = [];
         $provider = $this->createProvider(
-            [
-                new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]),
-                new MockResponse('{"key":"ECB","name":"European Central Bank"}'),
-            ],
+            new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]),
             $requests,
         );
 
@@ -129,11 +106,11 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('USD'),
             new DateTimeImmutable('2026-12-05'),
-            'ecb',
+            'amcm',
         ));
 
-        self::assertCount(2, $requests);
-        self::assertSame('https://api.frankfurter.test/v2/providers/ecb', $requests[1]['url']);
+        self::assertCount(1, $requests);
+        self::assertSame('https://api.frankfurter.test/v2/providers/amcm/rate/eur/usd?date=2026-12-05', $requests[0]['url']);
     }
 
     public function testTreatsOtherHttpStatusesAsTechnicalFailures(): void
@@ -257,11 +234,10 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
         }
     }
 
-    public function testDistinguishesUnknownProviderFromConfirmedRateAbsence(): void
+    public function testRejectsUnsupportedProviderBeforeMakingRequest(): void
     {
         $requests = [];
-        $notFound = new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]);
-        $provider = $this->createProvider([$notFound, $notFound], $requests);
+        $provider = $this->createProvider(new MockResponse(), $requests);
 
         try {
             $provider->fetchRate(
@@ -273,97 +249,8 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
             self::fail('Expected an invalid provider failure.');
         } catch (ExchangeRateProviderException $exception) {
             self::assertSame(ExchangeRateProviderFailureReason::INVALID_PROVIDER, $exception->reason);
-            self::assertSame(404, $exception->statusCode);
-            self::assertCount(2, $requests);
-            self::assertSame('https://api.frankfurter.test/v2/providers/not-a-provider', $requests[1]['url']);
+            self::assertSame([], $requests);
         }
-    }
-
-    public function testCachesConfirmedProviderExistence(): void
-    {
-        $requests = [];
-        $rateNotFound = new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]);
-        $provider = $this->createProvider(
-            [
-                $rateNotFound,
-                new MockResponse('{"key":"ECB","name":"European Central Bank"}'),
-                new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]),
-            ],
-            $requests,
-        );
-
-        for ($i = 0; $i < 2; ++$i) {
-            self::assertNull($provider->fetchRate(
-                CurrencyCode::fromString('EUR'),
-                CurrencyCode::fromString('USD'),
-                new DateTimeImmutable('2026-12-05'),
-                'ecb',
-            ));
-        }
-
-        self::assertCount(3, $requests);
-        self::assertSame('https://api.frankfurter.test/v2/providers/ecb', $requests[1]['url']);
-    }
-
-    public function testCachesConfirmedProviderAbsence(): void
-    {
-        $requests = [];
-        $rateNotFound = new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]);
-        $providerNotFound = new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]);
-        $provider = $this->createProvider([$rateNotFound, $providerNotFound, $rateNotFound], $requests);
-
-        for ($i = 0; $i < 2; ++$i) {
-            try {
-                $provider->fetchRate(
-                    CurrencyCode::fromString('EUR'),
-                    CurrencyCode::fromString('USD'),
-                    new DateTimeImmutable('2026-12-05'),
-                    'not-a-provider',
-                );
-                self::fail('Expected an invalid provider failure.');
-            } catch (ExchangeRateProviderException $exception) {
-                self::assertSame(ExchangeRateProviderFailureReason::INVALID_PROVIDER, $exception->reason);
-                self::assertSame(404, $exception->statusCode);
-            }
-        }
-
-        self::assertCount(3, $requests);
-    }
-
-    public function testDoesNotCacheProviderMetadataErrors(): void
-    {
-        $requests = [];
-        $provider = $this->createProvider(
-            [
-                new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]),
-                new MockResponse('', ['http_code' => 503]),
-                new MockResponse('{"status":404,"message":"not found"}', ['http_code' => 404]),
-                new MockResponse('{"key":"ECB","name":"European Central Bank"}'),
-            ],
-            $requests,
-        );
-
-        try {
-            $provider->fetchRate(
-                CurrencyCode::fromString('EUR'),
-                CurrencyCode::fromString('USD'),
-                new DateTimeImmutable('2026-12-05'),
-                'ecb',
-            );
-            self::fail('Expected a provider HTTP failure.');
-        } catch (ExchangeRateProviderException $exception) {
-            self::assertSame(ExchangeRateProviderFailureReason::HTTP_ERROR, $exception->reason);
-            self::assertSame(503, $exception->statusCode);
-        }
-
-        self::assertNull($provider->fetchRate(
-            CurrencyCode::fromString('EUR'),
-            CurrencyCode::fromString('USD'),
-            new DateTimeImmutable('2026-12-05'),
-            'ecb',
-        ));
-
-        self::assertCount(4, $requests);
     }
 
     /**
@@ -386,7 +273,6 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
         return new FrankfurterExchangeRateProvider(
             httpClient: $httpClient,
             responseParser: new FrankfurterRateResponseParser(),
-            cache: new ArrayAdapter(),
             baseUri: 'https://api.frankfurter.test/v2/',
             timeoutSeconds: 4.5,
         );

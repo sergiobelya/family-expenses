@@ -31,8 +31,11 @@ selector:
     no_results: "No matching options. Try another search."
     previous: "⬅️ Previous"
     next: "Next ➡️"
+    page: "Page %{current} of %{total}"
 
 family:
+    provider:
+        default_source: "Frankfurter blended rates (no provider preference)"
     onboarding:
         title: "👋 Welcome to <b>Family Expenses</b>!"
         text: "You don't belong to any family yet.\n\nYou can create a new family or ask a family member to send you an invitation link."
@@ -42,8 +45,8 @@ family:
         step_timezone: "<b>Create family · Step 2/5</b>\n\nSelect your family time zone:"
         step_default_currency: "<b>Create family · Step 3/5</b>\n\nSelect default expense currency:"
         step_reporting_currency: "<b>Create family · Step 4/5</b>\n\nSelect family reporting currency:"
-        step_provider: "<b>Create family · Step 5/5</b>\n\nSelect default exchange rate provider:"
-        step_confirm: "<b>Create family · Confirmation</b>\n\nFamily name: <b>%{name}</b>\nTime zone: <code>%{timezone}</code>\nDefault currency: <code>%{default_currency}</code>\nReporting currency: <code>%{reporting_currency}</code>\nProvider: <code>%{provider}</code>\n\nCreate this family?"
+        step_provider: "<b>Create family · Step 5/5</b>\n\nSelect a preferred exchange rate provider, or use Frankfurter's blended rates without a provider preference:"
+        step_confirm: "<b>Create family · Confirmation</b>\n\nFamily name: <b>%{name}</b>\nTime zone: <code>%{timezone}</code>\nDefault currency: <code>%{default_currency}</code>\nReporting currency: <code>%{reporting_currency}</code>\nRate source: <code>%{provider}</code>\n\nCreate this family?"
         created_success: "🎉 Family <b>%{name}</b> successfully created!"
         cancelled: "Family creation cancelled."
         unsupported_provider: "That exchange-rate provider is not supported. Please choose one of the listed providers."

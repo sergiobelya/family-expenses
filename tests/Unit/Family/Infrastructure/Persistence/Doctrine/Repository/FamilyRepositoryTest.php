@@ -8,6 +8,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Family\Domain\Entity\Family;
 use App\Family\Infrastructure\Persistence\Doctrine\Repository\FamilyRepository;
 use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
@@ -61,7 +62,7 @@ final class FamilyRepositoryTest extends TestCase
         self::assertEquals(new FamilyExpenseWriteSettings(
             CurrencyCode::fromString('EUR'),
             Timezone::fromString('Europe/Warsaw'),
-            'ecb',
+            ExchangeRateProvider::fromString('ecb'),
         ), $settings);
     }
 }

@@ -8,6 +8,7 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
@@ -62,7 +63,9 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
         return new FamilyExpenseWriteSettings(
             CurrencyCode::fromString((string) $row['reporting_currency']),
             Timezone::fromString((string) $row['timezone']),
-            (string) $row['default_exchange_rate_provider'],
+            $row['default_exchange_rate_provider'] === null
+                ? null
+                : ExchangeRateProvider::fromString((string) $row['default_exchange_rate_provider']),
         );
     }
 

@@ -25,6 +25,7 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
+use App\Presentation\Telegram\Flow\FamilyCreation\FamilyProviderStep;
 use App\Presentation\Telegram\Flow\FamilyCreationWizardHandler;
 use App\Presentation\Telegram\Flow\FamilyInvitations\GetInvitationStatusLabel;
 use App\Presentation\Telegram\Flow\FamilyInvitations\ListInvitationScreen;
@@ -51,12 +52,13 @@ use App\Presentation\Telegram\Flow\JoinFamilyFlowHandler;
 use App\Presentation\Telegram\Flow\MainMenuFlowHandler;
 use App\Presentation\Telegram\Flow\SettingsFlowHandler;
 use App\Presentation\Telegram\Flow\SettingsMenuRenderer;
+use App\Presentation\Telegram\Keyboard\ExchangeRateProviderOptions;
 use App\Presentation\Telegram\Keyboard\InlineOptionSelector;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
-use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use App\Presentation\Telegram\Keyboard\TimezoneOptions;
 use App\Presentation\Telegram\Keyboard\TimezoneSelector;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
+use App\Tests\Support\Telegram\ExpenseSaveScreenFactory;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\LocaleAwareInterface;
@@ -519,12 +521,95 @@ class TelegramFlowHandlersTest extends TestCase
             array_merge(...$buttons),
         );
 
-        self::assertSame([
-            'settings:family:set:provider:nbp',
-            'settings:family:set:provider:nbu',
-            'settings:family:set:provider:ecb',
-            'settings:family:view',
-        ], $callbacks);
+        $expectedCallbacks = array_map(
+            static fn($provider): string => CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $provider->id,
+            ExchangeRateProviderOptions::page(0),
+        );
+        array_unshift($expectedCallbacks, CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE);
+        $expectedCallbacks[] = CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '1';
+        $expectedCallbacks[] = CallbackActions::SETTINGS_FAMILY_VIEW;
+
+        self::assertSame($expectedCallbacks, $callbacks);
+    }
+
+    public function testSettingsProviderSelectorCanNavigateToNextPage(): void
+    {
+        $messages = [];
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())
+            ->method('sendMessage')
+            ->willReturnCallback(function ($chatId, $text, $replyMarkup) use (&$messages): array {
+                $messages[] = ['text' => $text, 'reply_markup' => $replyMarkup];
+
+                return [];
+            });
+        $translator = $this->createTranslator();
+        $handler = $this->createFamilySettingsFlowHandler(
+            $telegramClient,
+            $this->createMock(MessageBusDispatcherInterface::class),
+            $this->createMock(UserInteractionStateRepository::class),
+            $translator,
+        );
+        $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        $update = TelegramUpdate::fromArray([
+            'update_id' => 1,
+            'callback_query' => [
+                'id' => 'cb1',
+                'data' => CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '1',
+                'message' => ['chat' => ['id' => 111]],
+            ],
+        ]);
+
+        $handler->handle($update, $context, new UserInteractionState(123456, 'settings_family_edit', 'provider', []));
+
+        $keyboard = $messages[0]['reply_markup']['inline_keyboard'];
+        $callbacks = array_map(static fn(array $button): string => $button['callback_data'], array_merge(...$keyboard));
+        $expectedProvider = ExchangeRateProviderOptions::page(1)[0];
+
+        self::assertStringContainsString('selector.page', $messages[0]['text']);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE, $callbacks[0]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $expectedProvider->id, $callbacks[1]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '0', $callbacks[11]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . '2', $callbacks[12]);
+        self::assertSame(CallbackActions::SETTINGS_FAMILY_VIEW, $callbacks[13]);
+    }
+
+    public function testFamilyCreationProviderSelectorCanNavigateToNextPage(): void
+    {
+        $messages = [];
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())
+            ->method('sendMessage')
+            ->willReturnCallback(function ($chatId, $text, $replyMarkup) use (&$messages): array {
+                $messages[] = ['text' => $text, 'reply_markup' => $replyMarkup];
+
+                return [];
+            });
+        $translator = $this->createTranslator();
+        $providerStep = new FamilyProviderStep($telegramClient, $translator);
+        $context = new TelegramUserContext(new User(123456), 'en', 123456, 111);
+        $update = TelegramUpdate::fromArray([
+            'update_id' => 1,
+            'callback_query' => [
+                'id' => 'cb1',
+                'data' => CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '1',
+                'message' => ['chat' => ['id' => 111]],
+            ],
+        ]);
+
+        $providerStep->handle($update, $context, new UserInteractionState(123456, 'family_create', 'provider', []));
+
+        $keyboard = $messages[0]['reply_markup']['inline_keyboard'];
+        $callbacks = array_map(static fn(array $button): string => $button['callback_data'], array_merge(...$keyboard));
+        $expectedProvider = ExchangeRateProviderOptions::page(1)[0];
+
+        self::assertStringContainsString('selector.page', $messages[0]['text']);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_NONE, $callbacks[0]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PREFIX . $expectedProvider->id, $callbacks[1]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '0', $callbacks[11]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX . '2', $callbacks[12]);
+        self::assertSame(CallbackActions::FAMILY_CREATE_CANCEL, $callbacks[13]);
     }
 
     public function testSettingsFlowRejectsManualAsAnExchangeRateProvider(): void

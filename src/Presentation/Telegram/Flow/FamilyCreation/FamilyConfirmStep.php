@@ -46,7 +46,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
                 timezone: (string) $data['timezone'],
                 defaultExpenseCurrency: (string) $data['default_currency'],
                 reportingCurrency: (string) $data['reporting_currency'],
-                defaultExchangeRateProvider: (string) ($data['provider'] ?? 'nbp'),
+                defaultExchangeRateProvider: is_string($data['provider'] ?? null) ? $data['provider'] : null,
             ));
 
             $this->stateRepository->clear($context->telegramUserId);
@@ -91,7 +91,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
             '%{timezone}' => $data['timezone'],
             '%{default_currency}' => $data['default_currency'],
             '%{reporting_currency}' => $data['reporting_currency'],
-            '%{provider}' => $data['provider'],
+            '%{provider}' => $data['provider'] ?? $this->translator->trans('family.provider.default_source'),
         ]);
 
         $this->telegramClient->sendMessage(

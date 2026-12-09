@@ -10,6 +10,7 @@ use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\ExpenseConversionSnapshot;
@@ -147,7 +148,7 @@ final class ExpenseEditConversionActionTest extends TestCase
 
         self::assertSame($session->revision + 1, $prepared->revision);
         self::assertSame('PLN', $prepared->reportingCurrencySnapshot);
-        self::assertSame('ecb', $prepared->providerSnapshot);
+        self::assertSame('ECB', $prepared->providerSnapshot);
         self::assertSame('UTC', (string) $prepared->timezoneSnapshot);
         self::assertNull($prepared->conversionDraft);
     }
@@ -189,7 +190,7 @@ final class ExpenseEditConversionActionTest extends TestCase
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
             CurrencyCode::fromString('PLN'),
-            'ecb',
+            ExchangeRateProvider::fromString('ecb'),
         );
 
         return new TelegramFamilyMemberContext($userContext, $family);

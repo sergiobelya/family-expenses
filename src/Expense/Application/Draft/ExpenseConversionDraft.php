@@ -16,7 +16,7 @@ final class ExpenseConversionDraft
         public CurrencyCode $sourceCurrency,
         public CurrencyCode $targetCurrency,
         public DateTimeImmutable $purchaseDate,
-        public string $requestedProvider,
+        public ?string $requestedProvider,
         public int $draftRevision,
         public ExpenseConversionLookupStatus $lookupStatus,
         public ?string $lookupIdempotencyKey = null,
@@ -62,7 +62,7 @@ final class ExpenseConversionDraft
         };
     }
 
-    public function beginLookup(string $idempotencyKey, int $draftRevision, string $provider): void
+    public function beginLookup(string $idempotencyKey, int $draftRevision, ?string $provider): void
     {
         $this->lookupIdempotencyKey = $idempotencyKey;
         $this->draftRevision = $draftRevision;
@@ -145,7 +145,7 @@ final class ExpenseConversionDraft
         $this->draftRevision = $draftRevision;
     }
 
-    public function refreshSettings(string $provider, Timezone $timezone, int $draftRevision): void
+    public function refreshSettings(?string $provider, Timezone $timezone, int $draftRevision): void
     {
         if ($this->requestedProvider === $provider && $this->requestedTimezone?->equals($timezone) === true) {
             if ($this->lookupStatus === ExpenseConversionLookupStatus::SETTINGS_CHANGED) {
@@ -206,6 +206,7 @@ final class ExpenseConversionDraft
         $manual = $payload['manual_snapshot'] ?? null;
         $idempotencyKey = $payload['lookup_idempotency_key'] ?? null;
         $requestedTimezone = $payload['requested_timezone'] ?? null;
+        $requestedProvider = $payload['requested_provider'] ?? null;
         $revision = $payload['draft_revision'] ?? null;
         $lookupAttempt = $payload['lookup_attempt'] ?? 0;
         if (
@@ -214,7 +215,7 @@ final class ExpenseConversionDraft
             || !is_int($revision)
             || !is_int($lookupAttempt)
             || $lookupAttempt < 0
-            || !is_string($payload['requested_provider'] ?? null)
+            || ($requestedProvider !== null && !is_string($requestedProvider))
             || ($idempotencyKey !== null && !is_string($idempotencyKey))
             || ($requestedTimezone !== null && !is_string($requestedTimezone))
             || ($automatic !== null && !is_array($automatic))
@@ -237,7 +238,7 @@ final class ExpenseConversionDraft
                 sourceCurrency: CurrencyCode::fromString(self::requiredString($payload, 'source_currency')),
                 targetCurrency: CurrencyCode::fromString(self::requiredString($payload, 'target_currency')),
                 purchaseDate: $purchaseDate,
-                requestedProvider: $payload['requested_provider'],
+                requestedProvider: $requestedProvider,
                 draftRevision: $revision,
                 lookupStatus: $status,
                 lookupIdempotencyKey: $idempotencyKey,
@@ -260,7 +261,7 @@ final class ExpenseConversionDraft
             throw new \InvalidArgumentException('Invalid accepted expense conversion snapshot.');
         }
         $requestedProvider = $payload['requested_provider'] ?? ($snapshot['requested_provider'] ?? null);
-        if (!is_string($requestedProvider)) {
+        if ($requestedProvider !== null && !is_string($requestedProvider)) {
             throw new \InvalidArgumentException('Invalid accepted expense conversion snapshot.');
         }
 

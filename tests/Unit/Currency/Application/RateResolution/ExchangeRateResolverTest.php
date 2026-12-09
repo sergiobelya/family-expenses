@@ -60,7 +60,7 @@ final class ExchangeRateResolverTest extends TestCase
                 ?string $requestedProvider,
             ) use ($date): ?ExchangeRateQuote {
                 self::assertSame($date->format('Y-m-d'), $requestedDate?->format('Y-m-d'));
-                if ($requestedProvider === 'nbp') {
+                if ($requestedProvider === 'amcm') {
                     return null;
                 }
 
@@ -85,7 +85,7 @@ final class ExchangeRateResolverTest extends TestCase
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('USD'),
             $date,
-            'nbp',
+            'amcm',
             Timezone::fromString('Europe/Warsaw'),
             true,
         );
@@ -96,6 +96,48 @@ final class ExchangeRateResolverTest extends TestCase
         self::assertNull($result->rate->getRequestedProvider());
         self::assertTrue($result->providerFallbackUsed);
         self::assertFalse($result->previousDayFallbackUsed);
+    }
+
+    public function testUsesBlendedSourceDirectlyWhenNoProviderIsConfigured(): void
+    {
+        $date = new DateTimeImmutable('2026-12-08');
+        $provider = $this->createMock(ExchangeRateProviderInterface::class);
+        $provider->expects(self::once())
+            ->method('fetchRate')
+            ->with(
+                self::isInstanceOf(CurrencyCode::class),
+                self::isInstanceOf(CurrencyCode::class),
+                self::isNull(),
+                null,
+            )
+            ->willReturn(new ExchangeRateQuote(
+                CurrencyCode::fromString('EUR'),
+                CurrencyCode::fromString('USD'),
+                ExchangeRateValue::fromString('1.10'),
+                $date,
+                'frankfurter',
+            ));
+        $resolver = $this->createResolver(
+            new InMemoryExchangeRateRepository(),
+            new InMemoryExchangeRateLookupMissRepository(),
+            new InMemoryCurrentDateRateCache(),
+            $provider,
+        );
+
+        $result = $resolver->resolve(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $date,
+            null,
+            Timezone::fromString('Europe/Warsaw'),
+            true,
+        );
+
+        self::assertSame(ExchangeRateResolutionStatus::RATE_FOUND, $result->status);
+        self::assertFalse($result->providerFallbackUsed);
+        self::assertFalse($result->previousDayFallbackUsed);
+        self::assertNotNull($result->rate);
+        self::assertNull($result->rate->getRequestedProvider());
     }
 
     public function testChecksPreviousDayAfterBothSourcesConfirmExactDateMiss(): void

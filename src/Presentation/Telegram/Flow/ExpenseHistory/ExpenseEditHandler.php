@@ -54,7 +54,7 @@ final readonly class ExpenseEditHandler implements ExpenseEditHandlerInterface
         $this->sessionPresenter->render($context, $state, ExpenseEditSession::fromDetails(
             $details,
             $context->activeFamily->getReportingCurrency(),
-            $context->activeFamily->getDefaultExchangeRateProvider(),
+            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             $context->activeFamily->getTimezone(),
         ));
     }

@@ -14,6 +14,7 @@ use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Currency\Application\RateResolution\ResolveExchangeRateMessage;
 use App\Currency\Domain\Entity\ExchangeRate;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
@@ -647,7 +648,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
             CurrencyCode::fromString($reportingCurrency),
-            'nbp',
+            ExchangeRateProvider::fromString('nbp'),
         );
 
         return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);

@@ -6,6 +6,7 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Core\Domain\ValueObject\CountryCode;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
@@ -26,7 +27,9 @@ final readonly class CreateFamilyHandler
             timezone: Timezone::fromString($command->timezone),
             defaultExpenseCurrency: CurrencyCode::fromString($command->defaultExpenseCurrency),
             reportingCurrency: CurrencyCode::fromString($command->reportingCurrency),
-            defaultExchangeRateProvider: $command->defaultExchangeRateProvider,
+            defaultExchangeRateProvider: $command->defaultExchangeRateProvider !== null
+                ? ExchangeRateProvider::fromString($command->defaultExchangeRateProvider)
+                : null,
             countryCode: $command->countryCode !== null ? CountryCode::fromString($command->countryCode) : null,
             creatorUserId: $command->userId,
         );

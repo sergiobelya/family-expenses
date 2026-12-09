@@ -21,11 +21,11 @@ final readonly class ResolveExchangeRateMessage implements InteractiveMessageInt
         public CurrencyCode $sourceCurrency,
         public CurrencyCode $targetCurrency,
         public DateTimeImmutable $requestedRateDate,
-        public string $requestedProvider,
+        public ?string $requestedProvider,
         public Timezone $familyTimezone,
     ) {
-        if (trim($requestedProvider) === '') {
-            throw new InvalidArgumentException('Exchange-rate lookup requires a configured provider.');
+        if ($requestedProvider !== null && trim($requestedProvider) === '') {
+            throw new InvalidArgumentException('Exchange-rate provider must be null or a non-empty ID.');
         }
         if ($sourceCurrency->equals($targetCurrency)) {
             throw new InvalidArgumentException('An exchange rate is not needed for identical currencies.');
@@ -62,7 +62,7 @@ final readonly class ResolveExchangeRateMessage implements InteractiveMessageInt
             sourceCurrency: CurrencyCode::fromString(self::requiredString($payload, 'source_currency')),
             targetCurrency: CurrencyCode::fromString(self::requiredString($payload, 'target_currency')),
             requestedRateDate: self::requestedRateDate($payload),
-            requestedProvider: self::requiredString($payload, 'requested_provider'),
+            requestedProvider: self::nullableString($payload, 'requested_provider'),
             familyTimezone: Timezone::fromString(self::requiredString($payload, 'family_timezone')),
         );
     }
@@ -72,6 +72,21 @@ final readonly class ResolveExchangeRateMessage implements InteractiveMessageInt
     {
         $value = $payload[$field] ?? null;
         if (!is_string($value)) {
+            throw new InvalidArgumentException('Invalid exchange-rate command payload.');
+        }
+
+        return $value;
+    }
+
+    /** @param array<string, mixed> $payload */
+    private static function nullableString(array $payload, string $field): ?string
+    {
+        if (!array_key_exists($field, $payload)) {
+            throw new InvalidArgumentException('Invalid exchange-rate command payload.');
+        }
+
+        $value = $payload[$field];
+        if ($value !== null && !is_string($value)) {
             throw new InvalidArgumentException('Invalid exchange-rate command payload.');
         }
 

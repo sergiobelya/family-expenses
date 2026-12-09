@@ -37,6 +37,7 @@ use App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface;
 use App\Expense\Domain\Repository\StoreRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -86,7 +87,7 @@ final class EditExpenseHandlerTest extends TestCase
             ->willReturnCallback(fn(): FamilyExpenseWriteSettings => new FamilyExpenseWriteSettings(
                 CurrencyCode::fromString('PLN'),
                 Timezone::fromString('UTC'),
-                $this->familyProvider,
+                ExchangeRateProvider::fromString($this->familyProvider),
             ));
 
         $this->store = new ExpenseStore($this->storeId, 'Aldi', $this->familyId);

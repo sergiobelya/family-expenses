@@ -21,6 +21,7 @@ doctrine:
             expense_save_attempt_id: App\Expense\Infrastructure\Persistence\Doctrine\Type\ExpenseSaveAttemptIdType
             exchange_rate_id: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateIdType
             exchange_rate_lookup_miss_id: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateLookupMissIdType
+            exchange_rate_provider: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateProviderType
             currency_code: App\Core\Infrastructure\Persistence\Doctrine\Type\CurrencyCodeType
             exchange_rate_value: App\Currency\Infrastructure\Persistence\Doctrine\Type\ExchangeRateValueType
             country_code: App\Core\Infrastructure\Persistence\Doctrine\Type\CountryCodeType

@@ -19,7 +19,7 @@ final readonly class CurrentDateExchangeRateResolutionCache
         CurrencyCode $sourceCurrency,
         CurrencyCode $targetCurrency,
         DateTimeImmutable $requestedDate,
-        string $requestedProvider,
+        ?string $requestedProvider,
         DateTimeImmutable $today,
     ): ?ExchangeRateResolution {
         $cached = $this->cacheLifecycle->lookupCurrentDateResolution(
@@ -40,7 +40,7 @@ final readonly class CurrentDateExchangeRateResolutionCache
         CurrencyCode $sourceCurrency,
         CurrencyCode $targetCurrency,
         DateTimeImmutable $requestedDate,
-        string $requestedProvider,
+        ?string $requestedProvider,
         Timezone $familyTimezone,
         DateTimeImmutable $versionAt,
         DateTimeImmutable $observedAt,

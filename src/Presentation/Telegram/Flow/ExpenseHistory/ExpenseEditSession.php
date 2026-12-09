@@ -45,7 +45,7 @@ final readonly class ExpenseEditSession
     public static function fromDetails(
         ExpenseDetails $details,
         CurrencyCode $reportingCurrency,
-        string $provider,
+        ?string $provider,
         Timezone $timezone,
     ): self {
         return new self(
@@ -155,14 +155,14 @@ final readonly class ExpenseEditSession
         ]);
     }
 
-    public function familySettingsChanged(CurrencyCode $reportingCurrency, string $provider, Timezone $timezone): bool
+    public function familySettingsChanged(CurrencyCode $reportingCurrency, ?string $provider, Timezone $timezone): bool
     {
         return $this->reportingCurrencySnapshot !== (string) $reportingCurrency
             || $this->providerSnapshot !== $provider
             || $this->timezoneSnapshot?->equals($timezone) !== true;
     }
 
-    public function withFamilySettings(CurrencyCode $reportingCurrency, string $provider, Timezone $timezone): self
+    public function withFamilySettings(CurrencyCode $reportingCurrency, ?string $provider, Timezone $timezone): self
     {
         $reportingCurrencyChanged = $this->reportingCurrencySnapshot !== (string) $reportingCurrency;
 
@@ -188,7 +188,7 @@ final readonly class ExpenseEditSession
     private static function conversionSnapshot(ExpenseDetails $details): ?ExpenseConversionSnapshot
     {
         $conversion = $details->conversion;
-        if ($conversion === null || ($conversion->rateType === ExpenseConversionRateType::AUTOMATIC && $conversion->requestedProvider === null)) {
+        if ($conversion === null) {
             return null;
         }
 

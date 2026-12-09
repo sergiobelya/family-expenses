@@ -15,6 +15,7 @@ use App\Family\Application\Command\UpdateFamilySettingsHandler;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\Invitation;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
@@ -112,6 +113,33 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $this->assertSame('Europe/Warsaw', (string) $family->getTimezone());
         $this->assertSame('PLN', (string) $family->getDefaultExpenseCurrency());
         $this->assertSame('EUR', (string) $family->getReportingCurrency());
-        $this->assertSame('nbp', $family->getDefaultExchangeRateProvider());
+        $this->assertEquals(ExchangeRateProvider::fromString('NBP'), $family->getDefaultExchangeRateProvider());
+    }
+
+    public function testUpdateFamilySettingsCanClearDefaultExchangeRateProvider(): void
+    {
+        $family = Family::create(
+            'Family',
+            new Timezone('UTC'),
+            new CurrencyCode('USD'),
+            new CurrencyCode('EUR'),
+            ExchangeRateProvider::fromString('NBP'),
+        );
+        $userId = UserId::generate();
+        $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $memberRepo->method('isMember')->with($family->getId(), $userId)->willReturn(true);
+        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepo->method('findById')->with($family->getId())->willReturn($family);
+        $familyRepo->expects(self::once())->method('save')->with($family);
+
+        (new UpdateFamilySettingsHandler($familyRepo, $memberRepo))(
+            new UpdateFamilySettingsCommand(
+                familyId: $family->getId(),
+                updatedByUserId: $userId,
+                clearDefaultExchangeRateProvider: true,
+            ),
+        );
+
+        self::assertNull($family->getDefaultExchangeRateProvider());
     }
 }

@@ -393,7 +393,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $session = ExpenseEditSession::fromDetails(
             $details,
             $context->activeFamily->getReportingCurrency(),
-            $context->activeFamily->getDefaultExchangeRateProvider(),
+            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             $context->activeFamily->getTimezone(),
         )->transition(ExpenseEditView::REVIEW);
         $state = ExpenseHistoryInteractionState::forPage(
@@ -444,7 +444,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $item->allocations[0]->amount,
             )],
             reportingCurrencySnapshot: (string) $context->activeFamily->getReportingCurrency(),
-            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider(),
+            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             timezoneSnapshot: $context->activeFamily->getTimezone(),
         );
         $state = ExpenseHistoryInteractionState::forPage(
@@ -1848,7 +1848,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             ],
             view: ExpenseEditView::REVIEW,
             reportingCurrencySnapshot: (string) $context->activeFamily->getReportingCurrency(),
-            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider(),
+            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
             timezoneSnapshot: $context->activeFamily->getTimezone(),
         );
         $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
