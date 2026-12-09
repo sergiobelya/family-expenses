@@ -54,7 +54,7 @@ final readonly class ExpenseEditCallbackHandler
             }
             if ($session->familySettingsChanged(
                 $context->activeFamily->getReportingCurrency(),
-                $context->activeFamily->getDefaultExchangeRateProvider(),
+                $context->activeFamily->getDefaultExchangeRateProvider()?->id,
                 $context->activeFamily->getTimezone(),
             )) {
                 $session = $this->conversionAction->prepare($context, $session);

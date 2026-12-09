@@ -28,7 +28,7 @@ final readonly class ExchangeRateResolutionService implements ExchangeRateResolu
             return ExchangeRateResolution::settingsChanged($request->requestedRateDate);
         }
 
-        $requestedProvider = $family->getDefaultExchangeRateProvider();
+        $requestedProvider = $family->getDefaultExchangeRateProvider()?->id;
         $resolution = $this->resolver->resolve(
             $request->sourceCurrency,
             $request->targetCurrency,

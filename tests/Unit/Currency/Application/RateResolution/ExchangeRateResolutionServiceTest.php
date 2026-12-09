@@ -22,6 +22,7 @@ use App\Currency\Application\RateResolution\ExchangeRateResolver;
 use App\Currency\Application\RateResolution\ResolveExchangeRateHandler;
 use App\Currency\Application\RateResolution\ResolveExchangeRateMessage;
 use App\Currency\Domain\Entity\ExchangeRate;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
@@ -279,7 +280,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
             timezone: Timezone::fromString('Europe/Warsaw'),
             defaultExpenseCurrency: CurrencyCode::fromString('PLN'),
             reportingCurrency: CurrencyCode::fromString($reportingCurrency),
-            defaultExchangeRateProvider: $provider,
+            defaultExchangeRateProvider: ExchangeRateProvider::fromString($provider),
             id: $familyId,
         );
     }

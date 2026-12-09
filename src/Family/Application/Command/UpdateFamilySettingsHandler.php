@@ -7,6 +7,7 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Core\Domain\ValueObject\CountryCode;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
@@ -40,7 +41,9 @@ readonly class UpdateFamilySettingsHandler
             reportingCurrency: $command->reportingCurrency !== null ? CurrencyCode::fromString($command->reportingCurrency) : $family->getReportingCurrency(),
             defaultExchangeRateProvider: $command->clearDefaultExchangeRateProvider
                 ? null
-                : ($command->defaultExchangeRateProvider ?? $family->getDefaultExchangeRateProvider()),
+                : ($command->defaultExchangeRateProvider !== null
+                    ? ExchangeRateProvider::fromString($command->defaultExchangeRateProvider)
+                    : $family->getDefaultExchangeRateProvider()),
             countryCode: $command->countryCode !== null ? CountryCode::fromString($command->countryCode) : $family->getCountryCode(),
             actorUserId: $userId,
         );

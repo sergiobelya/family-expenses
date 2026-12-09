@@ -88,7 +88,7 @@ final readonly class ExpenseEditSaveHandler
                 purchaseDate: $dateResult['date'],
                 expectedVersion: $session->expenseVersion,
                 reportingCurrency: $context->activeFamily->getReportingCurrency(),
-                expectedProvider: $context->activeFamily->getDefaultExchangeRateProvider(),
+                expectedProvider: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
                 expectedTimezone: $context->activeFamily->getTimezone(),
                 conversion: $session->saveWithoutConversion ? null : $session->conversionDraft?->selectedSnapshot(),
                 saveWithoutConversion: $session->saveWithoutConversion,

@@ -96,7 +96,7 @@ final readonly class ResolveExchangeRateHandler implements AsyncCommandHandlerIn
 
     private function settingsMatch(Family $family, ResolveExchangeRateMessage $message): bool
     {
-        return $family->getDefaultExchangeRateProvider() === $message->requestedProvider
+        return $family->getDefaultExchangeRateProvider()?->id === $message->requestedProvider
             && $family->getTimezone()->equals($message->familyTimezone)
             && $family->getReportingCurrency()->equals($message->targetCurrency);
     }

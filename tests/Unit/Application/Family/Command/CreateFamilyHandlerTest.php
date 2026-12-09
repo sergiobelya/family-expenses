@@ -32,6 +32,7 @@ class CreateFamilyHandlerTest extends TestCase
             timezone: 'Europe/Kyiv',
             defaultExpenseCurrency: 'UAH',
             reportingCurrency: 'USD',
+            defaultExchangeRateProvider: 'nbp',
         );
 
         $family = $handler($command);
@@ -40,5 +41,6 @@ class CreateFamilyHandlerTest extends TestCase
         $this->assertSame('Europe/Kyiv', (string) $family->getTimezone());
         $this->assertSame('UAH', (string) $family->getDefaultExpenseCurrency());
         $this->assertSame('USD', (string) $family->getReportingCurrency());
+        $this->assertSame('NBP', $family->getDefaultExchangeRateProvider()?->id);
     }
 }

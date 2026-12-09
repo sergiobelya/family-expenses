@@ -7,6 +7,7 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -20,7 +21,7 @@ final readonly class FamilyCreated implements AuditableEventInterface
         public Timezone $timezone,
         public CurrencyCode $defaultExpenseCurrency,
         public CurrencyCode $reportingCurrency,
-        public ?string $defaultExchangeRateProvider,
+        public ?ExchangeRateProvider $defaultExchangeRateProvider,
         public ?string $countryCode,
         public ?UserId $creatorUserId = null,
         ?DateTimeImmutable $occurredAt = null,
@@ -79,7 +80,7 @@ final readonly class FamilyCreated implements AuditableEventInterface
             'timezone' => (string) $this->timezone,
             'default_expense_currency' => (string) $this->defaultExpenseCurrency,
             'reporting_currency' => (string) $this->reportingCurrency,
-            'default_exchange_rate_provider' => $this->defaultExchangeRateProvider,
+            'default_exchange_rate_provider' => $this->defaultExchangeRateProvider?->id,
             'country_code' => $this->countryCode,
         ];
     }

@@ -35,6 +35,7 @@ use App\Expense\Domain\Repository\{
     ExpenseRepositoryInterface,
     StoreRepositoryInterface
 };
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use DateTimeImmutable;
@@ -70,9 +71,15 @@ final readonly class EditExpenseHandler
         $currency = $this->assertCurrencyCode($command->currency);
         $settings = $this->familyRepository->findExpenseWriteSettings($command->familyId)
             ?? throw FamilyNotFoundException::withId((string) $command->familyId);
+        $expectedProvider = $command->expectedProvider === null
+            ? null
+            : ExchangeRateProvider::tryFromString($command->expectedProvider);
+        $providerMatches = $command->expectedProvider === null
+            ? $settings->exchangeRateProvider === null
+            : $expectedProvider !== null && $settings->exchangeRateProvider?->id === $expectedProvider->id;
         if (
             !$settings->reportingCurrency->equals($command->reportingCurrency)
-            || $settings->exchangeRateProvider !== $command->expectedProvider
+            || !$providerMatches
             || !$settings->timezone->equals($command->expectedTimezone)
         ) {
             throw new InvalidExpenseConversionException(ExpenseConversionValidationError::FAMILY_SETTINGS_CHANGED);

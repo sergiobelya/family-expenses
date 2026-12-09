@@ -52,7 +52,7 @@ final readonly class ExpenseConversionReviewAction
                 $context->activeFamily->getReportingCurrency(),
                 $draft->purchaseDate,
             )
-            || $conversion->requestedProvider !== $context->activeFamily->getDefaultExchangeRateProvider()
+            || $conversion->requestedProvider !== $context->activeFamily->getDefaultExchangeRateProvider()?->id
             || $conversion->requestedTimezone?->equals($context->activeFamily->getTimezone()) !== true
         ) {
             return false;
@@ -115,7 +115,7 @@ final readonly class ExpenseConversionReviewAction
         \DateTimeImmutable $purchaseDate,
     ): ExpenseConversionDraft {
         $draft = $session->draft;
-        $provider = $context->activeFamily->getDefaultExchangeRateProvider();
+        $provider = $context->activeFamily->getDefaultExchangeRateProvider()?->id;
         $timezone = $context->activeFamily->getTimezone();
         $existing = $draft->conversionDraft;
         if ($existing !== null && $existing->matches($sourceCurrency, $targetCurrency, $purchaseDate)) {
@@ -160,7 +160,7 @@ final readonly class ExpenseConversionReviewAction
             ExpenseConversionLookupStatus::SETTINGS_CHANGED,
         ], true)
             && $conversion->draftRevision === $draft->revision
-            && $conversion->requestedProvider === $context->activeFamily->getDefaultExchangeRateProvider()
+            && $conversion->requestedProvider === $context->activeFamily->getDefaultExchangeRateProvider()?->id
             && $conversion->requestedTimezone?->equals($context->activeFamily->getTimezone()) === true;
     }
 
@@ -372,7 +372,7 @@ final readonly class ExpenseConversionReviewAction
                 $context->activeFamily->getReportingCurrency(),
                 $session->draft->purchaseDate,
             )
-            || $conversion->requestedProvider !== $context->activeFamily->getDefaultExchangeRateProvider()
+            || $conversion->requestedProvider !== $context->activeFamily->getDefaultExchangeRateProvider()?->id
             || $conversion->requestedTimezone?->equals($context->activeFamily->getTimezone()) !== true
         ) {
             return null;

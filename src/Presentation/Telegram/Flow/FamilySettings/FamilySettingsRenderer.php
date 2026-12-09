@@ -20,7 +20,10 @@ final readonly class FamilySettingsRenderer
         $family = $context->activeFamily;
 
         $escapedFamilyName = $this->escape((string) $family->getName());
-        $provider = $family->getDefaultExchangeRateProvider() ?? $this->translator->trans('family.provider.default_source');
+        $rateProvider = $family->getDefaultExchangeRateProvider();
+        $provider = $rateProvider === null
+            ? $this->translator->trans('family.provider.default_source')
+            : $rateProvider->id;
         $lines = [
             $this->translator->trans('settings.family_settings_title', [
                 '%{family_name}' => $escapedFamilyName,

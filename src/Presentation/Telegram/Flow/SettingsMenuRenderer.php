@@ -31,7 +31,10 @@ final readonly class SettingsMenuRenderer
 
         if ($context instanceof TelegramFamilyMemberContext) {
             $family = $context->activeFamily;
-            $provider = $family->getDefaultExchangeRateProvider() ?? $this->translator->trans('family.provider.default_source');
+            $rateProvider = $family->getDefaultExchangeRateProvider();
+            $provider = $rateProvider === null
+                ? $this->translator->trans('family.provider.default_source')
+                : $rateProvider->id;
             $lines[] = '';
             $lines[] = $this->translator->trans('settings.family_section', [
                 '%{family_name}' => htmlspecialchars($family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),

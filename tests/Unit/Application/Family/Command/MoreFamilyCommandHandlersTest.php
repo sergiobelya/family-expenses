@@ -15,6 +15,7 @@ use App\Family\Application\Command\UpdateFamilySettingsHandler;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\Invitation;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
@@ -112,7 +113,7 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $this->assertSame('Europe/Warsaw', (string) $family->getTimezone());
         $this->assertSame('PLN', (string) $family->getDefaultExpenseCurrency());
         $this->assertSame('EUR', (string) $family->getReportingCurrency());
-        $this->assertSame('NBP', $family->getDefaultExchangeRateProvider());
+        $this->assertEquals(ExchangeRateProvider::fromString('NBP'), $family->getDefaultExchangeRateProvider());
     }
 
     public function testUpdateFamilySettingsCanClearDefaultExchangeRateProvider(): void
@@ -122,7 +123,7 @@ class MoreFamilyCommandHandlersTest extends TestCase
             new Timezone('UTC'),
             new CurrencyCode('USD'),
             new CurrencyCode('EUR'),
-            'NBP',
+            ExchangeRateProvider::fromString('NBP'),
         );
         $userId = UserId::generate();
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
