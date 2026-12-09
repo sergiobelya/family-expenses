@@ -13,7 +13,7 @@ services:
       - .:/app
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}?serverVersion=18&charset=utf8
-      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-doctrine://default?auto_setup=0}
+      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
       REDIS_URL: redis://redis:6379
     command: ["php", "-v"]
 
@@ -30,7 +30,7 @@ services:
       - .:/app
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}?serverVersion=18&charset=utf8
-      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-doctrine://default?auto_setup=0}
+      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
       REDIS_URL: redis://redis:6379
       XDEBUG_TRIGGER: ${XDEBUG_TRIGGER:-}
     command: ["php", "bin/console", "app:telegram:poll"]
@@ -38,6 +38,108 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  php-outbox-publisher:
+    build:
+      context: .
+      target: dev
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    profiles: [workers]
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}?serverVersion=18&charset=utf8
+      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
+      REDIS_URL: redis://redis:6379
+    command: ["php", "bin/console", "app:outbox:publish", "--continuous", "--time-limit=3600"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  php-messenger-consumer:
+    build:
+      context: .
+      target: dev
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    profiles: [workers]
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}?serverVersion=18&charset=utf8
+      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
+      REDIS_URL: redis://redis:6379
+    command: ["php", "bin/console", "messenger:consume", "domain-events", "--time-limit=3600", "--memory-limit=256M"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  php-interactive-consumer:
+    build:
+      context: .
+      target: dev
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    profiles: [workers]
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}?serverVersion=18&charset=utf8
+      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
+      REDIS_URL: redis://redis:6379
+    command: ["php", "bin/console", "messenger:consume", "interactive", "--time-limit=3600", "--memory-limit=256M"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  php-reporting-consumer:
+    build:
+      context: .
+      target: dev
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    profiles: [workers]
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}?serverVersion=18&charset=utf8
+      MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
+      REDIS_URL: redis://redis:6379
+    command: ["php", "bin/console", "messenger:consume", "reporting", "--time-limit=3600", "--memory-limit=256M"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 

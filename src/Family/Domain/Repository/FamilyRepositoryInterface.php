@@ -4,12 +4,16 @@ namespace App\Family\Domain\Repository;
 
 use App\Family\Domain\Entity\Family;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\CurrencyCode;
 
 interface FamilyRepositoryInterface
 {
     public function save(Family $family): void;
 
     public function findById(FamilyId $id): ?Family;
+
+    /** The caller must hold a transaction through the associated expense write. */
+    public function findReportingCurrencyForExpenseWrite(FamilyId $id): ?CurrencyCode;
 
     /**
      * @param FamilyId[] $ids

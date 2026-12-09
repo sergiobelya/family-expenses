@@ -3,6 +3,8 @@
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Expense\Application\Query\ExpenseDetails;
+use App\Expense\Application\Query\ExpenseConversionView;
+use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Family\Domain\Entity\Family;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -10,6 +12,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use DateTimeImmutable;
+use DateTimeZone;
 use IntlDateFormatter;
 use UnexpectedValueException;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -46,7 +49,6 @@ final readonly class ExpenseDetailsScreen
     private function buildText(Family $family, string $locale, ExpenseDetails $details, ?string $noticeKey): string
     {
         $amount = $this->amountFormatter->format($details->amount, $details->currency, $locale);
-        $reportingAmount = $this->reportingAmount($family, $locale, $details, $amount);
         $lines = [
             $this->trans('expense.history.details.header', $locale, [
                 '%{family_name}' => $this->escape((string) $family->getName()),
@@ -62,7 +64,7 @@ final readonly class ExpenseDetailsScreen
             $this->trans('expense.history.details.categories', $locale),
         ];
         $this->appendAllocations($lines, $details, $locale);
-        $lines[] = $reportingAmount;
+        array_push($lines, ...$this->reportingAmountLines($family, $locale, $details, $amount));
         if ($noticeKey !== null) {
             $lines[] = '';
             $lines[] = $this->trans($noticeKey, $locale);
@@ -84,18 +86,60 @@ final readonly class ExpenseDetailsScreen
         }
     }
 
-    private function reportingAmount(Family $family, string $locale, ExpenseDetails $details, string $amount): string
+    /** @return list<string> */
+    private function reportingAmountLines(Family $family, string $locale, ExpenseDetails $details, string $amount): array
     {
         $reportingCurrency = (string) $family->getReportingCurrency();
         if ($details->currency === $reportingCurrency) {
-            return $this->trans('expense.history.details.reporting_amount', $locale, [
+            return [$this->trans('expense.history.details.reporting_amount', $locale, [
                 '%{amount}' => $this->escape($amount),
+            ])];
+        }
+
+        $conversion = $details->conversion;
+        if (
+            $conversion === null
+            || $conversion->sourceCurrency !== $details->currency
+            || $conversion->targetCurrency !== $reportingCurrency
+        ) {
+            return [$this->trans('expense.history.details.not_converted', $locale, [
+                '%{currency}' => $this->escape($reportingCurrency),
+            ])];
+        }
+
+        return $this->savedConversionLines($conversion, $locale);
+    }
+
+    /** @return list<string> */
+    private function savedConversionLines(ExpenseConversionView $conversion, string $locale): array
+    {
+        $amount = $this->amountFormatter->format($conversion->convertedAmount, $conversion->targetCurrency, $locale);
+        $rate = $this->amountFormatter->formatNumber($conversion->rate, $conversion->targetCurrency, $locale);
+        $rateDate = $this->escape($this->formatRateDate($conversion->rateDate, $locale));
+        $lines = [$this->trans('expense.history.details.reporting_amount', $locale, [
+            '%{amount}' => $this->escape($amount),
+        ])];
+
+        if ($conversion->rateType === ExpenseConversionRateType::AUTOMATIC) {
+            $lines[] = $this->trans('expense.history.details.conversion_automatic', $locale, [
+                '%{rate}' => $this->escape($rate),
+                '%{provider}' => $this->escape($conversion->provider ?? ''),
+                '%{rate_date}' => $rateDate,
+            ]);
+        } else {
+            $lines[] = $this->trans('expense.history.details.conversion_manual', $locale, [
+                '%{rate}' => $this->escape($rate),
+                '%{rate_date}' => $rateDate,
             ]);
         }
 
-        return $this->trans('expense.history.details.not_converted', $locale, [
-            '%{currency}' => $this->escape($reportingCurrency),
-        ]);
+        if ($conversion->providerFallbackUsed) {
+            $lines[] = $this->trans('expense.history.details.provider_fallback', $locale, [
+                '%{provider}' => $this->escape(strtoupper($conversion->requestedProvider ?? '')),
+            ]);
+        }
+
+        return $lines;
     }
 
     /**
@@ -131,6 +175,20 @@ final readonly class ExpenseDetailsScreen
             IntlDateFormatter::GREGORIAN,
         );
         $formatted = $formatter->format($date);
+
+        return $formatted === false ? $date->format('Y-m-d') : $formatted;
+    }
+
+    private function formatRateDate(DateTimeImmutable $date, string $locale): string
+    {
+        $formatter = new IntlDateFormatter(
+            $locale,
+            IntlDateFormatter::MEDIUM,
+            IntlDateFormatter::NONE,
+            'UTC',
+            IntlDateFormatter::GREGORIAN,
+        );
+        $formatted = $formatter->format($date->setTimezone(new DateTimeZone('UTC')));
 
         return $formatted === false ? $date->format('Y-m-d') : $formatted;
     }

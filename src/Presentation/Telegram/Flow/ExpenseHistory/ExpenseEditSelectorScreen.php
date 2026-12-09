@@ -10,10 +10,13 @@ use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Application\Currency;
 use App\Core\Application\CurrencyCatalog;
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCurrencyOptions;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
+use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use UnexpectedValueException;
 
@@ -38,7 +41,10 @@ final readonly class ExpenseEditSelectorScreen
     ): string {
         return match ($session->view) {
             ExpenseEditView::STORE, ExpenseEditView::STORE_SEARCH => $this->renderStores($context, $session, $keyboard, $error),
-            ExpenseEditView::CURRENCY, ExpenseEditView::CURRENCY_SEARCH => $this->renderCurrencies($context, $session, $keyboard, $error),
+            ExpenseEditView::CURRENCY,
+            ExpenseEditView::CURRENCY_ALL,
+            ExpenseEditView::CURRENCY_SEARCH,
+            ExpenseEditView::CURRENCY_SEARCH_ALL => $this->renderCurrencies($context, $session, $keyboard, $error),
             ExpenseEditView::CATEGORIES, ExpenseEditView::CATEGORY, ExpenseEditView::CATEGORY_SEARCH => $this->renderCategories($context, $session, $keyboard, $error),
             default => throw new UnexpectedValueException('The current edit view does not use a selector screen.'),
         };
@@ -84,12 +90,17 @@ final readonly class ExpenseEditSelectorScreen
         InlineKeyboardBuilder $keyboard,
         ?string $error,
     ): string {
-        $isSearchPrompt = $session->view === ExpenseEditView::CURRENCY_SEARCH && $session->searchQuery === null;
-        $currencies = $session->view === ExpenseEditView::CURRENCY_SEARCH
-            ? ($session->searchQuery === null
+        $isSearch = in_array($session->view, [ExpenseEditView::CURRENCY_SEARCH, ExpenseEditView::CURRENCY_SEARCH_ALL], true);
+        $isAllCurrencies = $session->view === ExpenseEditView::CURRENCY_ALL;
+        $isSearchPrompt = $isSearch && $session->searchQuery === null;
+        $currencies = match (true) {
+            $isSearch => $session->searchQuery === null
                 ? []
-                : $this->currencies->search($session->searchQuery, $context->language))
-            : $this->currencies->all($context->language);
+                : $this->currencies->search($session->searchQuery, $context->language),
+            $isAllCurrencies => $this->currencies->all($context->language),
+            default => $this->recentAndQuickCurrencies($context, $session),
+        };
+        /** @var list<Currency> $currencies */
         $page = $this->pageItems($currencies, $session->page);
         foreach ($page['items'] as $currency) {
             /** @var Currency $currency */
@@ -99,12 +110,30 @@ final readonly class ExpenseEditSelectorScreen
             );
         }
         $this->addPageButtons($keyboard, $session, $page['page'], $page['pages'], 'up');
+        if (!$isSearch) {
+            $keyboard->row()->button(
+                $this->trans(
+                    $context,
+                    $isAllCurrencies ? 'expense.history.edit.recent_currencies' : 'expense.history.edit.other_currencies',
+                ),
+                $this->callbackData->forSession($session, $isAllCurrencies ? 'ur' : 'ua'),
+            );
+        }
         $keyboard->row()->button($this->trans($context, 'expense.history.edit.search'), $this->callbackData->forSession($session, 'us'));
-        $keyboard->row()->button($this->trans($context, 'expense.history.edit.back'), $this->callbackData->forSession($session, 'amount_menu'));
+        $backAction = match ($session->view) {
+            ExpenseEditView::CURRENCY_SEARCH => 'ur',
+            ExpenseEditView::CURRENCY_SEARCH_ALL => 'ua',
+            default => 'amount_menu',
+        };
+        $keyboard->row()->button(
+            $this->trans($context, 'expense.history.edit.back'),
+            $this->callbackData->forSession($session, $backAction),
+        );
         $prompt = match (true) {
             $isSearchPrompt => 'expense.history.edit.currency_search_prompt',
-            $session->view === ExpenseEditView::CURRENCY_SEARCH && $currencies === [] => 'expense.history.edit.no_results',
-            $session->view === ExpenseEditView::CURRENCY_SEARCH => 'expense.history.edit.currency_results',
+            $isSearch && $currencies === [] => 'expense.history.edit.no_results',
+            $isSearch => 'expense.history.edit.currency_results',
+            $currencies === [] => 'expense.history.edit.no_recent_currencies',
             default => 'expense.history.edit.currency_prompt',
         };
 
@@ -153,6 +182,30 @@ final readonly class ExpenseEditSelectorScreen
                 : ($categories === [] ? 'expense.history.edit.no_results' : 'expense.history.edit.category_results'));
 
         return $this->screenText($context, $prompt, $error, $session->searchQuery === null ? [] : ['%{query}' => $this->escape($session->searchQuery)]);
+    }
+
+    /**
+     * @return list<Currency>
+     */
+    private function recentAndQuickCurrencies(
+        TelegramFamilyMemberContext $context,
+        ExpenseEditSession $session,
+    ): array {
+        /** @var list<Currency> $recentCurrencies */
+        $recentCurrencies = $this->messageBus->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $context->language,
+        ));
+        $codes = ExpenseCurrencyOptions::forDraft(
+            $session->currency,
+            array_map(static fn(Currency $currency): string => $currency->code, $recentCurrencies),
+        );
+
+        return $this->currencies->forCodes(
+            array_map(static fn(string $code): CurrencyCode => CurrencyCode::fromString($code), $codes),
+            $context->language,
+        );
     }
 
     private function renderAllocationList(

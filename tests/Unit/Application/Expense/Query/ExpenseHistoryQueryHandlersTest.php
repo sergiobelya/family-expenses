@@ -12,7 +12,9 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
+use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Query\ExpenseConversionView;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryMapper;
 use App\Expense\Application\Query\ExpenseHistoryPageMapper;
@@ -28,9 +30,12 @@ use App\Expense\Application\Query\SearchExpensesQueryValidator;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Entity\ExpenseAllocation;
 use App\Expense\Domain\Entity\ExpenseCategory;
+use App\Expense\Domain\Entity\ExpenseConversion;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
 use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
+use App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface;
+use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
@@ -76,20 +81,94 @@ final class ExpenseHistoryQueryHandlersTest extends TestCase
         $userId = UserId::generate();
         $expense = $this->createExpense($familyId, $userId);
         $repository = $this->createMock(ExpenseRepositoryInterface::class);
+        $conversionRepository = $this->createMock(ExpenseConversionRepositoryInterface::class);
         $repository->expects(self::once())
             ->method('findByIdAndFamily')
             ->with($expense->getId(), $familyId)
             ->willReturn($expense);
+        $conversionRepository->expects(self::never())->method('findLatestApplicable');
 
         $details = (new GetExpenseDetailsHandler(
             $repository,
+            $conversionRepository,
             $this->createAuthorization($familyId, $userId),
             new ExpenseHistoryMapper(),
-        ))(new GetExpenseDetailsQuery($expense->getId(), $familyId, $userId));
+        ))(new GetExpenseDetailsQuery($expense->getId(), $familyId, $userId, CurrencyCode::fromString('PLN')));
 
         self::assertTrue($details->isAuthor);
         self::assertSame('Aldi', $details->storeName);
         self::assertCount(1, $details->allocations);
+        self::assertNull($details->conversion);
+    }
+
+    public function testDetailsLoadsLatestConversionForCurrentReportingCurrency(): void
+    {
+        $familyId = FamilyId::generate();
+        $userId = UserId::generate();
+        $expense = $this->createExpense($familyId, $userId);
+        $conversion = $this->createConversion($familyId, $expense->getId());
+        $expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);
+        $expenseRepository->expects(self::once())
+            ->method('findByIdAndFamily')
+            ->with($expense->getId(), $familyId)
+            ->willReturn($expense);
+        $conversionRepository = $this->createMock(ExpenseConversionRepositoryInterface::class);
+        $conversionRepository->expects(self::once())
+            ->method('findLatestApplicable')
+            ->with(
+                $familyId,
+                $expense->getId(),
+                CurrencyCode::fromString('PLN'),
+                CurrencyCode::fromString('USD'),
+            )
+            ->willReturn($conversion);
+
+        $details = (new GetExpenseDetailsHandler(
+            $expenseRepository,
+            $conversionRepository,
+            $this->createAuthorization($familyId, $userId),
+            new ExpenseHistoryMapper(),
+        ))(new GetExpenseDetailsQuery(
+            $expense->getId(),
+            $familyId,
+            $userId,
+            CurrencyCode::fromString('USD'),
+        ));
+
+        self::assertInstanceOf(ExpenseConversionView::class, $details->conversion);
+        self::assertSame('PLN', $details->conversion->sourceCurrency);
+        self::assertSame('USD', $details->conversion->targetCurrency);
+        self::assertSame('1.2345', $details->conversion->rate);
+        self::assertSame('154.94', $details->conversion->convertedAmount);
+        self::assertSame('ECB', $details->conversion->provider);
+    }
+
+    public function testDetailsLeavesConversionUnavailableWhenNoSavedConversionApplies(): void
+    {
+        $familyId = FamilyId::generate();
+        $userId = UserId::generate();
+        $expense = $this->createExpense($familyId, $userId);
+        $expenseRepository = $this->createMock(ExpenseRepositoryInterface::class);
+        $expenseRepository->method('findByIdAndFamily')->willReturn($expense);
+        $conversionRepository = $this->createMock(ExpenseConversionRepositoryInterface::class);
+        $conversionRepository->expects(self::once())
+            ->method('findLatestApplicable')
+            ->with($familyId, $expense->getId(), CurrencyCode::fromString('PLN'), CurrencyCode::fromString('USD'))
+            ->willReturn(null);
+
+        $details = (new GetExpenseDetailsHandler(
+            $expenseRepository,
+            $conversionRepository,
+            $this->createAuthorization($familyId, $userId),
+            new ExpenseHistoryMapper(),
+        ))(new GetExpenseDetailsQuery(
+            $expense->getId(),
+            $familyId,
+            $userId,
+            CurrencyCode::fromString('USD'),
+        ));
+
+        self::assertNull($details->conversion);
     }
 
     public function testDetailsReturnsNotFoundAfterFamilyScopedLookup(): void
@@ -106,9 +185,10 @@ final class ExpenseHistoryQueryHandlersTest extends TestCase
         $this->expectException(ExpenseNotFoundException::class);
         (new GetExpenseDetailsHandler(
             $repository,
+            $this->createMock(ExpenseConversionRepositoryInterface::class),
             $this->createAuthorization($familyId, $userId),
             new ExpenseHistoryMapper(),
-        ))(new GetExpenseDetailsQuery($expenseId, $familyId, $userId));
+        ))(new GetExpenseDetailsQuery($expenseId, $familyId, $userId, CurrencyCode::fromString('PLN')));
     }
 
     public function testSearchDelegatesOriginalCurrencyAndFamilyScopedFilters(): void
@@ -257,6 +337,25 @@ final class ExpenseHistoryQueryHandlersTest extends TestCase
                     MoneyAmount::fromDecimal('125.50', CurrencyCode::fromString('PLN')),
                 ),
             ],
+        );
+    }
+
+    private function createConversion(FamilyId $familyId, \App\Core\Domain\ValueObject\ExpenseId $expenseId): ExpenseConversion
+    {
+        return ExpenseConversion::create(
+            familyId: $familyId,
+            expenseId: $expenseId,
+            sourceCurrency: CurrencyCode::fromString('PLN'),
+            targetCurrency: CurrencyCode::fromString('USD'),
+            exchangeRateId: null,
+            rateUsed: ExchangeRateValue::fromString('1.2345'),
+            rateDate: new DateTimeImmutable('2026-12-01', new \DateTimeZone('UTC')),
+            provider: 'ECB',
+            requestedProvider: 'ecb',
+            providerFallbackUsed: false,
+            rateType: ExpenseConversionRateType::AUTOMATIC,
+            convertedAmount: MoneyAmount::fromDecimal('154.94', CurrencyCode::fromString('USD')),
+            calculatedAt: new DateTimeImmutable('2026-12-02T10:00:00+00:00'),
         );
     }
 }

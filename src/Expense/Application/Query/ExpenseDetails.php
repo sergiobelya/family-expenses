@@ -22,5 +22,6 @@ final readonly class ExpenseDetails
         public UserId $authorUserId,
         public bool $isAuthor,
         public array $allocations,
+        public ?ExpenseConversionView $conversion = null,
     ) {}
 }

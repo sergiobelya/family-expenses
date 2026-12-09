@@ -136,7 +136,7 @@ final readonly class ExpenseDraftCallbackHandler
             $this->replyKeyboardUpdater->update($context, false);
         } elseif ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_RESTART_ACTION) {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->draftEntry->startDraft($context, $update->callbackMessageId);
+            $this->draftEntry->startDraft($context, $update->callbackMessageId, notifyAboutStart: true);
         } else {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
             $this->screen->showExpired(
@@ -313,7 +313,9 @@ final readonly class ExpenseDraftCallbackHandler
             $session->draft,
             $session->interaction,
         );
-        if ($session->draft->status->isTerminal()) {
+        if ($session->draft->status === ExpenseDraftStatus::SAVED) {
+            $this->replyKeyboardUpdater->refreshWithoutNotice($context, false);
+        } elseif ($session->draft->status->isTerminal()) {
             $this->replyKeyboardUpdater->update($context, false);
         }
     }

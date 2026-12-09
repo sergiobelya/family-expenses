@@ -3,6 +3,9 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Presentation\Telegram\CallbackActions;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -83,6 +86,10 @@ final readonly class ExpenseSaveScreen
                 $context->language,
             ),
         ]);
+        $conversionSummary = $this->conversionSummary($context, $session);
+        if ($conversionSummary !== '') {
+            $body .= "\n" . $conversionSummary;
+        }
 
         return $this->cardRenderer->render(
             chatId: $context->chatId,
@@ -98,6 +105,52 @@ final readonly class ExpenseSaveScreen
                 'row' => 1,
             ]],
         );
+    }
+
+    private function conversionSummary(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string
+    {
+        $draft = $session->draft;
+        if ($draft->currency === null || $draft->amount === null) {
+            return '';
+        }
+
+        $sourceCurrency = CurrencyCode::fromString($draft->currency);
+        $targetCurrency = $context->activeFamily->getReportingCurrency();
+        if ($sourceCurrency->equals($targetCurrency)) {
+            return '';
+        }
+
+        $snapshot = $draft->conversionDraft?->selectedSnapshot();
+        if ($snapshot === null) {
+            return $this->trans('expense.add.success.conversion_none', $context);
+        }
+
+        $converted = (new ExpenseConversionCalculator())->convert($draft->amount, $sourceCurrency, $snapshot);
+        $convertedAmount = $this->amountFormatter->format(
+            $converted->toDecimalString(),
+            (string) $targetCurrency,
+            $context->language,
+        );
+        if ($snapshot->rateType === ExpenseConversionRateType::MANUAL) {
+            return $this->trans('expense.add.success.conversion_manual', $context, [
+                '%{converted}' => $convertedAmount,
+                '%{reporting_currency}' => (string) $targetCurrency,
+                '%{rate}' => (string) $snapshot->rateUsed,
+            ]);
+        }
+
+        $parameters = [
+            '%{converted}' => $convertedAmount,
+            '%{reporting_currency}' => (string) $targetCurrency,
+            '%{source}' => $snapshot->provider ?? '',
+            '%{rate_date}' => $snapshot->rateDate->format('Y-m-d'),
+        ];
+        if ($snapshot->providerFallbackUsed) {
+            $parameters['%{configured_provider}'] = $snapshot->requestedProvider ?? '';
+            return $this->trans('expense.add.success.conversion_fallback', $context, $parameters);
+        }
+
+        return $this->trans('expense.add.success.conversion_ok', $context, $parameters);
     }
 
     public function showCancelDone(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): int

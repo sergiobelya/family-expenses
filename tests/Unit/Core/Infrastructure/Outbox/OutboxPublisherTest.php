@@ -12,6 +12,7 @@ use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 class OutboxPublisherTest extends TestCase
 {
@@ -30,7 +31,14 @@ class OutboxPublisherTest extends TestCase
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(OutboxEnvelope::class))
+            ->with(
+                $this->isInstanceOf(OutboxEnvelope::class),
+                $this->callback(
+                    static fn(array $stamps): bool
+                    => ($stamps[0] ?? null) instanceof TransportNamesStamp
+                    && $stamps[0]->getTransportNames() === ['domain-events'],
+                ),
+            )
             ->willReturn(new Envelope(new \stdClass()));
 
         $publisher = new OutboxPublisher($repository, $bus, new NullLogger());
@@ -38,6 +46,28 @@ class OutboxPublisherTest extends TestCase
 
         $this->assertSame(OutboxMessageStatus::PUBLISHED, $message->getStatus());
         $this->assertNotNull($message->getPublishedAt());
+    }
+
+    public function testPublishesTheEnvelopeVersionStoredWithTheOutboxMessage(): void
+    {
+        $message = new OutboxMessage('family.created', [], envelopeVersion: OutboxEnvelope::VERSION);
+        $repository = $this->createMock(OutboxRepository::class);
+        $repository->expects(self::once())->method('save')->with($message);
+
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())
+            ->method('dispatch')
+            ->with(
+                self::callback(fn(OutboxEnvelope $envelope): bool => $envelope->version === $message->getEnvelopeVersion()),
+                self::callback(
+                    static fn(array $stamps): bool
+                    => ($stamps[0] ?? null) instanceof TransportNamesStamp
+                    && $stamps[0]->getTransportNames() === ['domain-events'],
+                ),
+            )
+            ->willReturn(new Envelope(new \stdClass()));
+
+        (new OutboxPublisher($repository, $bus, new NullLogger()))->publish($message);
     }
 
     public function testManualRetryPublishesFailedMessageOnce(): void
@@ -49,7 +79,14 @@ class OutboxPublisherTest extends TestCase
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::once())
             ->method('dispatch')
-            ->with(self::isInstanceOf(OutboxEnvelope::class))
+            ->with(
+                self::isInstanceOf(OutboxEnvelope::class),
+                self::callback(
+                    static fn(array $stamps): bool
+                    => ($stamps[0] ?? null) instanceof TransportNamesStamp
+                    && $stamps[0]->getTransportNames() === ['domain-events'],
+                ),
+            )
             ->willReturn(new Envelope(new \stdClass()));
 
         $published = (new OutboxPublisher($repository, $bus, new NullLogger()))->retryFailed($message);
@@ -99,7 +136,7 @@ class OutboxPublisherTest extends TestCase
         $bus->expects($this->exactly(2))
             ->method('dispatch')
             ->willReturnCallback(function (OutboxEnvelope $envelope) {
-                if ($envelope->eventType === 'family.created') {
+                if ($envelope->messageType === 'family.created') {
                     throw new RuntimeException('Transport error');
                 }
                 return new Envelope(new \stdClass());

@@ -7,9 +7,20 @@
         <indexes>
             <index name="idx_outbox_messages_ready" columns="status,next_attempt_at,created_at"/>
         </indexes>
+        <unique-constraints>
+            <unique-constraint name="uniq_outbox_messages_idempotency_key" columns="idempotency_key"/>
+        </unique-constraints>
 
         <id name="id" type="outbox_message_id"/>
-        <field name="eventType" column="event_type" type="string" length="100"/>
+        <field name="messageType" column="message_type" type="string" length="150"/>
+        <field name="envelopeVersion" column="envelope_version" type="string" length="20">
+            <options>
+                <option name="default">2.0</option>
+            </options>
+        </field>
+        <field name="kind" column="message_kind" type="string" enum-type="App\Core\Infrastructure\Outbox\OutboxMessageKind" length="32"/>
+        <field name="transport" column="transport_name" type="string" enum-type="App\Core\Infrastructure\Outbox\OutboxTransport" length="32"/>
+        <field name="idempotencyKey" column="idempotency_key" type="string" length="128" nullable="true"/>
         <field name="payload" column="payload" type="json"/>
         <field name="status" column="status" type="string" length="20" enum-type="App\Core\Infrastructure\Outbox\OutboxMessageStatus"/>
         <field name="createdAt" column="created_at" type="datetime_immutable"/>

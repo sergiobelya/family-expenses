@@ -3,7 +3,10 @@
 namespace App\Core\Infrastructure\Persistence\Doctrine\Entity;
 
 use App\Core\Domain\ValueObject\OutboxMessageId;
+use App\Core\Infrastructure\Outbox\OutboxEnvelope;
+use App\Core\Infrastructure\Outbox\OutboxMessageKind;
 use App\Core\Infrastructure\Outbox\OutboxMessageStatus;
+use App\Core\Infrastructure\Outbox\OutboxTransport;
 use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Component\Uid\Uuid;
@@ -11,7 +14,11 @@ use Symfony\Component\Uid\Uuid;
 final class OutboxMessage
 {
     private OutboxMessageId $id;
-    private string $eventType;
+    private string $messageType;
+    private string $envelopeVersion;
+    private OutboxMessageKind $kind;
+    private OutboxTransport $transport;
+    private ?string $idempotencyKey;
     /** @var array<string, mixed> */
     private array $payload;
     private OutboxMessageStatus $status;
@@ -25,14 +32,22 @@ final class OutboxMessage
      * @param array<string, mixed> $payload
      */
     public function __construct(
-        string $eventType,
+        string $messageType,
         array $payload,
         OutboxMessageStatus $status = OutboxMessageStatus::PENDING,
         ?Uuid $id = null,
         ?DateTimeImmutable $now = null,
+        string $envelopeVersion = OutboxEnvelope::VERSION,
+        OutboxMessageKind $kind = OutboxMessageKind::DOMAIN_EVENT,
+        OutboxTransport $transport = OutboxTransport::DOMAIN_EVENTS,
+        ?string $idempotencyKey = null,
     ) {
         $this->id = $id === null ? OutboxMessageId::generate() : OutboxMessageId::fromString((string) $id);
-        $this->eventType = $eventType;
+        $this->messageType = $messageType;
+        $this->envelopeVersion = $envelopeVersion;
+        $this->kind = $kind;
+        $this->transport = $transport;
+        $this->idempotencyKey = $idempotencyKey;
         $this->payload = $payload;
         $this->status = $status;
         $this->createdAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -44,9 +59,29 @@ final class OutboxMessage
         return $this->id;
     }
 
-    public function getEventType(): string
+    public function getMessageType(): string
     {
-        return $this->eventType;
+        return $this->messageType;
+    }
+
+    public function getEnvelopeVersion(): string
+    {
+        return $this->envelopeVersion;
+    }
+
+    public function getKind(): OutboxMessageKind
+    {
+        return $this->kind;
+    }
+
+    public function getTransport(): OutboxTransport
+    {
+        return $this->transport;
+    }
+
+    public function getIdempotencyKey(): ?string
+    {
+        return $this->idempotencyKey;
     }
 
     /** @return array<string, mixed> */

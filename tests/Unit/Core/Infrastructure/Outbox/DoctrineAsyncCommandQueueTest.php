@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Tests\Unit\Core\Infrastructure\Outbox;
+
+use App\Core\Application\CommandExecution\CommandExecution;
+use App\Core\Application\CommandExecution\CommandExecutionStartResult;
+use App\Core\Application\CommandExecution\CommandExecutionStatus;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Message\InteractiveMessageInterface;
+use App\Core\Application\Message\ReportingMessageInterface;
+use App\Core\Domain\ValueObject\CommandExecutionId;
+use App\Core\Infrastructure\Outbox\DoctrineAsyncCommandQueue;
+use App\Core\Infrastructure\Outbox\OutboxMessageKind;
+use App\Core\Infrastructure\Outbox\OutboxTransport;
+use App\Core\Infrastructure\Persistence\Doctrine\Entity\OutboxMessage;
+use App\Core\Infrastructure\Persistence\Doctrine\Repository\OutboxRepository;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Symfony\Component\Uid\Uuid;
+
+final class DoctrineAsyncCommandQueueTest extends TestCase
+{
+    public function testInteractiveCommandAndExecutionAreQueuedAtomically(): void
+    {
+        $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
+        $executionStore->expects(self::once())
+            ->method('start')
+            ->with('key-1', 'rates.resolve', ['expense_id' => 'expense-1'], self::isInstanceOf(DateTimeImmutable::class))
+            ->willReturn(new CommandExecutionStartResult($this->createExecution(), true));
+
+        $outboxRepository = $this->createMock(OutboxRepository::class);
+        $outboxRepository->expects(self::once())
+            ->method('append')
+            ->with(self::callback(static function (OutboxMessage $message): bool {
+                return $message->getMessageType() === 'rates.resolve'
+                    && $message->getKind() === OutboxMessageKind::APPLICATION_COMMAND
+                    && $message->getTransport() === OutboxTransport::INTERACTIVE
+                    && $message->getIdempotencyKey() === 'key-1'
+                    && $message->getPayload() === ['expense_id' => 'expense-1'];
+            }));
+        $outboxRepository->expects(self::once())->method('flush');
+
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())->method('beginTransaction');
+        $connection->expects(self::once())->method('commit');
+
+        $result = (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+            ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+
+        self::assertSame(CommandExecutionStatus::PENDING, $result->status);
+    }
+
+    public function testReportingCommandUsesReportingLane(): void
+    {
+        $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
+        $executionStore->method('start')->willReturn(new CommandExecutionStartResult($this->createExecution(), true));
+        $outboxRepository = $this->createMock(OutboxRepository::class);
+        $outboxRepository->expects(self::once())
+            ->method('append')
+            ->with(self::callback(
+                static fn(OutboxMessage $message): bool
+                => $message->getTransport() === OutboxTransport::REPORTING,
+            ));
+        $outboxRepository->expects(self::once())->method('flush');
+        $connection = $this->createMock(Connection::class);
+
+        (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+            ->enqueueReporting(new TestReportingMessage(), 'key-1');
+    }
+
+    public function testIdempotentRequestDoesNotCreateAnotherOutboxMessage(): void
+    {
+        $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
+        $executionStore->method('start')->willReturn(new CommandExecutionStartResult($this->createExecution(), false));
+        $outboxRepository = $this->createMock(OutboxRepository::class);
+        $outboxRepository->expects(self::never())->method('append');
+        $outboxRepository->expects(self::never())->method('flush');
+        $connection = $this->createMock(Connection::class);
+
+        (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+            ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+    }
+
+    public function testRollsBackCommandExecutionWhenOutboxPersistenceFails(): void
+    {
+        $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
+        $executionStore->method('start')->willReturn(new CommandExecutionStartResult($this->createExecution(), true));
+        $outboxRepository = $this->createMock(OutboxRepository::class);
+        $outboxRepository->expects(self::once())->method('append');
+        $outboxRepository->expects(self::once())
+            ->method('flush')
+            ->willThrowException(new RuntimeException('outbox insert failed'));
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())->method('beginTransaction');
+        $connection->expects(self::once())->method('isTransactionActive')->willReturn(true);
+        $connection->expects(self::once())->method('rollBack');
+        $connection->expects(self::never())->method('commit');
+
+        $this->expectException(RuntimeException::class);
+        (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+            ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+    }
+
+    private function createExecution(): CommandExecution
+    {
+        return new CommandExecution(
+            id: CommandExecutionId::fromString((string) Uuid::v7()),
+            idempotencyKey: 'key-1',
+            commandType: 'rates.resolve',
+            requestPayload: ['expense_id' => 'expense-1'],
+            status: CommandExecutionStatus::PENDING,
+            outcomePayload: null,
+            createdAt: new DateTimeImmutable('2026-12-06T12:00:00+00:00'),
+            completedAt: null,
+            deliveredAt: null,
+        );
+    }
+}
+
+final readonly class TestInteractiveMessage implements InteractiveMessageInterface
+{
+    #[\Override]
+    public function getCommandType(): string
+    {
+        return 'rates.resolve';
+    }
+
+    #[\Override]
+    public function toPayload(): array
+    {
+        return ['expense_id' => 'expense-1'];
+    }
+}
+
+final readonly class TestReportingMessage implements ReportingMessageInterface
+{
+    #[\Override]
+    public function getCommandType(): string
+    {
+        return 'reports.generate';
+    }
+
+    #[\Override]
+    public function toPayload(): array
+    {
+        return ['report_id' => 'report-1'];
+    }
+}

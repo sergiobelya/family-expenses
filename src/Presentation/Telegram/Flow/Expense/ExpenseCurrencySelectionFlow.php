@@ -22,7 +22,12 @@ final readonly class ExpenseCurrencySelectionFlow
     {
         return in_array(
             $draftSession->interaction->currentStep,
-            [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_SEARCH],
+            [
+                ExpenseDraftStep::CURRENCY_LIST,
+                ExpenseDraftStep::CURRENCY_ALL,
+                ExpenseDraftStep::CURRENCY_SEARCH,
+                ExpenseDraftStep::CURRENCY_SEARCH_ALL,
+            ],
             true,
         );
     }
@@ -34,8 +39,18 @@ final readonly class ExpenseCurrencySelectionFlow
         ?string $errorKey = null,
     ): int {
         return match ($draftSession->interaction->currentStep) {
-            ExpenseDraftStep::CURRENCY_LIST => $this->screen->renderCurrencyList($context, $draftSession, $messageId, $errorKey),
-            ExpenseDraftStep::CURRENCY_SEARCH => $this->screen->renderCurrencySearch($context, $draftSession, $messageId, $errorKey),
+            ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_ALL => $this->screen->renderCurrencyList(
+                $context,
+                $draftSession,
+                $messageId,
+                $errorKey,
+            ),
+            ExpenseDraftStep::CURRENCY_SEARCH, ExpenseDraftStep::CURRENCY_SEARCH_ALL => $this->screen->renderCurrencySearch(
+                $context,
+                $draftSession,
+                $messageId,
+                $errorKey,
+            ),
             default => throw new \LogicException('The draft is not in a currency selection step.'),
         };
     }
@@ -45,13 +60,21 @@ final readonly class ExpenseCurrencySelectionFlow
         ExpenseDraftSession $draftSession,
         ?string $text,
     ): bool {
-        if (!in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_SEARCH], true) || $text === null) {
+        if (!in_array($draftSession->interaction->currentStep, [
+            ExpenseDraftStep::CURRENCY_LIST,
+            ExpenseDraftStep::CURRENCY_ALL,
+            ExpenseDraftStep::CURRENCY_SEARCH,
+            ExpenseDraftStep::CURRENCY_SEARCH_ALL,
+        ], true) || $text === null) {
             return false;
         }
 
-        if ($draftSession->interaction->currentStep === ExpenseDraftStep::CURRENCY_LIST) {
+        if (in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::CURRENCY_LIST, ExpenseDraftStep::CURRENCY_ALL], true)) {
+            $searchStep = $draftSession->interaction->currentStep === ExpenseDraftStep::CURRENCY_ALL
+                ? ExpenseDraftStep::CURRENCY_SEARCH_ALL
+                : ExpenseDraftStep::CURRENCY_SEARCH;
             $draftSession->interaction->setStep(
-                ExpenseDraftStep::CURRENCY_SEARCH,
+                $searchStep,
                 'currency_search',
                 $draftSession->interaction->returnStep,
             );
@@ -109,7 +132,19 @@ final readonly class ExpenseCurrencySelectionFlow
         ExpenseDraftSession $draftSession,
     ): bool {
         if ($action === CallbackActions::EXPENSE_AMOUNT_MORE_CURRENCIES_ACTION) {
-            $this->showCurrencyList($callbackQueryId, $context, $draftSession);
+            $this->showCurrencyList($callbackQueryId, $context, $draftSession, ExpenseDraftStep::CURRENCY_ALL);
+
+            return true;
+        }
+
+        if ($action === CallbackActions::EXPENSE_CURRENCY_ALL_ACTION) {
+            $this->showCurrencyList($callbackQueryId, $context, $draftSession, ExpenseDraftStep::CURRENCY_ALL);
+
+            return true;
+        }
+
+        if ($action === CallbackActions::EXPENSE_CURRENCY_RECENT_ACTION) {
+            $this->showCurrencyList($callbackQueryId, $context, $draftSession, ExpenseDraftStep::CURRENCY_LIST);
 
             return true;
         }
@@ -136,7 +171,10 @@ final readonly class ExpenseCurrencySelectionFlow
         ExpenseDraftSession $draftSession,
     ): bool {
         if ($action === CallbackActions::EXPENSE_CURRENCY_SEARCH_BACK_ACTION) {
-            $this->showCurrencyList($callbackQueryId, $context, $draftSession);
+            $step = $draftSession->interaction->currentStep === ExpenseDraftStep::CURRENCY_SEARCH_ALL
+                ? ExpenseDraftStep::CURRENCY_ALL
+                : ExpenseDraftStep::CURRENCY_LIST;
+            $this->showCurrencyList($callbackQueryId, $context, $draftSession, $step);
 
             return true;
         }
@@ -154,12 +192,13 @@ final readonly class ExpenseCurrencySelectionFlow
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
+        ExpenseDraftStep $step,
     ): void {
         $this->answerCallback($callbackQueryId);
         $returnStep = $draftSession->interaction->returnStep;
         $draftSession->interaction->setCurrencySearchQuery(null);
         $draftSession->interaction->setCurrencyPage(0);
-        $draftSession->interaction->setStep(ExpenseDraftStep::CURRENCY_LIST, null, $returnStep);
+        $draftSession->interaction->setStep($step, null, $returnStep);
         $this->renderCurrencyList($context, $draftSession);
     }
 
@@ -185,7 +224,10 @@ final readonly class ExpenseCurrencySelectionFlow
         $this->answerCallback($callbackQueryId);
         $returnStep = $draftSession->interaction->returnStep;
         $draftSession->interaction->setCurrencySearchQuery(null);
-        $draftSession->interaction->setStep(ExpenseDraftStep::CURRENCY_SEARCH, 'currency_search', $returnStep);
+        $step = $draftSession->interaction->currentStep === ExpenseDraftStep::CURRENCY_ALL
+            ? ExpenseDraftStep::CURRENCY_SEARCH_ALL
+            : ExpenseDraftStep::CURRENCY_SEARCH;
+        $draftSession->interaction->setStep($step, 'currency_search', $returnStep);
         $this->renderCurrencySearch($context, $draftSession);
     }
 

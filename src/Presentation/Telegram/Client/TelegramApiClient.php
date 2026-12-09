@@ -30,6 +30,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         string $text,
         ?array $replyMarkup = null,
         string $parseMode = 'HTML',
+        bool $disableNotification = false,
     ): array {
         $payload = [
             'chat_id' => $chatId,
@@ -39,6 +40,9 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
 
         if ($replyMarkup !== null) {
             $payload['reply_markup'] = $replyMarkup;
+        }
+        if ($disableNotification) {
+            $payload['disable_notification'] = true;
         }
 
         return $this->request('sendMessage', $payload);

@@ -157,7 +157,12 @@ final readonly class ExpenseEditCallbackHandler
     ): void {
         $view = match ($type) {
             'sp' => ExpenseEditView::STORE,
-            'up' => $session->searchQuery === null ? ExpenseEditView::CURRENCY : ExpenseEditView::CURRENCY_SEARCH,
+            'up' => match ($session->view) {
+                ExpenseEditView::CURRENCY_ALL => ExpenseEditView::CURRENCY_ALL,
+                ExpenseEditView::CURRENCY_SEARCH => ExpenseEditView::CURRENCY_SEARCH,
+                ExpenseEditView::CURRENCY_SEARCH_ALL => ExpenseEditView::CURRENCY_SEARCH_ALL,
+                default => ExpenseEditView::CURRENCY,
+            },
             default => $session->searchQuery === null ? ExpenseEditView::CATEGORY : ExpenseEditView::CATEGORY_SEARCH,
         };
         $this->answer($update);
@@ -177,7 +182,14 @@ final readonly class ExpenseEditCallbackHandler
             'amount_menu' => $session->transition(ExpenseEditView::AMOUNT_MENU),
             'amount' => $session->transition(ExpenseEditView::AMOUNT_INPUT),
             'currencies' => $session->transition(ExpenseEditView::CURRENCY, searchQuery: null),
-            'us' => $session->transition(ExpenseEditView::CURRENCY_SEARCH, searchQuery: null),
+            'ua' => $session->transition(ExpenseEditView::CURRENCY_ALL, searchQuery: null),
+            'ur' => $session->transition(ExpenseEditView::CURRENCY, searchQuery: null),
+            'us' => $session->transition(
+                in_array($session->view, [ExpenseEditView::CURRENCY_ALL, ExpenseEditView::CURRENCY_SEARCH_ALL], true)
+                    ? ExpenseEditView::CURRENCY_SEARCH_ALL
+                    : ExpenseEditView::CURRENCY_SEARCH,
+                searchQuery: null,
+            ),
             'allocations' => $session->transition(ExpenseEditView::CATEGORIES, searchQuery: null),
             'cs' => $session->transition(ExpenseEditView::CATEGORY_SEARCH, searchQuery: null),
             'date' => $session->transition(ExpenseEditView::DATE),

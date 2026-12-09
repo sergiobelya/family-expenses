@@ -1,6 +1,13 @@
 parameters:
     app.expense.amount.max: 100000000
     app.expense.allocations.max_rows: 20
+    app.currency.frankfurter.base_uri: 'https://api.frankfurter.dev/v2'
+    app.currency.frankfurter.timeout_seconds: 5.0
+    app.currency.rate_cache.current_date_ttl_seconds: 3600
+    app.currency.rate_cache.recent_ttl_seconds: 86400
+    app.currency.rate_cache.monthly_ttl_seconds: 604800
+    app.currency.rate_cache.recent_miss_ttl_seconds: 86400
+    app.messenger.interactive_retry_after_maximum_milliseconds: 300000
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'
@@ -17,6 +24,10 @@ services:
             tags: ['app.exception_mapper']
         App\Presentation\Telegram\Flow\Expense\AddExpenseStepInterface:
             tags: ['app.expense_add_step']
+        App\Core\Infrastructure\Outbox\OutboxEventConsumerInterface:
+            tags: ['app.outbox_event_consumer']
+        App\Core\Application\Message\AsyncCommandHandlerInterface:
+            tags: ['app.async_command_handler']
 
     App\:
         resource: '../src/'
@@ -35,6 +46,65 @@ services:
             - '../src/Presentation/Telegram/Context/TelegramUserContext.php'
             - '../src/Presentation/Telegram/Context/TelegramFamilyMemberContext.php'
             - '../src/Kernel.php'
+
+    App\Core\Application\CommandExecution\CommandExecutionStoreInterface:
+        alias: App\Core\Infrastructure\Persistence\Doctrine\Repository\DoctrineCommandExecutionStore
+
+    App\Core\Infrastructure\Outbox\OutboxInboxStoreInterface:
+        alias: App\Core\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxInboxStore
+
+    App\Core\Infrastructure\Outbox\CommandExecutionLockInterface:
+        alias: App\Core\Infrastructure\Outbox\PostgresCommandExecutionLock
+
+    App\Core\Application\Message\AsyncCommandQueueInterface:
+        alias: App\Core\Infrastructure\Outbox\DoctrineAsyncCommandQueue
+
+    App\Currency\Domain\Repository\ExchangeRateRepositoryInterface:
+        alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateRepository
+
+    App\Currency\Domain\Repository\ExchangeRateLookupMissRepositoryInterface:
+        alias: App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateLookupMissRepository
+
+    App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface:
+        alias: App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository
+
+    App\Currency\Application\Cache\CurrentDateRateCacheInterface:
+        alias: App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache
+
+    App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface:
+        alias: App\Currency\Application\RateResolution\ExchangeRateResolutionService
+
+    App\Currency\Application\Cache\ExchangeRateCacheLifecycle:
+        arguments:
+            $currentDateTtlSeconds: '%app.currency.rate_cache.current_date_ttl_seconds%'
+            $recentRateTtlSeconds: '%app.currency.rate_cache.recent_ttl_seconds%'
+            $monthlyRateTtlSeconds: '%app.currency.rate_cache.monthly_ttl_seconds%'
+            $recentMissTtlSeconds: '%app.currency.rate_cache.recent_miss_ttl_seconds%'
+
+    App\Currency\Application\Provider\ExchangeRateProviderInterface:
+        alias: App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider
+
+    App\Currency\Infrastructure\Messenger\RetryAfterAwareExchangeRateRetryStrategy:
+        arguments:
+            $fallbackRetryStrategy: '@app.messenger.interactive_backoff'
+            $maximumRetryAfterMilliseconds: '%app.messenger.interactive_retry_after_maximum_milliseconds%'
+
+    app.messenger.interactive_backoff:
+        class: Symfony\Component\Messenger\Retry\MultiplierRetryStrategy
+        arguments:
+            $maxRetries: 5
+            $delayMilliseconds: 1000
+            $multiplier: 2
+            $maxDelayMilliseconds: 60000
+
+    App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider:
+        arguments:
+            $baseUri: '%app.currency.frankfurter.base_uri%'
+            $timeoutSeconds: '%app.currency.frankfurter.timeout_seconds%'
+
+    Symfony\Component\Clock\NativeClock: ~
+    Psr\Clock\ClockInterface:
+        alias: Symfony\Component\Clock\NativeClock
 
     Predis\ClientInterface:
         class: Predis\Client

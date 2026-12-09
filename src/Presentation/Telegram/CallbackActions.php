@@ -147,6 +147,8 @@ final readonly class CallbackActions
     public const string EXPENSE_CURRENCY_SEARCH_ACTION = 'us';
     public const string EXPENSE_CURRENCY_SEARCH_BACK_ACTION = 'ul';
     public const string EXPENSE_CURRENCY_BACK_ACTION = 'ub';
+    public const string EXPENSE_CURRENCY_ALL_ACTION = 'ua';
+    public const string EXPENSE_CURRENCY_RECENT_ACTION = 'ur';
 
     // Category (AE-08)
     public const string EXPENSE_CATEGORY_SELECT_PREFIX = 'exp:cat:';
@@ -191,6 +193,9 @@ final readonly class CallbackActions
     // Review (AE-10)
     public const string EXPENSE_CONFIRM = 'exp:confirm';
     public const string EXPENSE_CONFIRM_NO_CONVERSION = 'exp:confirm:no-conv';
+    public const string EXPENSE_EDIT_RATE = 'exp:edit:rate';
+    public const string EXPENSE_RATE_USE_AUTOMATIC = 'exp:rate:auto';
+    public const string EXPENSE_RATE_RETRY = 'exp:rate:retry';
     public const string EXPENSE_EDIT_STORE = 'exp:edit:store';
     public const string EXPENSE_EDIT_AMOUNT = 'exp:edit:amount';
     public const string EXPENSE_EDIT_CATEGORY = 'exp:edit:category';

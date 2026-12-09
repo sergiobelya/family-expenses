@@ -63,7 +63,7 @@ Allow users to combine family-scoped filters for store, category, purchase date,
 
 Show the fields from Business Requirements §6.5: store, purchase date, original amount/currency, category allocations, and reporting-currency amount.
 
-- If original currency equals reporting currency, show the original amount without a conversion. Otherwise show the latest applicable, non-superseded saved conversion for the active reporting currency, including whether it is automatic or manual and its source/date; if none applies, show `Not converted`.
+- If original currency equals reporting currency, show the original amount without a conversion. Otherwise show the latest applicable, non-superseded saved conversion for the active reporting currency, including the converted amount, rate type, source/date, and any broader-source fallback; if none applies, show `Not converted`.
 - Displaying HS-03 does not change the expense or its conversions: never request or queue an exchange-rate lookup and never create or update an `ExpenseConversion`. Do not show report-only manual rates here. To obtain or change a conversion, the author must explicitly enter HS-04; follow Business Requirements §§6.6 and 7.2.
 - The author sees `✏️ Edit` and `🗑 Delete`. Other family members see the card without these controls.
 - `⬅️ History` returns to the prior result page and retains its filters.
@@ -75,6 +75,7 @@ Open an edit card populated with the saved values. The original expense remains 
 **Phase 2 controls:** `🏪 Store` · `💰 Amount / currency` · `🏷 Categories` · `📅 Date` · `✅ Review changes` · `✖️ Cancel`. Conversion review and rate entry are deferred to Phase 3 (System Design §§2, 8).
 
 - Reuse input patterns from Add expense states AE-03–AE-12 and its [amount](add_expense.md#61-amount), [date](add_expense.md#63-purchase-date), and [category allocation](add_expense.md#64-category-allocation) validation.
+- The initial currency selector lists recent family currencies, then quick currencies, adding the expense currency at the end only if absent; it contains no duplicates and preserves the currency's existing position. `🌐 Other currencies` opens the supported catalog and reuses the search and pagination behavior from [Add expense AE-07](add_expense.md#ae-07--more-currencies).
 - Changing the store does not silently replace the expense's existing category allocation. Category changes are explicit; allocations must reconcile before saving (Business Requirements §6.4).
 - Editing an amount may keep an existing allocation split open for adjustment. Do not save incomplete or unreconciled allocations.
 - Phase 2 edits only the original expense fields and allocations; it does not calculate, create, retain, or supersede `ExpenseConversion` records. Apply the conversion policies in Business Requirements §§6.6, 7.2–7.5 when conversion editing is implemented in Phase 3.

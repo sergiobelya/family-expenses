@@ -9,7 +9,9 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\Query\ExpenseAllocationView;
+use App\Expense\Application\Query\ExpenseConversionView;
 use App\Expense\Application\Query\ExpenseDetails;
+use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -85,7 +87,72 @@ final class ExpenseDetailsScreenTest extends TestCase
         self::assertSame(CallbackActions::EXPENSE_HISTORY_BACK, $keyboard['inline_keyboard'][0][0]['callback_data']);
     }
 
-    private function details(bool $isAuthor, string $currency): ExpenseDetails
+    public function testDisplaysSavedAutomaticConversionAndBroaderSourceFallback(): void
+    {
+        $context = $this->context('EUR');
+        $details = $this->details(true, 'USD', new ExpenseConversionView(
+            sourceCurrency: 'USD',
+            targetCurrency: 'EUR',
+            rate: '0.9',
+            rateDate: new \DateTimeImmutable('2026-03-10T00:00:00+00:00'),
+            provider: 'frankfurter',
+            requestedProvider: 'ECB',
+            providerFallbackUsed: true,
+            rateType: ExpenseConversionRateType::AUTOMATIC,
+            convertedAmount: '11.25',
+        ));
+        $text = '';
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $message) use (&$text): int {
+                $text = $message;
+
+                return $messageId;
+            },
+        );
+
+        (new ExpenseDetailsScreen($telegram, $this->translator(), new MoneyAmountFormatter()))
+            ->render($context, $details, 501);
+
+        self::assertStringContainsString('Reporting amount: 11.25 EUR', $text);
+        self::assertStringContainsString('Automatic rate 0.90 · source frankfurter · rate date Mar 10, 2026', $text);
+        self::assertStringContainsString('No rate from ECB; a broader-source rate was used.', $text);
+        self::assertStringNotContainsString('Not converted', $text);
+    }
+
+    public function testDisplaysSavedManualConversionRate(): void
+    {
+        $context = $this->context('EUR');
+        $details = $this->details(true, 'USD', new ExpenseConversionView(
+            sourceCurrency: 'USD',
+            targetCurrency: 'EUR',
+            rate: '0.9',
+            rateDate: new \DateTimeImmutable('2026-03-10T00:00:00+00:00'),
+            provider: null,
+            requestedProvider: null,
+            providerFallbackUsed: false,
+            rateType: ExpenseConversionRateType::MANUAL,
+            convertedAmount: '11.25',
+        ));
+        $text = '';
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())->method('editMessageOrReplace')->willReturnCallback(
+            static function (int|string $chatId, int $messageId, string $message) use (&$text): int {
+                $text = $message;
+
+                return $messageId;
+            },
+        );
+
+        (new ExpenseDetailsScreen($telegram, $this->translator(), new MoneyAmountFormatter()))
+            ->render($context, $details, 501);
+
+        self::assertStringContainsString('Reporting amount: 11.25 EUR', $text);
+        self::assertStringContainsString('Manual rate 0.90 · rate date Mar 10, 2026', $text);
+        self::assertStringNotContainsString('source', $text);
+    }
+
+    private function details(bool $isAuthor, string $currency, ?ExpenseConversionView $conversion = null): ExpenseDetails
     {
         return new ExpenseDetails(
             ExpenseId::generate(),
@@ -97,6 +164,7 @@ final class ExpenseDetailsScreenTest extends TestCase
             UserId::generate(),
             $isAuthor,
             [new ExpenseAllocationView(CategoryId::generate(), 'Food & drinks', '12.50')],
+            $conversion,
         );
     }
 
@@ -125,6 +193,9 @@ final class ExpenseDetailsScreenTest extends TestCase
                 'expense.history.details.allocation' => '• %{category_name} — %{amount}',
                 'expense.history.details.reporting_amount' => 'Reporting amount: %{amount}',
                 'expense.history.details.not_converted' => 'Not converted (%{currency})',
+                'expense.history.details.conversion_automatic' => 'Automatic rate %{rate} · source %{provider} · rate date %{rate_date}',
+                'expense.history.details.conversion_manual' => 'Manual rate %{rate} · rate date %{rate_date}',
+                'expense.history.details.provider_fallback' => 'No rate from %{provider}; a broader-source rate was used.',
                 'expense.history.details.edit' => 'Edit',
                 'expense.history.details.delete' => 'Delete',
                 'expense.history.details.back' => 'History',

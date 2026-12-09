@@ -17,13 +17,17 @@ use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
 class DomainEventsFlushListenerTest extends TestCase
 {
     public function testListenerConvertsEventsToOutboxAndAuditLog(): void
     {
-        $listener = new DomainEventsFlushListener();
+        $eventBus = $this->createMock(MessageBusInterface::class);
+        $eventBus->expects(self::never())->method('dispatch');
+        $listener = new DomainEventsFlushListener($eventBus);
 
         $familyId = Uuid::v7();
         $actorId = Uuid::v7();
@@ -116,7 +120,7 @@ class DomainEventsFlushListenerTest extends TestCase
         $this->assertInstanceOf(OutboxMessage::class, $persistedEntities[1]);
 
         $this->assertSame('create_family', $persistedEntities[0]->getAction());
-        $this->assertSame('family.created', $persistedEntities[1]->getEventType());
+        $this->assertSame('family.created', $persistedEntities[1]->getMessageType());
 
         // Test postFlush clears buffer
         $postFlushArgs = new PostFlushEventArgs($em);
@@ -125,7 +129,8 @@ class DomainEventsFlushListenerTest extends TestCase
 
     public function testListenerWritesAuditLogWithoutOutboxForSynchronousEvents(): void
     {
-        $listener = new DomainEventsFlushListener();
+        $eventBus = $this->createMock(MessageBusInterface::class);
+        $listener = new DomainEventsFlushListener($eventBus);
         $familyId = Uuid::v7();
 
         $event = new class ($familyId) implements AuditableEventInterface {
@@ -172,6 +177,11 @@ class DomainEventsFlushListenerTest extends TestCase
             }
         };
 
+        $eventBus->expects(self::once())
+            ->method('dispatch')
+            ->with($event)
+            ->willReturn(new Envelope($event));
+
         $entity = new class ($event) extends AggregateRoot {
             public function __construct(DomainEventInterface $event)
             {
@@ -196,5 +206,7 @@ class DomainEventsFlushListenerTest extends TestCase
 
         self::assertCount(1, $persistedEntities);
         self::assertInstanceOf(AuditLog::class, $persistedEntities[0]);
+
+        $listener->postFlush(new PostFlushEventArgs($em));
     }
 }

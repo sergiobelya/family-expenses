@@ -14,7 +14,7 @@
 
 - Use a Telegram reply keyboard for the main menu. Show the active family in the menu message and in family-scoped sections.
 - Revalidate active-family membership on every section entry and action. Family selection and switching follow [Family Management UI](family_management.md).
-- The expense button label and handler follow Business Requirements §5. A reply keyboard is sent with a bot message and cannot be changed in place; after the expense label or active family changes, send a message with the replacement keyboard. Handle an old label safely by rechecking current state in the handler.
+- The compact reply keyboard shows `Add expense` or the short `Continue` label according to whether a draft is active; either button starts or resumes the expense flow. The full inline menu's top action shows `Add expense` or `Continue creating expense` according to Business Requirements §5. Creating or resuming a draft refreshes the reply keyboard silently. Keep the service message carrying the keyboard; deleting it can make Telegram clients hide the keyboard. Starting a new draft from `Add expense` when an expired unsaved draft exists, or choosing Restart on an expired card, may show the draft-started notice.
 - Keep UI strings in localization resources under `main_menu.*`; English is the source language.
 
 ## 2. Flow map
@@ -36,17 +36,14 @@
 
 ## 3. MN-01 — Main menu
 
-Show `👪 {family_name}` and the reply-keyboard actions:
+Show `👪 {family_name}` and a compact reply keyboard with:
 
-- `Add expense` or `Continue creating expense`, according to Business Requirements §5.
-- `Reports`
-- `History / Search`
-- `Stores`
-- `Categories`
-- `Members`
-- `Recurring expenses`
-- `Settings`
-- `Switch family` when the user belongs to more than one family.
+- `Main menu` to open the full inline menu.
+- `Add expense` or `Continue`, according to whether an expense draft is active.
+
+The full inline menu provides Reports, History / Search, Stores, Categories, Members, Recurring expenses, Settings, and Switch family when the user belongs to more than one family.
+
+When the user opens the full inline menu, its top action is `Add expense` or `Continue creating expense` according to the active draft.
 
 Family creation is available from Settings SE-01 and the family selector FM-02; selection and switching follow [Family Management UI](family_management.md). If the user has no family membership, open FM-01 instead of showing family-scoped actions. If the user follows an invitation deep link, open its join flow before the menu.
 
@@ -54,4 +51,4 @@ On every return, show the currently active family. A family switch opens that fa
 
 ## 4. Coverage
 
-- Cover menu routes, the draft-dependent expense label, active-family display and switching, no-family onboarding, and return from each section.
+- Cover menu routes, the full-menu draft-dependent expense action, active-family display and switching, no-family onboarding, and return from each section.

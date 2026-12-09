@@ -62,13 +62,14 @@ final class DomainEventsFlushListener
 
                 if ($event instanceof AsyncDomainEventInterface) {
                     $outboxMessage = new OutboxMessage(
-                        eventType: $event->getEventName(),
+                        messageType: $event->getEventName(),
                         payload: $event->toPayload(),
                         status: OutboxMessageStatus::PENDING,
                         now: $event->getOccurredAt(),
                     );
                     $em->persist($outboxMessage);
                     $uow->computeChangeSet($em->getClassMetadata(OutboxMessage::class), $outboxMessage);
+                    continue;
                 }
 
                 $this->eventsToDispatch[] = $event;

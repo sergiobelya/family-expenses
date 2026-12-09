@@ -18,6 +18,7 @@ interface TelegramApiClientInterface
         string $text,
         ?array $replyMarkup = null,
         string $parseMode = 'HTML',
+        bool $disableNotification = false,
     ): array;
 
     /**

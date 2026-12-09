@@ -62,6 +62,11 @@ final readonly class ExpenseDraftSerializer
             updatedAt: $this->parseRequiredDate($draft['updated_at'] ?? '2026-01-01T00:00:00+00:00'),
             expiresAt: $this->parseRequiredDate($draft['expires_at'] ?? '2026-01-01T00:00:00+00:00'),
             persistenceRevision: $this->revision($payload, 'draft_revision'),
+            conversionDraft: is_array($draft['conversion'] ?? null)
+                ? \App\Expense\Application\Draft\ExpenseConversionDraft::fromArray($draft['conversion'])
+                : null,
+            revision: is_numeric($draft['revision'] ?? null) ? (int) $draft['revision'] : 0,
+            saveWithoutConversion: ($draft['save_without_conversion'] ?? false) === true,
         );
     }
 
@@ -162,6 +167,9 @@ final readonly class ExpenseDraftSerializer
             'created_at' => $this->formatDate($draft->createdAt),
             'updated_at' => $this->formatDate($draft->updatedAt),
             'expires_at' => $this->formatDate($draft->expiresAt),
+            'conversion' => $draft->conversionDraft?->toArray(),
+            'revision' => $draft->revision,
+            'save_without_conversion' => $draft->saveWithoutConversion,
         ];
     }
 

@@ -1,0 +1,29 @@
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                          https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+
+    <entity name="App\Currency\Domain\Entity\ExchangeRateLookupMiss" table="exchange_rate_lookup_misses">
+        <indexes>
+            <index name="uniq_exchange_rate_misses_provider_lookup" columns="requested_provider,source_currency,target_currency,requested_rate_date" flags="UNIQUE">
+                <options>
+                    <option name="where">requested_provider IS NOT NULL</option>
+                </options>
+            </index>
+            <index name="uniq_exchange_rate_misses_blended_lookup" columns="source_currency,target_currency,requested_rate_date" flags="UNIQUE">
+                <options>
+                    <option name="where">requested_provider IS NULL</option>
+                </options>
+            </index>
+            <index name="idx_exchange_rate_misses_expires_at" columns="expires_at"/>
+        </indexes>
+        <id name="id" type="exchange_rate_lookup_miss_id"/>
+        <field name="requestedProvider" column="requested_provider" type="string" length="100" nullable="true"/>
+        <field name="sourceCurrency" column="source_currency" type="currency_code" length="3"/>
+        <field name="targetCurrency" column="target_currency" type="currency_code" length="3"/>
+        <field name="requestedRateDate" column="requested_rate_date" type="date_immutable"/>
+        <field name="checkedAt" column="checked_at" type="datetime_immutable"/>
+        <field name="expiresAt" column="expires_at" type="datetime_immutable"/>
+    </entity>
+
+</doctrine-mapping>

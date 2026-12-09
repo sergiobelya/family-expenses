@@ -134,21 +134,24 @@ This table stores only confirmed absence for requested dates of yesterday or ear
 
 **ExpenseConversion**
 - `id`
+- `family_id` (family scope, consistent with the linked expense)
 - `expense_id`
 - `source_currency`
 - `target_currency`
-- `exchange_rate_id` (nullable if a manually supplied rate is stored directly)
+- `exchange_rate_id` (nullable for manual rates and automatically resolved current-date rates held only in Redis)
 - `rate_used`
 - `rate_date`
 - `provider` (effective source as recorded on `ExchangeRate`; nullable for a fully manual rate)
 - `requested_provider` (the family's configured provider used for the first lookup; nullable when no provider was requested or for a fully manual rate)
 - `provider_fallback_used` (whether the broader-source availability fallback supplied this automatic rate)
 - `rate_type` (automatic/manual)
-- `converted_amount`
+- `converted_amount` (non-negative integer string in target-currency minor units; zero is valid when a positive conversion rounds to zero at the target currency precision)
 - `calculated_at`
-- `supersedes_conversion_id` (nullable) or equivalent version link
-- `superseded_at` (nullable) or equivalent metadata indicating whether a later conversion version superseded this record
-- Versioning metadata to preserve recalculation history. Do not store an `is_current` flag for whether the target matches the family reporting currency; determine that by comparing `target_currency` with the report's reporting currency. A conversion is the latest version when it has not been superseded.
+- `version` (positive, sequential per expense and target currency)
+- `supersedes_conversion_id` (nullable self-reference to the previous version)
+- `superseded_at` (nullable)
+
+Enforce uniqueness of `(family_id, expense_id, target_currency, version)` and at most one non-superseded version for `(family_id, expense_id, target_currency)`. Scope reads by family and enforce that the family matches the linked expense. Do not store an `is_current` flag for whether the target matches the family's reporting currency; determine that by comparing `target_currency` with the report's reporting currency. A conversion is the latest version when it has not been superseded.
 
 Create a conversion record only when source currency differs from target/reporting currency. Keep historical conversion records traceable. In MVP, changing reporting currency does not automatically recalculate them; the schema must support explicit future recalculation and supersession.
 
@@ -216,6 +219,38 @@ A Telegram username is not an invitation identity or membership credential.
 - `created_at`
 
 Audit snapshots must not have a hard foreign-key dependency on the audited entity or its mutable fields. Deleting an eligible store/category in MVP must not delete or invalidate existing audit records. A future physical deletion of a previously referenced entity must still leave its audit snapshots readable. The MVP does not need a UI for browsing audit snapshots.
+
+**CommandExecution**
+- `id`
+- `idempotency_key` (unique)
+- `command_type` (stable language-neutral protocol identifier, not an implementation class name)
+- `request_payload` (minimum data needed to execute or identify a retry)
+- `status` (`pending`/`succeeded`/`failed`)
+- `outcome_payload` (nullable until final)
+- `created_at`
+- `completed_at` (nullable until final)
+- `delivered_at` (nullable until the outcome is shown)
+
+Keep the final outcome durable until delivery is confirmed. Reusing an idempotency key with a different command or request is a conflict.
+
+**OutboxInboxMessage**
+- `message_id` (stable outbox message ID, primary key)
+- `message_type` (stable language-neutral protocol identifier, not an implementation class name)
+- `message_kind` (`domain_event`/`application_command`)
+- `version`
+- `processed_at`
+
+Insert the inbox marker in the same database transaction as consumer side effects so a redelivery cannot repeat committed work.
+
+**OutboxMessage**
+- `id`
+- `message_type` (stable language-neutral protocol identifier, not an implementation class name)
+- `message_kind` (`domain_event`/`application_command`)
+- `transport_name` (durable destination lane: `domain-events`, `interactive`, or `reporting`)
+- `idempotency_key` (nullable for domain events; unique for queued application commands)
+- `envelope_version`
+- `payload`
+- `status`, `created_at`, `published_at`, `attempt_count`, `next_attempt_at`, and `last_error`
 
 Use appropriate foreign keys, indexes, decimal precision, and transactional validation. Use decimal types rather than floating-point types for money and exchange rates.
 

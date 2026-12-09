@@ -35,6 +35,28 @@ final class MoneyAmountTest extends TestCase
         $this->assertTrue($amount->getCurrency()->equals(CurrencyCode::fromString('EUR')));
     }
 
+    public function testFromMinorUnitsPreservesLargeExactAmount(): void
+    {
+        $amount = MoneyAmount::fromMinorUnits('123456789012345678901234567890', CurrencyCode::fromString('EUR'));
+
+        self::assertSame('123456789012345678901234567890', $amount->getMinorUnits());
+    }
+
+    public function testFromMinorUnitsRejectsNonIntegerInput(): void
+    {
+        $this->expectException(InvalidValueException::class);
+
+        MoneyAmount::fromMinorUnits('1.5', CurrencyCode::fromString('EUR'));
+    }
+
+    public function testFromMinorUnitsRejectsZero(): void
+    {
+        $this->expectException(InvalidValueException::class);
+        $this->expectExceptionMessage('money_amount_not_positive');
+
+        MoneyAmount::fromMinorUnits('0', CurrencyCode::fromString('EUR'));
+    }
+
     public function testAddSameCurrency(): void
     {
         $a = MoneyAmount::fromDecimal('100.00', CurrencyCode::fromString('PLN'));

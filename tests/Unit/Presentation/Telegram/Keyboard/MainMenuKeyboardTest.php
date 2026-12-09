@@ -19,7 +19,7 @@ final class MainMenuKeyboardTest extends TestCase
         );
     }
 
-    public function testItBuildsCompactKeyboardWithContinueExpenseButtonWhenDraftIsActive(): void
+    public function testCompactKeyboardShowsContinueButtonWhenDraftIsActive(): void
     {
         $keyboard = $this->createKeyboard();
 

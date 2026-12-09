@@ -1,0 +1,9 @@
+framework:
+    messenger:
+        transports:
+            domain-events: 'in-memory://'
+            interactive: 'in-memory://'
+            reporting: 'in-memory://'
+            failed: 'in-memory://'
+            failed_interactive: 'in-memory://'
+            failed_reporting: 'in-memory://'

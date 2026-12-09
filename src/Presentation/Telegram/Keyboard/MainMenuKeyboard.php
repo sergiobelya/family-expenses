@@ -15,14 +15,12 @@ readonly class MainMenuKeyboard
      */
     public function build(bool $hasActiveDraft = false): array
     {
-        $addExpenseLabel = $hasActiveDraft
-            ? $this->translator->trans('main_menu.continue_expense_reply')
-            : $this->translator->trans('main_menu.add_expense');
-
         return [
             'keyboard' => [[
                 $this->translator->trans('common.main_menu'),
-                $addExpenseLabel,
+                $this->translator->trans(
+                    $hasActiveDraft ? 'main_menu.continue_expense_reply' : 'main_menu.add_expense',
+                ),
             ]],
             'resize_keyboard' => true,
             'is_persistent' => true,
