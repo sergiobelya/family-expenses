@@ -86,9 +86,9 @@ final class FrankfurterExchangeRateProviderTest extends TestCase
             );
 
             self::assertNotNull($quote);
-            self::assertSame(strtoupper($supportedProvider->id), $quote->provider);
+            self::assertSame($supportedProvider->id, $quote->provider);
             self::assertSame(
-                'https://api.frankfurter.test/v2/providers/' . $supportedProvider->id . '/rate/eur/usd',
+                'https://api.frankfurter.test/v2/providers/' . strtolower($supportedProvider->id) . '/rate/eur/usd',
                 $requests[0]['url'],
             );
         }

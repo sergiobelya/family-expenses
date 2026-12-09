@@ -12,7 +12,7 @@ final readonly class CreateFamilyCommand
         public string $timezone,
         public string $defaultExpenseCurrency,
         public string $reportingCurrency,
-        public string $defaultExchangeRateProvider = 'nbp',
+        public string $defaultExchangeRateProvider = 'NBP',
         public ?string $countryCode = null,
     ) {}
 }

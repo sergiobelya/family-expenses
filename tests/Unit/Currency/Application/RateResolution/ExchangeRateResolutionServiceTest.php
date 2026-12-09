@@ -68,7 +68,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
                 self::callback(static function (ResolveExchangeRateMessage $message) use ($familyId, $userId): bool {
                     self::assertSame((string) $familyId, (string) $message->familyId);
                     self::assertSame((string) $userId, (string) $message->requestedByUserId);
-                    self::assertSame('nbp', $message->requestedProvider);
+                    self::assertSame('NBP', $message->requestedProvider);
                     self::assertSame('Europe/Warsaw', (string) $message->familyTimezone);
 
                     return true;
@@ -189,8 +189,8 @@ final class ExchangeRateResolutionServiceTest extends TestCase
     /** @return iterable<string, array{string, string}> */
     public static function changedFamilySettings(): iterable
     {
-        yield 'provider changed' => ['ecb', 'USD'];
-        yield 'reporting currency changed' => ['nbp', 'EUR'];
+        yield 'provider changed' => ['ECB', 'USD'];
+        yield 'reporting currency changed' => ['NBP', 'EUR'];
     }
 
     public function testWorkerRechecksMembershipBeforeReturningFetchedRate(): void
@@ -264,14 +264,14 @@ final class ExchangeRateResolutionServiceTest extends TestCase
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('USD'),
             new DateTimeImmutable('2026-12-07'),
-            'nbp',
+            'NBP',
             Timezone::fromString('Europe/Warsaw'),
         );
     }
 
     private function family(
         FamilyId $familyId,
-        string $provider = 'nbp',
+        string $provider = 'NBP',
         string $reportingCurrency = 'USD',
     ): Family {
         return Family::create(

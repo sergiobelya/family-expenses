@@ -31,7 +31,7 @@ final class Family extends AggregateRoot
         Timezone $timezone,
         CurrencyCode $defaultExpenseCurrency,
         CurrencyCode $reportingCurrency,
-        string $defaultExchangeRateProvider = 'nbp',
+        string $defaultExchangeRateProvider = 'NBP',
         ?CountryCode $countryCode = null,
         ?FamilyId $id = null,
         ?DateTimeImmutable $now = null,
@@ -41,7 +41,7 @@ final class Family extends AggregateRoot
         $this->timezone = (string) $timezone;
         $this->defaultExpenseCurrency = (string) $defaultExpenseCurrency;
         $this->reportingCurrency = (string) $reportingCurrency;
-        $this->defaultExchangeRateProvider = trim($defaultExchangeRateProvider);
+        $this->defaultExchangeRateProvider = strtoupper(trim($defaultExchangeRateProvider));
         $this->countryCode = $countryCode;
         $this->createdAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $this->updatedAt = $this->createdAt;
@@ -52,7 +52,7 @@ final class Family extends AggregateRoot
         Timezone $timezone,
         CurrencyCode $defaultExpenseCurrency,
         CurrencyCode $reportingCurrency,
-        string $defaultExchangeRateProvider = 'nbp',
+        string $defaultExchangeRateProvider = 'NBP',
         ?CountryCode $countryCode = null,
         ?UserId $creatorUserId = null,
         ?FamilyId $id = null,
@@ -134,7 +134,7 @@ final class Family extends AggregateRoot
         Timezone $timezone,
         CurrencyCode $defaultExpenseCurrency,
         CurrencyCode $reportingCurrency,
-        string $defaultExchangeRateProvider = 'nbp',
+        string $defaultExchangeRateProvider = 'NBP',
         ?CountryCode $countryCode = null,
         ?UserId $actorUserId = null,
         ?DateTimeImmutable $now = null,
@@ -152,7 +152,7 @@ final class Family extends AggregateRoot
         $this->timezone = (string) $timezone;
         $this->defaultExpenseCurrency = (string) $defaultExpenseCurrency;
         $this->reportingCurrency = (string) $reportingCurrency;
-        $this->defaultExchangeRateProvider = trim($defaultExchangeRateProvider);
+        $this->defaultExchangeRateProvider = strtoupper(trim($defaultExchangeRateProvider));
         $this->countryCode = $countryCode;
         $this->updatedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
 

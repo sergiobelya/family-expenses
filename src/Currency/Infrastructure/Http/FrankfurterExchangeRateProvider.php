@@ -100,7 +100,7 @@ final readonly class FrankfurterExchangeRateProvider implements ExchangeRateProv
             throw new ExchangeRateProviderException(ExchangeRateProviderFailureReason::INVALID_PROVIDER);
         }
 
-        return strtoupper($provider->id);
+        return $provider->id;
     }
 
     private function buildUrl(

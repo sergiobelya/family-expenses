@@ -112,6 +112,6 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $this->assertSame('Europe/Warsaw', (string) $family->getTimezone());
         $this->assertSame('PLN', (string) $family->getDefaultExpenseCurrency());
         $this->assertSame('EUR', (string) $family->getReportingCurrency());
-        $this->assertSame('nbp', $family->getDefaultExchangeRateProvider());
+        $this->assertSame('NBP', $family->getDefaultExchangeRateProvider());
     }
 }

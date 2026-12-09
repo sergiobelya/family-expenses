@@ -147,7 +147,7 @@ final class ExpenseEditConversionActionTest extends TestCase
 
         self::assertSame($session->revision + 1, $prepared->revision);
         self::assertSame('PLN', $prepared->reportingCurrencySnapshot);
-        self::assertSame('ecb', $prepared->providerSnapshot);
+        self::assertSame('ECB', $prepared->providerSnapshot);
         self::assertSame('UTC', (string) $prepared->timezoneSnapshot);
         self::assertNull($prepared->conversionDraft);
     }
