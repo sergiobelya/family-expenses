@@ -35,6 +35,7 @@ final class Expense extends AggregateRoot
     private ?DateTimeImmutable $deletedAt;
     private DateTimeImmutable $createdAt;
     private DateTimeImmutable $updatedAt;
+    private int $version;
 
     private function __construct(
         FamilyId $familyId,
@@ -46,6 +47,7 @@ final class Expense extends AggregateRoot
         ?DateTimeImmutable $deletedAt,
         DateTimeImmutable $createdAt,
         DateTimeImmutable $updatedAt,
+        int $version = 1,
         ?ExpenseId $id = null,
     ) {
         $this->id = $id ?? ExpenseId::generate();
@@ -58,6 +60,7 @@ final class Expense extends AggregateRoot
         $this->deletedAt = $deletedAt;
         $this->createdAt = $createdAt;
         $this->updatedAt = $updatedAt;
+        $this->version = $version;
         $this->allocations = new ArrayCollection();
     }
 
@@ -156,6 +159,11 @@ final class Expense extends AggregateRoot
     public function getUpdatedAt(): DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    public function getVersion(): int
+    {
+        return $this->version;
     }
 
     /**

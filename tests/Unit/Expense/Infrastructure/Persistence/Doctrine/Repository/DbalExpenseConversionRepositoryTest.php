@@ -110,6 +110,31 @@ final class DbalExpenseConversionRepositoryTest extends TestCase
         self::assertStringNotContainsString('UPDATE expenses', $statements[0][0] . $statements[1][0]);
     }
 
+    public function testBulkSupersessionRejectsTimestampOlderThanAnyCurrentConversion(): void
+    {
+        $familyId = FamilyId::fromString('019ba2a3-4f13-7b6e-9fd9-aee42d90a6d1');
+        $expenseId = ExpenseId::fromString('019ba2a3-4f13-7b6e-9fd9-aee42d90a6d2');
+        $connection = $this->createMock(Connection::class);
+        $connection->method('transactional')->willReturnCallback(static fn(callable $callback): mixed => $callback());
+        $connection->expects(self::once())
+            ->method('fetchOne')
+            ->with(self::stringContains('FOR NO KEY UPDATE'), self::anything())
+            ->willReturn((string) $expenseId);
+        $connection->expects(self::once())
+            ->method('fetchFirstColumn')
+            ->with(self::stringContains('superseded_at IS NULL FOR UPDATE'), self::anything())
+            ->willReturn(['2026-12-07 10:00:00.123456']);
+        $connection->expects(self::never())->method('executeStatement');
+
+        $this->expectException(InvalidExpenseConversionException::class);
+        $this->expectExceptionMessage(ExpenseConversionValidationError::INVALID_SUPERSESSION_TIME->value);
+        $this->repository($connection)->supersedeAllActiveForExpense(
+            $familyId,
+            $expenseId,
+            new DateTimeImmutable('2026-12-07T10:00:00.123455+00:00'),
+        );
+    }
+
     public function testFindsOnlyTheActiveConversionForTheExactFamilyCurrencyPair(): void
     {
         $connection = $this->createMock(Connection::class);
@@ -147,7 +172,7 @@ final class DbalExpenseConversionRepositoryTest extends TestCase
         self::assertFalse($conversion->isSuperseded());
     }
 
-    public function testSupersedesCurrentConversionWithoutCreatingAReplacement(): void
+    public function testSupersedesActiveConversionWithoutCreatingAReplacement(): void
     {
         $connection = $this->createMock(Connection::class);
         $connection->method('transactional')->willReturnCallback(static fn(callable $callback): mixed => $callback());
@@ -171,7 +196,7 @@ final class DbalExpenseConversionRepositoryTest extends TestCase
             )
             ->willReturn(1);
 
-        $this->repository($connection)->supersedeCurrent(
+        $this->repository($connection)->supersedeActiveForTargetCurrency(
             FamilyId::fromString('019ba2a3-4f13-7b6e-9fd9-aee42d90a6d1'),
             ExpenseId::fromString('019ba2a3-4f13-7b6e-9fd9-aee42d90a6d2'),
             CurrencyCode::fromString('USD'),

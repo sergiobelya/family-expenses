@@ -390,7 +390,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(501);
         $redis = new ExpenseHistoryTestRedisClient();
         $handler = $this->createActualEditHandler($messageBus, $telegram, $redis);
-        $session = ExpenseEditSession::fromDetails($details)->transition(ExpenseEditView::REVIEW);
+        $session = ExpenseEditSession::fromDetails(
+            $details,
+            $context->activeFamily->getReportingCurrency(),
+            $context->activeFamily->getDefaultExchangeRateProvider(),
+            $context->activeFamily->getTimezone(),
+        )->transition(ExpenseEditView::REVIEW);
         $state = ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
             $context->chatId,
@@ -438,6 +443,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $item->allocations[0]->categoryName,
                 $item->allocations[0]->amount,
             )],
+            reportingCurrencySnapshot: (string) $context->activeFamily->getReportingCurrency(),
+            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider(),
+            timezoneSnapshot: $context->activeFamily->getTimezone(),
         );
         $state = ExpenseHistoryInteractionState::forPage(
             $context->activeFamily->getId(),
@@ -1839,6 +1847,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 ),
             ],
             view: ExpenseEditView::REVIEW,
+            reportingCurrencySnapshot: (string) $context->activeFamily->getReportingCurrency(),
+            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider(),
+            timezoneSnapshot: $context->activeFamily->getTimezone(),
         );
         $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
             $context->activeFamily->getId(),
@@ -2261,6 +2272,21 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             new MoneyAmountFormatter(),
             $translator,
         );
+        $rateResolution = $this->createMock(\App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface::class);
+        $rateResolution->method('request')->willReturnCallback(
+            static fn(\App\Currency\Application\RateResolution\ExchangeRateLookupRequest $request): \App\Currency\Application\RateResolution\ExchangeRateResolution
+                => \App\Currency\Application\RateResolution\ExchangeRateResolution::unavailable($request->requestedRateDate),
+        );
+        $conversionAction = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditConversionAction(
+            $rateResolution,
+            new NullLogger(),
+        );
+        $conversionPresentation = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditConversionPresentation(
+            $callbackData,
+            new \App\Expense\Application\Conversion\ExpenseConversionCalculator(),
+            new MoneyAmountFormatter(),
+            $translator,
+        );
         $detailsPresenter = new ExpenseDetailsPresenter($messageBus, $detailsScreen);
         $editScreen = new ExpenseEditScreen(
             $telegram,
@@ -2269,12 +2295,19 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             new MoneyAmountFormatter(),
             $callbackData,
             $sessionValidator,
+            $conversionPresentation,
         );
         $sessionPresenter = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSessionPresenter(
             $editScreen,
             $detailsPresenter,
             $pageRenderer,
             $states,
+        );
+        $conversionCallbackHandler = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditConversionCallbackHandler(
+            $telegram,
+            $sessionPresenter,
+            $conversionAction,
+            $translator,
         );
         $exceptionMapper = new MapExceptionToTranslatableMessage([]);
         $saveHandler = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSaveHandler(
@@ -2294,6 +2327,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $sessionValidator,
             $saveHandler,
             $callbackData,
+            $conversionAction,
+            $conversionCallbackHandler,
             $translator,
         );
         $textHandler = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditTextHandler(
@@ -2303,6 +2338,8 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             new DateParser(),
             $exceptionMapper,
             $translator,
+            new \App\Presentation\Telegram\Flow\Expense\ManualExpenseRateParser(),
+            $conversionAction,
         );
 
         return new ExpenseEditHandler(

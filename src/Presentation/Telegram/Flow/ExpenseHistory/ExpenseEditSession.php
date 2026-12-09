@@ -4,7 +4,13 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
+use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Expense\Application\Draft\ExpenseConversionDraft;
+use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Application\Query\ExpenseDetails;
+use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 
 final readonly class ExpenseEditSession
@@ -26,10 +32,22 @@ final readonly class ExpenseEditSession
         public int $page = 0,
         public ?string $searchQuery = null,
         public ?int $allocationIndex = null,
+        public int $expenseVersion = 1,
+        public ?ExpenseConversionSnapshot $previousConversion = null,
+        public ?ExpenseConversionDraft $conversionDraft = null,
+        public bool $conversionInvalidated = false,
+        public bool $saveWithoutConversion = false,
+        public ?string $reportingCurrencySnapshot = null,
+        public ?string $providerSnapshot = null,
+        public ?Timezone $timezoneSnapshot = null,
     ) {}
 
-    public static function fromDetails(ExpenseDetails $details): self
-    {
+    public static function fromDetails(
+        ExpenseDetails $details,
+        CurrencyCode $reportingCurrency,
+        string $provider,
+        Timezone $timezone,
+    ): self {
         return new self(
             token: bin2hex(random_bytes(12)),
             expenseId: $details->expenseId,
@@ -46,6 +64,11 @@ final readonly class ExpenseEditSession
                 ),
                 $details->allocations,
             ),
+            expenseVersion: $details->version,
+            previousConversion: self::conversionSnapshot($details),
+            reportingCurrencySnapshot: (string) $reportingCurrency,
+            providerSnapshot: $provider,
+            timezoneSnapshot: $timezone,
         );
     }
 
@@ -85,20 +108,102 @@ final readonly class ExpenseEditSession
 
     public function withCurrency(string $currency): self
     {
+        $changed = $currency !== $this->currency;
+
         return clone($this, [
             'currency' => $currency,
             'view' => ExpenseEditView::EDIT,
+            'conversionDraft' => $changed ? null : $this->conversionDraft,
+            'conversionInvalidated' => $this->conversionInvalidated || $changed,
+            'saveWithoutConversion' => $changed ? false : $this->saveWithoutConversion,
             'revision' => $this->revision + 1,
         ]);
     }
 
     public function withPurchaseDate(DateTimeImmutable $purchaseDate): self
     {
+        $changed = $purchaseDate->format('Y-m-d') !== $this->purchaseDate->format('Y-m-d');
+
         return clone($this, [
             'purchaseDate' => $purchaseDate,
             'view' => ExpenseEditView::EDIT,
+            'conversionDraft' => $changed ? null : $this->conversionDraft,
+            'conversionInvalidated' => $this->conversionInvalidated || $changed,
+            'saveWithoutConversion' => $changed ? false : $this->saveWithoutConversion,
             'revision' => $this->revision + 1,
         ]);
+    }
+
+    public function withConversionDraft(?ExpenseConversionDraft $conversionDraft): self
+    {
+        $revision = $this->revision + 1;
+        $conversionDraft?->advanceRevision($revision);
+
+        return clone($this, [
+            'conversionDraft' => $conversionDraft,
+            'revision' => $revision,
+            'view' => ExpenseEditView::REVIEW,
+            'saveWithoutConversion' => false,
+        ]);
+    }
+
+    public function withoutConversionChoice(): self
+    {
+        return clone($this, [
+            'conversionDraft' => null,
+            'saveWithoutConversion' => false,
+        ]);
+    }
+
+    public function familySettingsChanged(CurrencyCode $reportingCurrency, string $provider, Timezone $timezone): bool
+    {
+        return $this->reportingCurrencySnapshot !== (string) $reportingCurrency
+            || $this->providerSnapshot !== $provider
+            || $this->timezoneSnapshot?->equals($timezone) !== true;
+    }
+
+    public function withFamilySettings(CurrencyCode $reportingCurrency, string $provider, Timezone $timezone): self
+    {
+        $reportingCurrencyChanged = $this->reportingCurrencySnapshot !== (string) $reportingCurrency;
+
+        return clone($this, [
+            'reportingCurrencySnapshot' => (string) $reportingCurrency,
+            'providerSnapshot' => $provider,
+            'timezoneSnapshot' => $timezone,
+            'conversionDraft' => $reportingCurrencyChanged ? null : $this->conversionDraft,
+            'saveWithoutConversion' => $reportingCurrencyChanged ? false : $this->saveWithoutConversion,
+            'revision' => $this->revision + 1,
+        ]);
+    }
+
+    public function withSaveWithoutConversion(bool $saveWithoutConversion): self
+    {
+        return clone($this, [
+            'saveWithoutConversion' => $saveWithoutConversion,
+            'view' => ExpenseEditView::REVIEW,
+            'revision' => $this->revision + 1,
+        ]);
+    }
+
+    private static function conversionSnapshot(ExpenseDetails $details): ?ExpenseConversionSnapshot
+    {
+        $conversion = $details->conversion;
+        if ($conversion === null || ($conversion->rateType === ExpenseConversionRateType::AUTOMATIC && $conversion->requestedProvider === null)) {
+            return null;
+        }
+
+        return new ExpenseConversionSnapshot(
+            sourceCurrency: CurrencyCode::fromString($conversion->sourceCurrency),
+            targetCurrency: CurrencyCode::fromString($conversion->targetCurrency),
+            rateUsed: ExchangeRateValue::fromString($conversion->rate),
+            requestedRateDate: $details->purchaseDate,
+            rateDate: $conversion->rateDate,
+            exchangeRateId: $conversion->exchangeRateId,
+            provider: $conversion->provider,
+            requestedProvider: $conversion->requestedProvider,
+            providerFallbackUsed: $conversion->providerFallbackUsed,
+            rateType: $conversion->rateType,
+        );
     }
 
     public function withAllocation(int $index, ExpenseEditAllocation $allocation): self

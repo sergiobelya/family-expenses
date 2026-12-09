@@ -119,7 +119,7 @@ final readonly class DbalExpenseConversionRepository implements ExpenseConversio
     }
 
     #[\Override]
-    public function supersedeCurrent(
+    public function supersedeActiveForTargetCurrency(
         FamilyId $familyId,
         ExpenseId $expenseId,
         CurrencyCode $targetCurrency,
@@ -149,6 +149,39 @@ final readonly class DbalExpenseConversionRepository implements ExpenseConversio
                     'superseded_at' => $this->formatDateTime($supersededAt),
                     'id' => (string) $current['id'],
                     ...$this->targetParameters($familyId, $expenseId, $targetCurrency),
+                ],
+            );
+        });
+    }
+
+    #[\Override]
+    public function supersedeAllActiveForExpense(
+        FamilyId $familyId,
+        ExpenseId $expenseId,
+        DateTimeImmutable $supersededAt,
+    ): void {
+        $this->connection->transactional(function () use ($familyId, $expenseId, $supersededAt): void {
+            $this->lockExpense($familyId, $expenseId);
+            $currentTimestamps = $this->connection->fetchFirstColumn(
+                'SELECT calculated_at FROM expense_conversions '
+                . 'WHERE family_id = :family_id AND expense_id = :expense_id AND superseded_at IS NULL FOR UPDATE',
+                [
+                    'family_id' => (string) $familyId,
+                    'expense_id' => (string) $expenseId,
+                ],
+            );
+            foreach ($currentTimestamps as $calculatedAt) {
+                if ($supersededAt < $this->parseDateTime((string) $calculatedAt)) {
+                    throw new InvalidExpenseConversionException(ExpenseConversionValidationError::INVALID_SUPERSESSION_TIME);
+                }
+            }
+            $this->connection->executeStatement(
+                'UPDATE expense_conversions SET superseded_at = :superseded_at '
+                . 'WHERE family_id = :family_id AND expense_id = :expense_id AND superseded_at IS NULL',
+                [
+                    'superseded_at' => $this->formatDateTime($supersededAt),
+                    'family_id' => (string) $familyId,
+                    'expense_id' => (string) $expenseId,
                 ],
             );
         });

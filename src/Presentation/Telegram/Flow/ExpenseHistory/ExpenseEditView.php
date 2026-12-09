@@ -19,6 +19,7 @@ enum ExpenseEditView: string
     case CATEGORY_SEARCH = 'category_search';
     case ALLOCATION_AMOUNT = 'allocation_amount';
     case DATE = 'date';
+    case RATE_INPUT = 'rate_input';
 
     public function awaitsTextInput(): bool
     {
@@ -30,6 +31,7 @@ enum ExpenseEditView: string
             self::CATEGORY_SEARCH,
             self::ALLOCATION_AMOUNT,
             self::DATE,
+            self::RATE_INPUT,
         ], true);
     }
 }

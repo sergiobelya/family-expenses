@@ -11,6 +11,7 @@
             <unique-constraint name="uniq_expenses_family_id_id" columns="family_id,id"/>
         </unique-constraints>
         <id name="id" type="expense_id"/>
+        <field name="version" type="integer" version="true"/>
         <field name="familyId" column="family_id" type="family_id"/>
         <field name="authorUserId" column="author_user_id" type="user_id"/>
         <many-to-one field="store" target-entity="App\Expense\Domain\Entity\ExpenseStore">

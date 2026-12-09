@@ -37,6 +37,7 @@ final readonly class ExpenseHistoryMapper
             $expense->getAuthorUserId()->equals($requestedByUserId),
             $this->toAllocationViews($expense),
             $conversion === null ? null : $this->toConversionView($conversion),
+            $expense->getVersion(),
         );
     }
 
@@ -52,6 +53,7 @@ final readonly class ExpenseHistoryMapper
             providerFallbackUsed: $conversion->isProviderFallbackUsed(),
             rateType: $conversion->getRateType(),
             convertedAmount: $conversion->getConvertedAmount()->toDecimalString(),
+            exchangeRateId: $conversion->getExchangeRateId(),
         );
     }
 

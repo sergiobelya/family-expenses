@@ -8,7 +8,10 @@ use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\Command\EditExpenseCommand;
 use App\Expense\Domain\Exception\CategoryNotFoundException;
 use App\Expense\Domain\Exception\ExpenseNotAuthorException;
+use App\Expense\Domain\Exception\ExpenseRevisionConflictException;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
+use App\Expense\Domain\Exception\ExpenseConversionValidationError;
+use App\Expense\Domain\Exception\InvalidExpenseConversionException;
 use App\Expense\Domain\Exception\StoreNotFoundException;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -16,6 +19,8 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\Expense\DateParser;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use Psr\Log\LoggerInterface;
+use Doctrine\ORM\OptimisticLockException;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
@@ -47,6 +52,12 @@ final readonly class ExpenseEditSaveHandler
             $this->sessionPresenter->render($context, $state, $session->transition(ExpenseEditView::CATEGORIES, searchQuery: null));
             return;
         }
+        if (!$this->sessionValidator->canSaveConversion($session, $context->activeFamily->getReportingCurrency())) {
+            $key = 'expense.history.edit.conversion_waiting';
+            $this->answer($update, $context, $key, true);
+            $this->sessionPresenter->render($context, $state, $session, error: $this->trans($context, $key));
+            return;
+        }
         $dateResult = $this->dateParser->parse(
             $session->purchaseDate->setTimezone($context->activeFamily->getTimezone()->toDateTimeZone())->format('Y-m-d'),
             $context->activeFamily->getTimezone()->toDateTimeZone(),
@@ -75,10 +86,20 @@ final readonly class ExpenseEditSaveHandler
                 currency: $session->currency,
                 allocations: $allocations,
                 purchaseDate: $dateResult['date'],
+                expectedVersion: $session->expenseVersion,
+                reportingCurrency: $context->activeFamily->getReportingCurrency(),
+                expectedProvider: $context->activeFamily->getDefaultExchangeRateProvider(),
+                expectedTimezone: $context->activeFamily->getTimezone(),
+                conversion: $session->saveWithoutConversion ? null : $session->conversionDraft?->selectedSnapshot(),
+                saveWithoutConversion: $session->saveWithoutConversion,
             ));
         } catch (ExpenseNotFoundException|ExpenseNotAuthorException|NotFamilyMemberException) {
             $this->answer($update, $context, 'expense.history.edit.access_lost', true);
             $this->sessionPresenter->returnToHistory($context, $state, 'expense.history.unavailable');
+            return;
+        } catch (ExpenseRevisionConflictException) {
+            $this->answer($update, $context, 'expense.history.edit.stale_revision', true);
+            $this->sessionPresenter->returnToDetails($context, $state, 'expense.history.edit.stale_revision');
             return;
         } catch (StoreNotFoundException|CategoryNotFoundException $exception) {
             $error = $this->exceptionText($exception, $context);
@@ -86,6 +107,23 @@ final readonly class ExpenseEditSaveHandler
             $this->sessionPresenter->render($context, $state, $session, error: $error);
             return;
         } catch (Throwable $exception) {
+            if ($this->hasCause($exception, ExpenseRevisionConflictException::class)
+                || $this->hasCause($exception, OptimisticLockException::class)
+            ) {
+                $this->answer($update, $context, 'expense.history.edit.stale_revision', true);
+                $this->sessionPresenter->returnToDetails($context, $state, 'expense.history.edit.stale_revision');
+                return;
+            }
+            $settingsException = $this->findCause($exception, InvalidExpenseConversionException::class);
+            if ($settingsException instanceof InvalidExpenseConversionException && in_array($settingsException->reason, [
+                ExpenseConversionValidationError::FAMILY_SETTINGS_CHANGED,
+                ExpenseConversionValidationError::REPORTING_CURRENCY_CHANGED,
+            ], true)) {
+                $key = 'expense.history.edit.conversion_settings_changed';
+                $this->answer($update, $context, $key, true);
+                $this->sessionPresenter->render($context, $state, $session, error: $this->trans($context, $key));
+                return;
+            }
             $this->logger->error('Failed to save edited expense.', [
                 'expenseId' => (string) $session->expenseId,
                 'familyId' => (string) $context->activeFamily->getId(),
@@ -119,6 +157,28 @@ final readonly class ExpenseEditSaveHandler
     private function exceptionText(Throwable $exception, TelegramFamilyMemberContext $context): string
     {
         return $this->exceptionToMessage->__invoke($exception)->trans($this->translator, $context->language);
+    }
+
+    /** @param class-string<Throwable> $class */
+    private function hasCause(Throwable $exception, string $class): bool
+    {
+        return $this->findCause($exception, $class) !== null;
+    }
+
+    /** @param class-string<Throwable> $class */
+    private function findCause(Throwable $exception, string $class): ?Throwable
+    {
+        if ($exception instanceof $class) {
+            return $exception;
+        }
+        if ($exception instanceof HandlerFailedException) {
+            $wrapped = $exception->getWrappedExceptions($class, true);
+            if (isset($wrapped[0])) {
+                return $wrapped[0];
+            }
+        }
+
+        return $exception->getPrevious() === null ? null : $this->findCause($exception->getPrevious(), $class);
     }
 
     private function trans(TelegramFamilyMemberContext $context, string $key): string

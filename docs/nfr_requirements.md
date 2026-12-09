@@ -48,6 +48,7 @@ Unique constraint: (`family_id`, `user_id`). Leaving/removing membership is out 
 
 **Expense**
 - `id`
+- `version` (positive optimistic-lock revision, incremented on every successful edit)
 - `family_id`
 - `created_by_user_id`
 - `store_id`
@@ -59,6 +60,8 @@ Unique constraint: (`family_id`, `user_id`). Leaving/removing membership is out 
 - `updated_at`
 - `deleted_at` (nullable)
 - `deleted_by_user_id` (nullable)
+
+Edit sessions carry the loaded `Expense.version`; reject a save if the persisted revision changed before the write. Use the ORM optimistic-lock check to reject a concurrent change between the read and transaction commit.
 
 **Category**
 - `id`
