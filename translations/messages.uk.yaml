@@ -31,6 +31,7 @@ selector:
     no_results: "Варіантів не знайдено. Спробуйте інший запит."
     previous: "⬅️ Назад"
     next: "Далі ➡️"
+    page: "Сторінка %{current} з %{total}"
 
 family:
     onboarding:

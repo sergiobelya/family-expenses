@@ -15,6 +15,10 @@ class CallbackDataLengthTest extends TestCase
 {
     private const int MAX_LENGTH = 64;
     private const string FAKE_UUID = '00000000-0000-0000-0000-000000000000';
+    private const array NON_UUID_PREFIXES = [
+        CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX,
+        CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX,
+    ];
 
     /**
      * Prefixes that are concatenated with a UUID (entity IDs) in production code.
@@ -154,6 +158,9 @@ class CallbackDataLengthTest extends TestCase
         $missing = [];
         foreach ($reflections->getConstants() as $name => $value) {
             if (!is_string($value) || str_ends_with($value, ':') === false) {
+                continue;
+            }
+            if (in_array($value, self::NON_UUID_PREFIXES, true)) {
                 continue;
             }
             // Check if this prefix looks like it's used with UUID

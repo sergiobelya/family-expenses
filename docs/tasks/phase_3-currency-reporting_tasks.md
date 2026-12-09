@@ -30,10 +30,11 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: typed Currency provider port and quote, Frankfurter provider/blended routes, strict response parsing with exact decimal preservation, a five-second request limit, and distinct confirmed-miss/technical-error outcomes.
   - Depends on: none; may proceed in parallel with P3-01.
 
-- [ ] **P3-02a — Expand supported rate providers** · Estimate: 200–400 lines
+- [x] **P3-02a — Expand supported rate providers** · Estimate: 200–400 lines
   - Add a Currency value object as the single source of truth for the statically supported Frankfurter provider IDs and display names; include all providers that cover currencies from `CurrencyCode::SUPPORTED`.
   - Validate provider IDs against that list and use it in family creation/settings and the Frankfurter adapter; do not discover providers at runtime.
   - Test the supported provider list, ID validation, and fallback when a selected provider has no rate for a requested pair.
+  - Implemented: statically curated provider IDs/names for all 111 Frankfurter sources overlapping supported currencies, with shared ID validation, paginated family selectors, and adapter/resolver fallback coverage.
   - Depends on: P3-02.
 
 - [ ] **P3-02b — Expand family currency selection** · Estimate: 200–500 lines

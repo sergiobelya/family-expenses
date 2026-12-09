@@ -31,6 +31,7 @@ selector:
     no_results: "No matching options. Try another search."
     previous: "⬅️ Previous"
     next: "Next ➡️"
+    page: "Page %{current} of %{total}"
 
 family:
     onboarding:

@@ -60,7 +60,7 @@ final class ExchangeRateResolverTest extends TestCase
                 ?string $requestedProvider,
             ) use ($date): ?ExchangeRateQuote {
                 self::assertSame($date->format('Y-m-d'), $requestedDate?->format('Y-m-d'));
-                if ($requestedProvider === 'nbp') {
+                if ($requestedProvider === 'amcm') {
                     return null;
                 }
 
@@ -85,7 +85,7 @@ final class ExchangeRateResolverTest extends TestCase
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('USD'),
             $date,
-            'nbp',
+            'amcm',
             Timezone::fromString('Europe/Warsaw'),
             true,
         );

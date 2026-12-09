@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\FamilySettings;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Family\Application\Command\UpdateFamilySettingsCommand;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -35,10 +36,17 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
             return null;
         }
 
+        if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX)) {
+            $page = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX));
+            $this->renderProviderSelector($context, ctype_digit($page) ? (int) $page : 0);
+            return null;
+        }
+
         // Set provider
         if ($callbackData !== null && str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX)) {
-            $prov = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX));
-            if (!ExchangeRateProviderOptions::contains($prov)) {
+            $providerId = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX));
+            $provider = ExchangeRateProvider::tryFromString($providerId);
+            if ($provider === null) {
                 $this->telegramClient->sendMessage(
                     chatId: $context->chatId,
                     text: $this->translator->trans('settings.unsupported_provider'),
@@ -48,7 +56,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
 
             $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
                 familyId: $context->activeFamily->getId(),
-                defaultExchangeRateProvider: $prov,
+                defaultExchangeRateProvider: $provider->id,
                 userId: $context->user->getId(),
             ));
 
@@ -63,13 +71,32 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
         return null;
     }
 
-    private function renderProviderSelector(TelegramFamilyMemberContext $context): void
+    private function renderProviderSelector(TelegramFamilyMemberContext $context, int $page = 0): void
     {
+        $page = ExchangeRateProviderOptions::normalizePage($page);
         $builder = new InlineKeyboardBuilder();
-        foreach (array_chunk(ExchangeRateProviderOptions::ALL, 2, true) as $providers) {
-            foreach ($providers as $provider => $label) {
-                $builder->button($label, CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $provider);
-            }
+        foreach (ExchangeRateProviderOptions::page($page) as $provider) {
+            $builder
+                ->button(
+                    sprintf('%s (%s)', $provider->name, strtoupper($provider->id)),
+                    CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX . $provider->id,
+                )
+                ->row();
+        }
+
+        if ($page > 0) {
+            $builder->button(
+                $this->translator->trans('selector.previous'),
+                CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . ($page - 1),
+            );
+        }
+        if ($page < ExchangeRateProviderOptions::pageCount() - 1) {
+            $builder->button(
+                $this->translator->trans('selector.next'),
+                CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX . ($page + 1),
+            );
+        }
+        if ($page > 0 || $page < ExchangeRateProviderOptions::pageCount() - 1) {
             $builder->row();
         }
         $kb = $builder
@@ -78,7 +105,10 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
 
         $this->telegramClient->sendMessage(
             chatId: $context->chatId,
-            text: $this->translator->trans('settings.prompt_select_provider'),
+            text: $this->translator->trans('settings.prompt_select_provider') . "\n" . $this->translator->trans(
+                'selector.page',
+                ['%{current}' => $page + 1, '%{total}' => ExchangeRateProviderOptions::pageCount()],
+            ),
             replyMarkup: $kb,
         );
     }
