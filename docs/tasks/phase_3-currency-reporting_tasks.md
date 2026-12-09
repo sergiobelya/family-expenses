@@ -30,6 +30,18 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: typed Currency provider port and quote, Frankfurter provider/blended routes, strict response parsing with exact decimal preservation, a five-second request limit, and distinct confirmed-miss/technical-error outcomes.
   - Depends on: none; may proceed in parallel with P3-01.
 
+- [ ] **P3-02a — Expand supported rate providers** · Estimate: 200–400 lines
+  - Add a Currency value object as the single source of truth for the statically supported Frankfurter provider IDs and display names; include all providers that cover currencies from `CurrencyCode::SUPPORTED`.
+  - Validate provider IDs against that list and use it in family creation/settings and the Frankfurter adapter; do not discover providers at runtime.
+  - Test the supported provider list, ID validation, and fallback when a selected provider has no rate for a requested pair.
+  - Depends on: P3-02.
+
+- [ ] **P3-02b — Expand family currency selection** · Estimate: 200–500 lines
+  - Offer all currencies in `CurrencyCode::SUPPORTED` for both expense-entry and reporting currency during family creation and in family settings, instead of limiting the choices to four currencies.
+  - Reuse the expense currency selector's quick choices, localized currency names, search, and pagination; include recently used family currencies in settings when available, without duplicates. Keep expense-entry and reporting currency as independent choices.
+  - Test available options, search/pagination, current-value handling, and persistence in both setup and settings flows.
+  - Depends on: none; may proceed in parallel with P3-02a.
+
 - [x] **P3-03 — Rate-cache lifecycle** · Estimate: 350–700 lines
   - Implement current-date Redis caching and historical PostgreSQL positive/negative caching, applying the TTL and requested-date rules in System Design §8.
   - Test cache hits, expiry, provider-scope isolation, confirmed misses, and previous-day lookups as separate keys; technical failures must not become negative-cache entries.
