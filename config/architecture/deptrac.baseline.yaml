@@ -61,10 +61,6 @@ deptrac:
       - App\Family\Domain\Event\MemberJoined
     App\Presentation\Telegram\Console\PollTelegramUpdatesCommand:
       - App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository
-    App\Presentation\Telegram\Context\ResolveActiveFamilyForUser:
-      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
-      - App\Family\Domain\Repository\FamilyRepositoryInterface
-      - App\Identity\Domain\Repository\UserRepositoryInterface
     App\Presentation\Telegram\Context\TelegramUserContextResolver:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
     App\Presentation\Telegram\Flow\CatalogFlowHandler:
