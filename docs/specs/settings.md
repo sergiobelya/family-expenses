@@ -62,6 +62,8 @@ Show each setting's current value. Use the same screen during family setup; prov
 
 Changing reporting currency and changing the default provider are separate saved choices. Selecting a reporting currency may open the provider selector, but keep the current preference—including an unset preference—unless the user explicitly chooses another or clears it. Do not provide a manual-rate setting here (Business Requirements §7.2).
 
+In family settings, show recent family expense currencies before the quick choices, without duplicates, and mark the current value. During new-family setup, show the quick choices and the reporting-currency preselection instead; there is no family expense history yet. `🌐 Other supported currencies` opens the full supported catalog in both flows. Both quick lists and full catalogs offer search; show localized names with currency codes in full/search results and paginate longer lists. Choosing a currency updates only that setting.
+
 **Controls:** setting-specific value choices · `✅ Save` · `✖️ Cancel`.
 
 After saving, show the updated value. If a concurrent family switch or membership change makes the edit stale, do not save to the previous family; explain the issue and return to the active family's Settings.

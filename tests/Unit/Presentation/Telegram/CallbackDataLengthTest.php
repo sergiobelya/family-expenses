@@ -17,7 +17,9 @@ class CallbackDataLengthTest extends TestCase
     private const string FAKE_UUID = '00000000-0000-0000-0000-000000000000';
     private const array NON_UUID_PREFIXES = [
         CallbackActions::FAMILY_CREATE_PROVIDER_PAGE_PREFIX,
+        CallbackActions::FAMILY_CREATE_CURRENCY_PAGE_PREFIX,
         CallbackActions::SETTINGS_FAMILY_PROVIDER_PAGE_PREFIX,
+        CallbackActions::SETTINGS_FAMILY_CURRENCY_PAGE_PREFIX,
     ];
 
     /**

@@ -27,6 +27,8 @@ common:
 selector:
     search: "🔎 Пошук"
     search_prompt: "Надішліть назву або код для пошуку."
+    search_results: "Відповідні валюти:"
+    all_currencies: "🌐 Інші підтримувані валюти"
     clear_search: "✖️ Очистити пошук"
     no_results: "Варіантів не знайдено. Спробуйте інший запит."
     previous: "⬅️ Назад"

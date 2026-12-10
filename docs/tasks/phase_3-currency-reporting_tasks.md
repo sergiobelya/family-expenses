@@ -37,10 +37,11 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: statically curated provider IDs/names for all 111 Frankfurter sources overlapping supported currencies, with shared ID validation, paginated family selectors, and adapter/resolver fallback coverage.
   - Depends on: P3-02.
 
-- [ ] **P3-02b — Expand family currency selection** · Estimate: 200–500 lines
+- [x] **P3-02b — Expand family currency selection** · Estimate: 400–800 lines
   - Offer all currencies in `CurrencyCode::SUPPORTED` for both expense-entry and reporting currency during family creation and in family settings, instead of limiting the choices to four currencies.
   - Reuse the expense currency selector's quick choices, localized currency names, search, and pagination; include recently used family currencies in settings when available, without duplicates. Keep expense-entry and reporting currency as independent choices.
   - Test available options, search/pagination, current-value handling, and persistence in both setup and settings flows.
+  - Implemented: family setup and settings now offer supported currencies through quick/recent choices and a localized, searchable, paginated catalog; each setting is saved independently.
   - Depends on: none; may proceed in parallel with P3-02a.
 
 - [x] **P3-03 — Rate-cache lifecycle** · Estimate: 350–700 lines

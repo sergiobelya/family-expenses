@@ -31,6 +31,11 @@ final readonly class CallbackActions
 
     public const string FAMILY_CREATE_DEF_CURR_PREFIX = 'family:create:def_curr:';
     public const string FAMILY_CREATE_REP_CURR_PREFIX = 'family:create:rep_curr:';
+    public const string FAMILY_CREATE_CURRENCY_ALL = 'family:create:currency:all';
+    public const string FAMILY_CREATE_CURRENCY_PAGE_PREFIX = 'family:create:currency:page:';
+    public const string FAMILY_CREATE_CURRENCY_SEARCH = 'family:create:currency:search';
+    public const string FAMILY_CREATE_CURRENCY_SEARCH_BACK = 'family:create:currency:search:back';
+    public const string FAMILY_CREATE_CURRENCY_BACK = 'family:create:currency:back';
     public const string FAMILY_CREATE_PROVIDER_PREFIX = 'family:create:provider:';
     public const string FAMILY_CREATE_PROVIDER_NONE = 'family:create:provider:none';
     public const string FAMILY_CREATE_PROVIDER_PAGE_PREFIX = 'family:create:provider:page:';
@@ -79,6 +84,11 @@ final readonly class CallbackActions
     public const string SETTINGS_FAMILY_SET_DEF_CURR_PREFIX = 'settings:family:set:def_curr:';
     public const string SETTINGS_FAMILY_EDIT_REP_CURR = 'settings:family:edit:rep_curr';
     public const string SETTINGS_FAMILY_SET_REP_CURR_PREFIX = 'settings:family:set:rep_curr:';
+    public const string SETTINGS_FAMILY_CURRENCY_ALL = 'settings:family:currency:all';
+    public const string SETTINGS_FAMILY_CURRENCY_PAGE_PREFIX = 'settings:family:currency:page:';
+    public const string SETTINGS_FAMILY_CURRENCY_SEARCH = 'settings:family:currency:search';
+    public const string SETTINGS_FAMILY_CURRENCY_SEARCH_BACK = 'settings:family:currency:search:back';
+    public const string SETTINGS_FAMILY_CURRENCY_BACK = 'settings:family:currency:back';
     public const string SETTINGS_FAMILY_EDIT_PROVIDER = 'settings:family:edit:provider';
     public const string SETTINGS_FAMILY_SET_PROVIDER_PREFIX = 'settings:family:set:provider:';
     public const string SETTINGS_FAMILY_SET_PROVIDER_NONE = 'settings:family:set:provider:none';

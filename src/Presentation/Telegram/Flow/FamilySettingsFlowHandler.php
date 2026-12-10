@@ -88,20 +88,36 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
             $update->text === $this->translator->trans('main_menu.settings')
             || $update->text === '/settings'
         ) {
+            $this->clearTransientState($userId, $state);
             $this->settingsMenuRenderer->render($context);
             return;
         }
 
         // Common callbacks
         if ($update->callbackData === CallbackActions::SETTINGS_FAMILY_VIEW) {
-            $this->clearTimezoneSelectorState($userId, $state);
+            $this->clearTransientState($userId, $state);
             $this->familySettingsRenderer->render($context);
             return;
         }
 
         if ($update->callbackData === CallbackActions::SETTINGS_MAIN) {
-            $this->clearTimezoneSelectorState($userId, $state);
+            $this->clearTransientState($userId, $state);
             $this->settingsMenuRenderer->render($context);
+            return;
+        }
+
+        if (in_array($update->callbackData, [
+            CallbackActions::SETTINGS_FAMILY_EDIT_DEF_CURR,
+            CallbackActions::SETTINGS_FAMILY_EDIT_REP_CURR,
+        ], true)) {
+            $newState = $this->currencyStep->handle(
+                $update,
+                $context,
+                new UserInteractionState($userId, self::FLOW_NAME, 'currency', []),
+            );
+            if ($newState !== null) {
+                $this->stateRepository->set($newState);
+            }
             return;
         }
 
@@ -109,7 +125,6 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
         if ($state === null) {
             $this->nameStep->handle($update, $context, new UserInteractionState($userId, self::FLOW_NAME, 'name', []));
             $this->timezoneStep->handle($update, $context, new UserInteractionState($userId, FamilySettingsTimezoneStep::FLOW_TIMEZONE_SELECTOR, 'select', []));
-            $this->currencyStep->handle($update, $context, new UserInteractionState($userId, self::FLOW_NAME, 'currency', []));
             $this->providerStep->handle($update, $context, new UserInteractionState($userId, self::FLOW_NAME, 'provider', []));
             return;
         }
@@ -127,6 +142,8 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
             $newState = $steps[$state->step]->handle($update, $context, $state);
             if ($newState !== null) {
                 $this->stateRepository->set($newState);
+            } elseif ($state->step === 'currency') {
+                $this->stateRepository->clear($userId);
             }
             return;
         }
@@ -143,9 +160,10 @@ final readonly class FamilySettingsFlowHandler implements FamilyContextFlowHandl
         $this->settingsMenuRenderer->render($context);
     }
 
-    private function clearTimezoneSelectorState(int $userId, ?UserInteractionState $state): void
+    private function clearTransientState(int $userId, ?UserInteractionState $state): void
     {
-        if ($state?->flow === FamilySettingsTimezoneStep::FLOW_TIMEZONE_SELECTOR) {
+        if ($state?->flow === FamilySettingsTimezoneStep::FLOW_TIMEZONE_SELECTOR
+            || ($state?->flow === self::FLOW_NAME && $state->step === 'currency')) {
             $this->stateRepository->clear($userId);
         }
     }

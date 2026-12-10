@@ -58,7 +58,7 @@ List the user's active families in an inline keyboard and mark the current famil
 
 ## 5. FM-03 — Create family
 
-Ask for the family name, then collect required family settings using [Settings UI SE-03](settings.md). Show a short list of common time zones first, putting the user's current family time zone first when available. Search across the full time-zone list and paginate matching results. Preselect the reporting currency as the expense-entry currency; allow the user to choose them independently. Suggest an exchange-rate provider based on country or reporting currency when possible, but allow creation without selecting one.
+Ask for the family name, then collect required family settings using [Settings UI SE-03](settings.md). Show a short list of common time zones first, putting the user's current family time zone first when available. Search across the full time-zone list and paginate matching results. Preselect the reporting currency as the expense-entry currency; allow the user to choose them independently. For either currency, offer quick choices and a searchable, paginated list of all supported currencies with localized names. Suggest an exchange-rate provider based on country or reporting currency when possible, but allow creation without selecting one.
 
 **Controls:** `✅ Create family` · `✖️ Cancel`.
 

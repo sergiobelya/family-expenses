@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow;
 
+use App\Core\Application\CurrencyCatalog;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
@@ -15,6 +16,7 @@ use App\Presentation\Telegram\Flow\FamilyCreation\FamilyTimezoneStep;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
+use App\Presentation\Telegram\Keyboard\FamilyCurrencySelectorKeyboard;
 use App\Presentation\Telegram\Keyboard\TimezoneSelector;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -37,6 +39,8 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         private TimezoneSelector $timezoneSelector,
         private TranslatorInterface $translator,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
+        CurrencyCatalog $currencyCatalog,
+        FamilyCurrencySelectorKeyboard $currencyKeyboard,
     ) {
         $this->nameStep = new FamilyNameStep(
             $this->telegramClient,
@@ -53,6 +57,8 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         $this->currencyStep = new FamilyCurrencyStep(
             $this->telegramClient,
             $this->translator,
+            $currencyCatalog,
+            $currencyKeyboard,
         );
         $this->providerStep = new FamilyProviderStep(
             $this->telegramClient,
@@ -140,7 +146,12 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
         }
 
         // Currency step
-        if (in_array($state->step, ['default_currency', 'reporting_currency'], true)) {
+        if (in_array($state->step, [
+            'default_currency',
+            'default_currency_search',
+            'reporting_currency',
+            'reporting_currency_search',
+        ], true)) {
             $newState = $this->currencyStep->handle($update, $context, $state);
             if ($newState !== null) {
                 $this->stateRepository->set($newState);
