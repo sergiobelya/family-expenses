@@ -133,6 +133,7 @@ jobs:
         steps:
             -   uses: actions/checkout@v7
             -   uses: ./.github/actions/setup-php-app
+            -   uses: ./.github/actions/setup-postgres
 
             -   name: Start PostgreSQL
                 run: docker compose up -d --wait postgres

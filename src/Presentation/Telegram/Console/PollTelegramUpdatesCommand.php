@@ -5,7 +5,9 @@ namespace App\Presentation\Telegram\Console;
 use App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
+use App\Presentation\Telegram\TelegramPollingState;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -25,6 +27,7 @@ final class PollTelegramUpdatesCommand extends Command
         private TelegramApiClientInterface $telegramClient,
         private TelegramUpdateProcessor $updateProcessor,
         private TelegramUpdateInboxRepository $inboxRepository,
+        private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
         parent::__construct();
@@ -33,10 +36,16 @@ final class PollTelegramUpdatesCommand extends Command
     #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $offset = $this->inboxRepository->getNextUpdateOffset();
+        $latestUpdate = $this->inboxRepository->getLatestReceivedUpdate();
+        $initialOffset = $latestUpdate === null
+            ? null
+            : $latestUpdate->getUpdateId() + ($latestUpdate->getProcessedAt() === null ? 0 : 1);
+        $pollingState = new TelegramPollingState($initialOffset, $latestUpdate?->getReceivedAt());
         $output->writeln('Telegram long polling started. Press Ctrl+C to stop.');
 
         while (true) {
+            $offset = $pollingState->nextOffset($this->clock->now());
+
             try {
                 $updates = $this->telegramClient->getUpdates($offset, self::LONG_POLL_TIMEOUT);
             } catch (Throwable $e) {
@@ -48,11 +57,12 @@ final class PollTelegramUpdatesCommand extends Command
                 continue;
             }
 
+            $receivedAt = $this->clock->now();
             foreach ($updates as $data) {
                 try {
                     $update = TelegramUpdate::fromArray($data);
                     $this->updateProcessor->process($update);
-                    $offset = $update->updateId + 1;
+                    $pollingState->markProcessed($update->updateId, $receivedAt);
                 } catch (Throwable $e) {
                     $this->logger->error('Failed to process Telegram update; polling stopped without advancing its offset', [
                         'offset' => $offset,
