@@ -13,7 +13,7 @@ runs:
                 digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' docker.io/library/postgres:18-alpine)"
                 echo "digest=${digest#sha256:}" >> "$GITHUB_OUTPUT"
 
-        -   uses: actions/cache@v4
+        -   uses: actions/cache@v6.1.0
             id: postgres-image-cache
             with:
                 path: /tmp/postgres-image.tar

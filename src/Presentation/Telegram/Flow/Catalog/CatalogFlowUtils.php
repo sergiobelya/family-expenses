@@ -75,6 +75,11 @@ final readonly class CatalogFlowUtils
         return $this->messageBusDispatcher->dispatchCommand($command);
     }
 
+    public function runQuery(object $query): mixed
+    {
+        return $this->messageBusDispatcher->dispatchQuery($query);
+    }
+
     /**
      * @param array<string, mixed> $data
      */

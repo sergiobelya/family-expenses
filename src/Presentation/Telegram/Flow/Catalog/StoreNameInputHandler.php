@@ -4,14 +4,14 @@ namespace App\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\CreateStoreCommand;
 use App\Catalog\Application\Command\RenameStoreCommand;
-use App\Catalog\Application\Query\CatalogSearchInterface;
+use App\Catalog\Application\Query\FindStoreNameConflictQuery;
+use App\Catalog\Application\Query\SearchStoresQuery;
+use App\Catalog\Application\Query\StoreNameConflict;
 use App\Catalog\Domain\Entity\Store;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
 use App\Catalog\Domain\Exception\CatalogNameConflictException;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Catalog\Domain\ValueObject\CatalogName;
 use App\Core\Domain\Exception\InvalidValueException;
-use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -24,8 +24,6 @@ final class StoreNameInputHandler
 {
     public function __construct(
         private CatalogFlowUtils $utils,
-        private CatalogRepositoryInterface $catalog,
-        private CatalogSearchInterface $search,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
         private string $listCallback,
     ) {}
@@ -53,21 +51,27 @@ final class StoreNameInputHandler
         }
 
         $familyId = $context->activeFamily->getId();
-        $conflict = $this->findConflictingStore($familyId, $name, $data);
+        $conflict = $this->findConflictingStore($context, $name, $data);
         if ($conflict !== null) {
             $this->renderHardConflict(
                 $context,
                 $data,
                 $name->getValue(),
-                $conflict['name'],
-                $conflict['id'],
+                $conflict->name,
+                $conflict->storeId->toUuid(),
             );
             return;
         }
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         $storeId = $id === null ? null : new StoreId($id);
-        $matches = $similarityConfirmed ? [] : array_filter(
-            $this->search->stores($familyId, $name->getValue()),
+        /** @var Store[] $searchResults */
+        $searchResults = $similarityConfirmed ? [] : $this->utils->runQuery(new SearchStoresQuery(
+            $familyId,
+            $context->user->getId(),
+            $name->getValue(),
+        ));
+        $matches = array_filter(
+            $searchResults,
             fn(Store $store): bool => $store->getDedupeKey() !== $name->getDedupeKey()
                 && ($storeId === null || !$store->getId()->equals($storeId)),
         );
@@ -102,24 +106,24 @@ final class StoreNameInputHandler
         $this->save($context, $data, $renderList, $renderDetails);
     }
 
-    /** @param array<string, mixed> $data
-     * @return array{name: string, id: Uuid}|null */
+    /** @param array<string, mixed> $data */
     private function findConflictingStore(
-        FamilyId $familyId,
+        TelegramFamilyMemberContext $context,
         CatalogName $name,
         array $data,
-    ): ?array {
+    ): ?StoreNameConflict {
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         $storeId = $id === null ? null : new StoreId($id);
-        $conflict = $this->catalog->findStoreByDedupeKey($familyId, $name->getDedupeKey(), $storeId);
-        if ($conflict !== null) {
-            return ['name' => (string) $conflict->getName(), 'id' => $conflict->getId()->toUuid()];
-        }
-        $alias = $this->catalog->findStoreAliasByDedupeKey($familyId, $name->getDedupeKey());
-        if ($alias !== null) {
-            return ['name' => (string) $alias->getName(), 'id' => $alias->getStoreId()->toUuid()];
-        }
-        return null;
+
+        /** @var StoreNameConflict|null $conflict */
+        $conflict = $this->utils->runQuery(new FindStoreNameConflictQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $name->getValue(),
+            $storeId,
+        ));
+
+        return $conflict;
     }
 
     /**

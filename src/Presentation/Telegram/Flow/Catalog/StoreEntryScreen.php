@@ -3,11 +3,15 @@
 namespace App\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\DeleteStoreCommand;
-use App\Catalog\Application\Query\CatalogSearchInterface;
+use App\Catalog\Application\Query\GetStoreQuery;
+use App\Catalog\Application\Query\ListCategoriesQuery;
+use App\Catalog\Application\Query\ListStoreAliasesQuery;
+use App\Catalog\Application\Query\ListStoresQuery;
+use App\Catalog\Application\Query\SearchStoresQuery;
+use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
+use App\Catalog\Domain\Entity\StoreAlias;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
-use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -21,14 +25,10 @@ final class StoreEntryScreen implements CatalogEntryScreen
 
     public function __construct(
         private CatalogFlowUtils $utils,
-        private CatalogRepositoryInterface $catalog,
-        private CatalogSearchInterface $search,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {
         $this->nameInput = new StoreNameInputHandler(
             $this->utils,
-            $this->catalog,
-            $this->search,
             $this->exceptionToTranslation,
             $this->getListCallback(),
         );
@@ -39,12 +39,14 @@ final class StoreEntryScreen implements CatalogEntryScreen
     {
         $familyId = $context->activeFamily->getId();
         $state = $this->utils->getState($context);
-        $entries = $this->catalog->findStores($familyId);
+        /** @var Store[] $allEntries */
+        $allEntries = $this->utils->runQuery(new ListStoresQuery($familyId, $context->user->getId()));
+        $total = count($allEntries);
         $start = $page * CatalogFlowUtils::PAGE_SIZE;
-        $entries = array_slice($entries, $start, CatalogFlowUtils::PAGE_SIZE);
+        $entries = array_slice($allEntries, $start, CatalogFlowUtils::PAGE_SIZE);
 
         $text = $this->buildListText($context, $entries, $notice);
-        $keyboard = $this->buildListKeyboard($entries, $page, $start, $familyId);
+        $keyboard = $this->buildListKeyboard($entries, $page, $start, $total);
 
         $this->utils->setState($this->utils->newState($context, 'list', ['type' => 'store', 'page' => $page]));
         $this->utils->render($context, $text, $keyboard, $state);
@@ -63,7 +65,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
         if ($entries === []) {
             $text .= "\n\n" . $this->utils->trans('catalog.stores_empty');
         } else {
-            $categories = $this->buildCategoryMap($context->activeFamily->getId());
+            $categories = $this->buildCategoryMap($context);
             foreach ($entries as $entry) {
                 $text .= "\n• " . $this->utils->escape((string) $entry->getName());
                 if ($entry->getDefaultCategoryId() !== null) {
@@ -80,12 +82,24 @@ final class StoreEntryScreen implements CatalogEntryScreen
     /**
      * @return array<string, string>
      */
-    private function buildCategoryMap(FamilyId $familyId): array
+    private function buildCategoryMap(TelegramFamilyMemberContext $context): array
     {
         $categories = [];
-        foreach ($this->catalog->findCategories($familyId) as $category) {
+        foreach ($this->listCategories($context) as $category) {
             $categories[(string) $category->getId()] = (string) $category->getName();
         }
+        return $categories;
+    }
+
+    /** @return Category[] */
+    private function listCategories(TelegramFamilyMemberContext $context): array
+    {
+        /** @var Category[] $categories */
+        $categories = $this->utils->runQuery(new ListCategoriesQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+        ));
+
         return $categories;
     }
 
@@ -93,7 +107,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
      * @param Store[] $entries
      * @return array<string, mixed>
      */
-    private function buildListKeyboard(array $entries, int $page, int $start, FamilyId $familyId): array
+    private function buildListKeyboard(array $entries, int $page, int $start, int $total): array
     {
         $builder = new InlineKeyboardBuilder();
         $builder->button(
@@ -112,7 +126,6 @@ final class StoreEntryScreen implements CatalogEntryScreen
         if ($page > 0) {
             $builder->button($this->utils->trans('selector.previous'), sprintf('%sstore:%d', CallbackActions::CATALOG_PAGE_PREFIX, $page - 1));
         }
-        $total = count($this->catalog->findStores($familyId));
         if ($start + CatalogFlowUtils::PAGE_SIZE < $total) {
             $builder->button($this->utils->trans('selector.next'), sprintf('%sstore:%d', CallbackActions::CATALOG_PAGE_PREFIX, $page + 1));
         }
@@ -128,18 +141,24 @@ final class StoreEntryScreen implements CatalogEntryScreen
         $familyId = $context->activeFamily->getId();
         $state = $this->utils->getState($context);
         $returnContext = $state?->data['expense_return_context'] ?? null;
-        $entry = $this->catalog->findStore($familyId, new StoreId($id));
+        $entry = $this->getStore($context, new StoreId($id));
         if ($entry === null) {
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
         }
-        $categories = $this->buildCategoryMap($familyId);
+        $categories = $this->buildCategoryMap($context);
         $default = $entry->getDefaultCategoryId() === null
             ? $this->utils->trans('catalog.none')
             : $this->utils->escape($categories[(string) $entry->getDefaultCategoryId()] ?? $this->utils->trans('catalog.unavailable'));
+        /** @var StoreAlias[] $storeAliases */
+        $storeAliases = $this->utils->runQuery(new ListStoreAliasesQuery(
+            $familyId,
+            $context->user->getId(),
+            new StoreId($id),
+        ));
         $aliases = array_map(
-            fn($alias): string => $this->utils->escape((string) $alias->getName()),
-            $this->catalog->findStoreAliases($familyId, new StoreId($id)),
+            fn(StoreAlias $alias): string => $this->utils->escape((string) $alias->getName()),
+            $storeAliases,
         );
         $text = '<b>' . $this->utils->escape((string) $entry->getName()) . '</b>' . "\n"
             . $this->utils->trans('catalog.default_category') . ': ' . $default . "\n"
@@ -168,7 +187,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function renderDeleteConfirmation(TelegramFamilyMemberContext $context, Uuid $id): void
     {
-        $entry = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($id));
+        $entry = $this->getStore($context, new StoreId($id));
         if ($entry === null) {
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
@@ -212,7 +231,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     ): void {
         $value = $prefill ?? '';
         if ($id !== null) {
-            $entry = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($id));
+            $entry = $this->getStore($context, new StoreId($id));
             if ($entry === null) {
                 $this->renderList($context, 0, 'catalog.unavailable');
                 return;
@@ -278,8 +297,25 @@ final class StoreEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function searchAndRender(TelegramFamilyMemberContext $context, string $query): void
     {
-        $results = $this->search->stores($context->activeFamily->getId(), $query);
+        /** @var Store[] $results */
+        $results = $this->utils->runQuery(new SearchStoresQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $query,
+        ));
         $this->renderSearchResults($context, $query, $results);
+    }
+
+    private function getStore(TelegramFamilyMemberContext $context, StoreId $storeId): ?Store
+    {
+        /** @var Store|null $store */
+        $store = $this->utils->runQuery(new GetStoreQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $storeId,
+        ));
+
+        return $store;
     }
 
     /**

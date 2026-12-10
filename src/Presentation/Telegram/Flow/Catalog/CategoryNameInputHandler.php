@@ -4,17 +4,17 @@ namespace App\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\CreateCategoryCommand;
 use App\Catalog\Application\Command\RenameCategoryCommand;
-use App\Catalog\Application\Query\CatalogSearchInterface;
+use App\Catalog\Application\Query\CategoryNameConflict;
+use App\Catalog\Application\Query\FindCategoryNameConflictQuery;
+use App\Catalog\Application\Query\SearchCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
-use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
 use App\Catalog\Domain\Exception\CatalogNameConflictException;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Catalog\Domain\ValueObject\CatalogName;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CategoryId;
-use App\Core\Domain\ValueObject\FamilyId;
 use App\Presentation\Telegram\CallbackActions;
+use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
@@ -25,8 +25,6 @@ final class CategoryNameInputHandler
 {
     public function __construct(
         private CatalogFlowUtils $utils,
-        private CatalogRepositoryInterface $catalog,
-        private CatalogSearchInterface $search,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
         private string $listCallback,
     ) {}
@@ -55,21 +53,27 @@ final class CategoryNameInputHandler
         }
 
         $familyId = $context->activeFamily->getId();
-        $conflict = $this->findConflictingCategory($familyId, $name, $data);
+        $conflict = $this->findConflictingCategory($context, $name, $data);
         if ($conflict !== null) {
             $this->renderHardConflict(
                 $context,
                 $data,
                 $name->getValue(),
-                $conflict['name'],
-                $conflict['id'],
+                $conflict->name,
+                $conflict->categoryId->toUuid(),
             );
             return;
         }
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         $categoryId = $id === null ? null : new CategoryId($id);
-        $matches = $similarityConfirmed ? [] : array_filter(
-            $this->search->categories($familyId, $name->getValue()),
+        /** @var Category[] $searchResults */
+        $searchResults = $similarityConfirmed ? [] : $this->utils->runQuery(new SearchCategoriesQuery(
+            $familyId,
+            $context->user->getId(),
+            $name->getValue(),
+        ));
+        $matches = array_filter(
+            $searchResults,
             fn(Category $category): bool => $category->getDedupeKey() !== $name->getDedupeKey()
                 && ($categoryId === null || !$category->getId()->equals($categoryId)),
         );
@@ -104,22 +108,24 @@ final class CategoryNameInputHandler
         $this->save($context, $data, $returnStoreId, $renderList, $renderDetails);
     }
 
-    /**
-     * @param array<string, mixed> $data
-     * @return array{name: string, id: Uuid}|null
-     */
+    /** @param array<string, mixed> $data */
     private function findConflictingCategory(
-        FamilyId $familyId,
+        TelegramFamilyMemberContext $context,
         CatalogName $name,
         array $data,
-    ): ?array {
+    ): ?CategoryNameConflict {
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         $categoryId = $id === null ? null : new CategoryId($id);
-        $conflict = $this->catalog->findCategoryByDedupeKey($familyId, $name->getDedupeKey(), $categoryId);
-        if ($conflict !== null) {
-            return ['name' => (string) $conflict->getName(), 'id' => $conflict->getId()->toUuid()];
-        }
-        return null;
+
+        /** @var CategoryNameConflict|null $conflict */
+        $conflict = $this->utils->runQuery(new FindCategoryNameConflictQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $name->getValue(),
+            $categoryId,
+        ));
+
+        return $conflict;
     }
 
     /**

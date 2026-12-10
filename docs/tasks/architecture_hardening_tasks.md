@@ -81,7 +81,7 @@ Small changes that remove a security gap and a real silent-outage risk without c
 
 Tasks for replacing direct business-repository access in Presentation and for settling shared types and module boundaries.
 
-- [ ] **AH-05 — Move Catalog flows behind Application use cases** · Priority: P2 · Estimate: 500–900 lines
+- [x] **AH-05 — Move Catalog flows behind Application use cases** · Priority: P2 · Estimate: 500–900 lines
   - Replace direct Catalog business-repository access in Telegram Presentation with Application queries and commands: store/category listing and updates, aliases, default categories, and name-input flows (including `StoreEntryScreen`, `CategoryEntryScreen`, and related handlers).
   - Keep authorization, family scoping, and mutation rules in Application; reuse existing queries and commands where suitable and add missing use cases rather than moving logic into Presentation.
   - Test the affected flows and use cases, including cross-family access rejection. Remove the corresponding AH-10 baseline entries.

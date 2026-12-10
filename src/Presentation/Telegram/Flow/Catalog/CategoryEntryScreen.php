@@ -3,12 +3,12 @@
 namespace App\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\DeleteCategoryCommand;
-use App\Catalog\Application\Query\CatalogSearchInterface;
+use App\Catalog\Application\Query\GetCategoryQuery;
+use App\Catalog\Application\Query\ListCategoriesQuery;
+use App\Catalog\Application\Query\SearchCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Core\Domain\ValueObject\CategoryId;
-use App\Core\Domain\ValueObject\FamilyId;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnContext;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -22,14 +22,10 @@ final class CategoryEntryScreen implements CatalogEntryScreen
 
     public function __construct(
         private CatalogFlowUtils $utils,
-        private CatalogRepositoryInterface $catalog,
-        private CatalogSearchInterface $search,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {
         $this->nameInput = new CategoryNameInputHandler(
             $this->utils,
-            $this->catalog,
-            $this->search,
             $this->exceptionToTranslation,
             $this->getListCallback(),
         );
@@ -40,12 +36,14 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     {
         $familyId = $context->activeFamily->getId();
         $state = $this->utils->getState($context);
-        $entries = $this->catalog->findCategories($familyId);
+        /** @var Category[] $allEntries */
+        $allEntries = $this->utils->runQuery(new ListCategoriesQuery($familyId, $context->user->getId()));
+        $total = count($allEntries);
         $start = $page * CatalogFlowUtils::PAGE_SIZE;
-        $entries = array_slice($entries, $start, CatalogFlowUtils::PAGE_SIZE);
+        $entries = array_slice($allEntries, $start, CatalogFlowUtils::PAGE_SIZE);
 
         $text = $this->buildListText($context, $entries, $notice);
-        $keyboard = $this->buildListKeyboard($entries, $page, $start, $familyId);
+        $keyboard = $this->buildListKeyboard($entries, $page, $start, $total);
 
         $this->utils->setState($this->utils->newState($context, 'list', ['type' => 'category', 'page' => $page]));
         $this->utils->render($context, $text, $keyboard, $state);
@@ -75,7 +73,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
      * @param Category[] $entries
      * @return array<string, mixed>
      */
-    private function buildListKeyboard(array $entries, int $page, int $start, FamilyId $familyId): array
+    private function buildListKeyboard(array $entries, int $page, int $start, int $total): array
     {
         $builder = new InlineKeyboardBuilder();
         $builder->button(
@@ -94,7 +92,6 @@ final class CategoryEntryScreen implements CatalogEntryScreen
         if ($page > 0) {
             $builder->button($this->utils->trans('selector.previous'), sprintf('%scategory:%d', CallbackActions::CATALOG_PAGE_PREFIX, $page - 1));
         }
-        $total = count($this->catalog->findCategories($familyId));
         if ($start + CatalogFlowUtils::PAGE_SIZE < $total) {
             $builder->button($this->utils->trans('selector.next'), sprintf('%scategory:%d', CallbackActions::CATALOG_PAGE_PREFIX, $page + 1));
         }
@@ -107,7 +104,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function renderDetails(TelegramFamilyMemberContext $context, Uuid $id, ?string $notice = null): void
     {
-        $entry = $this->catalog->findCategory($context->activeFamily->getId(), new CategoryId($id));
+        $entry = $this->getCategory($context, new CategoryId($id));
         if ($entry === null) {
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
@@ -127,7 +124,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function renderDeleteConfirmation(TelegramFamilyMemberContext $context, Uuid $id): void
     {
-        $entry = $this->catalog->findCategory($context->activeFamily->getId(), new CategoryId($id));
+        $entry = $this->getCategory($context, new CategoryId($id));
         if ($entry === null) {
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
@@ -196,7 +193,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     ): void {
         $value = $prefill ?? '';
         if ($id !== null) {
-            $entry = $this->catalog->findCategory($context->activeFamily->getId(), new CategoryId($id));
+            $entry = $this->getCategory($context, new CategoryId($id));
             if ($entry === null) {
                 $this->renderList($context, 0, 'catalog.unavailable');
                 return;
@@ -260,8 +257,25 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function searchAndRender(TelegramFamilyMemberContext $context, string $query): void
     {
-        $results = $this->search->categories($context->activeFamily->getId(), $query);
+        /** @var Category[] $results */
+        $results = $this->utils->runQuery(new SearchCategoriesQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $query,
+        ));
         $this->renderSearchResults($context, $query, $results);
+    }
+
+    private function getCategory(TelegramFamilyMemberContext $context, CategoryId $categoryId): ?Category
+    {
+        /** @var Category|null $category */
+        $category = $this->utils->runQuery(new GetCategoryQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $categoryId,
+        ));
+
+        return $category;
     }
 
     /**

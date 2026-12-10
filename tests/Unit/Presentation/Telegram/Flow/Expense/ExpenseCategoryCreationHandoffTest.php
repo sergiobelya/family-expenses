@@ -2,8 +2,6 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
-use App\Catalog\Application\Query\CatalogSearchInterface;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
@@ -119,8 +117,6 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
 
         return new CategoryEntryScreen(
             $utils,
-            $this->createMock(CatalogRepositoryInterface::class),
-            $this->createMock(CatalogSearchInterface::class),
             new MapExceptionToTranslatableMessage([]),
         );
     }
