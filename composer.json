@@ -20,7 +20,7 @@
         "doctrine/orm": "^3.3",
         "moneyphp/money": "^4.9",
         "monolog/monolog": "^3.12",
-        "predis/predis": "^2.2",
+        "predis/predis": "^3.7.1",
         "symfony/amqp-messenger": "^7.4",
         "symfony/console": "^7.4",
         "symfony/doctrine-messenger": "^7.4",

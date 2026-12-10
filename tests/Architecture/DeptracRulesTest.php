@@ -29,6 +29,8 @@ final class DeptracRulesTest extends TestCase
         fclose($pipes[1]);
         fclose($pipes[2]);
         $status = proc_close($process);
+        self::assertIsString($output);
+        self::assertIsString($errorOutput);
         $report = $output . $errorOutput;
 
         self::assertNotSame(0, $status, $report);

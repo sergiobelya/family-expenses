@@ -131,13 +131,13 @@ final class ArchitectureBaseline
         return $errors;
     }
 
-    /** @param array{rule: string, source: string, target: string} $entry */
+    /** @param array{rule: string, source: string, target: string, ...<string, string>} $entry */
     public static function key(array $entry): string
     {
         return implode("\0", [$entry['rule'], $entry['source'], $entry['target']]);
     }
 
-    /** @param array{source: string, target: string} $dependency */
+    /** @param array{source: string, target: string, ...<string, string>} $dependency */
     private static function dependencyKey(array $dependency): string
     {
         return implode("\0", [$dependency['source'], $dependency['target']]);
