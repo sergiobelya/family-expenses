@@ -56,7 +56,7 @@ Tasks that make the boundary work verifiable and keep it from regressing.
 
 Small changes that remove a security gap and a real silent-outage risk without concurrency machinery.
 
-- [ ] **AH-01 — Fail-closed webhook authentication** · Priority: P1 · Estimate: 100–250 lines
+- [x] **AH-01 — Fail-closed webhook authentication** · Priority: P1 · Estimate: 100–250 lines
   - The webhook controller rejects every request while the configured secret is empty, regardless of delivery mode. Long-polling does not use the controller and stays usable without the secret.
   - Keep the committed `.env` value empty (move the example to documentation), so a missing deployment value can never fall back to a publicly known secret. Real values come from `.env.local` now and from container environment variables once deployment is set up; note this in the setup docs.
   - Reject missing, empty, or mismatched request tokens with a constant-time comparison. Never log the configured secret or the received token.

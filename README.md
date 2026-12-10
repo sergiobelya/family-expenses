@@ -4,7 +4,16 @@
 
 Requirements: Docker Desktop (or Docker Engine) with the Compose plugin.
 
-1. Create `.env.local` in the project root if it does not exist, then set `TELEGRAM_BOT_TOKEN` to the token from BotFather. Keep the token secret; do not commit it or share it. The bot username and webhook secret can also be set there.
+1. Create `.env.local` in the project root if it does not exist, then set `TELEGRAM_BOT_TOKEN` to the token from BotFather. Keep the token secret; do not commit it or share it. The bot username can also be set there. Long polling receives updates through the Telegram Bot API using `TELEGRAM_BOT_TOKEN` and does not use a webhook secret. `TELEGRAM_WEBHOOK_SECRET` is only required for webhook mode; webhook requests are rejected until a non-empty value is configured.
+
+   For local webhook testing, set a randomly generated secret in `.env.local` and use the same value as Telegram's `secret_token` when registering the webhook:
+
+   ```dotenv
+   TELEGRAM_WEBHOOK_SECRET='replace-with-a-random-secret'
+   ```
+
+   The committed `.env` intentionally keeps this value empty. When deployment is configured, supply the real value through the container environment rather than a committed file or image.
+
 2. Start the supporting services:
 
    ```bash
