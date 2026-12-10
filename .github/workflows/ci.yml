@@ -71,6 +71,9 @@ jobs:
             -   uses: actions/checkout@v7
             -   uses: ./.github/actions/setup-php-app
 
+            -   name: Warm Symfony container for PHPStan
+                run: docker compose run --rm -T php-app bin/console cache:warmup --env=dev
+
             -   name: PHPStan
                 run: docker compose run --rm -T php-app vendor/bin/phpstan analyse --memory-limit 256M --no-progress
 
