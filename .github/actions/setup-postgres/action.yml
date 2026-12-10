@@ -1,0 +1,36 @@
+name: Setup PostgreSQL
+description: Load a digest-pinned PostgreSQL image from the GitHub Actions cache
+
+runs:
+    using: composite
+    steps:
+        -   uses: docker/setup-buildx-action@v4
+
+        -   name: Resolve PostgreSQL image digest
+            id: postgres-image
+            shell: bash
+            run: |
+                digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' docker.io/library/postgres:18-alpine)"
+                echo "digest=${digest#sha256:}" >> "$GITHUB_OUTPUT"
+
+        -   uses: actions/cache@v4
+            id: postgres-image-cache
+            with:
+                path: /tmp/postgres-image.tar
+                key: postgres-${{ runner.os }}-${{ runner.arch }}-${{ steps.postgres-image.outputs.digest }}
+
+        -   name: Pull PostgreSQL image on cache miss
+            if: steps.postgres-image-cache.outputs.cache-hit != 'true'
+            shell: bash
+            env:
+                POSTGRES_IMAGE_DIGEST: ${{ steps.postgres-image.outputs.digest }}
+            run: |
+                image="docker.io/library/postgres:18-alpine@sha256:${POSTGRES_IMAGE_DIGEST}"
+                docker pull "$image"
+                image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+                docker tag "$image_id" postgres:18-alpine
+                docker save --output /tmp/postgres-image.tar postgres:18-alpine
+
+        -   name: Load PostgreSQL image
+            shell: bash
+            run: docker load --input /tmp/postgres-image.tar
