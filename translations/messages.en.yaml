@@ -27,6 +27,8 @@ common:
 selector:
     search: "🔎 Search"
     search_prompt: "Send a name or code to search."
+    search_results: "Matching currencies:"
+    all_currencies: "🌐 Other supported currencies"
     clear_search: "✖️ Clear search"
     no_results: "No matching options. Try another search."
     previous: "⬅️ Previous"

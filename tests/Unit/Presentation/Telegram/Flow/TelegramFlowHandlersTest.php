@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Flow;
 
+use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
@@ -34,6 +35,7 @@ use App\Presentation\Telegram\Flow\FamilyMembersFlowHandler;
 use App\Presentation\Telegram\Flow\FamilyOnboardingFlowHandler;
 use App\Presentation\Telegram\Flow\FamilySelectorFlowHandler;
 use App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsCurrencyStep;
+use App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsCurrencyOptions;
 use App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsNameStep;
 use App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsProviderStep;
 use App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsRenderer;
@@ -53,6 +55,7 @@ use App\Presentation\Telegram\Flow\MainMenuFlowHandler;
 use App\Presentation\Telegram\Flow\SettingsFlowHandler;
 use App\Presentation\Telegram\Flow\SettingsMenuRenderer;
 use App\Presentation\Telegram\Keyboard\ExchangeRateProviderOptions;
+use App\Presentation\Telegram\Keyboard\FamilyCurrencySelectorKeyboard;
 use App\Presentation\Telegram\Keyboard\InlineOptionSelector;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use App\Presentation\Telegram\Keyboard\TimezoneOptions;
@@ -221,6 +224,8 @@ class TelegramFlowHandlersTest extends TestCase
             new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
             $translator,
             $exceptionMapper,
+            new CurrencyCatalog(),
+            new FamilyCurrencySelectorKeyboard($translator),
         );
 
         $user = new User(123456);
@@ -663,6 +668,8 @@ class TelegramFlowHandlersTest extends TestCase
             new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
             $translator,
             $exceptionMapper,
+            new CurrencyCatalog(),
+            new FamilyCurrencySelectorKeyboard($translator),
         );
 
         $context = new TelegramUserContext(new User(123456), 'en', 123456, 111);
@@ -890,6 +897,8 @@ class TelegramFlowHandlersTest extends TestCase
             new TimezoneSelector(new TimezoneOptions(), new InlineOptionSelector(), $translator),
             $translator,
             $exceptionMapper,
+            new CurrencyCatalog(),
+            new FamilyCurrencySelectorKeyboard($translator),
         );
 
         $context = new TelegramUserContext(new User(123456), 'en', 123456, 111);
@@ -988,6 +997,8 @@ class TelegramFlowHandlersTest extends TestCase
                 $messageBus,
                 $translator,
                 $familySettingsRenderer,
+                new FamilySettingsCurrencyOptions(new CurrencyCatalog(), $messageBus),
+                new FamilyCurrencySelectorKeyboard($translator),
             ),
             new FamilySettingsProviderStep(
                 $telegramClient,

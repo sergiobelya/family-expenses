@@ -27,6 +27,8 @@ common:
 selector:
     search: "🔎 Szukaj"
     search_prompt: "Wyślij nazwę lub kod do wyszukania."
+    search_results: "Pasujące waluty:"
+    all_currencies: "🌐 Inne obsługiwane waluty"
     clear_search: "✖️ Wyczyść wyszukiwanie"
     no_results: "Nie znaleziono pasujących opcji. Spróbuj innego zapytania."
     previous: "⬅️ Wstecz"
