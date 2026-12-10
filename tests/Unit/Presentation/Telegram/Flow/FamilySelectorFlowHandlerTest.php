@@ -56,7 +56,10 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBus->expects(self::once())
             ->method('dispatchCommand')
-            ->with(self::isInstanceOf(SwitchActiveFamilyCommand::class));
+            ->with(self::callback(
+                static fn(SwitchActiveFamilyCommand $command): bool => $command->userId->equals($user->getId())
+                    && $command->activeFamilyId?->equals($family->getId()) === true,
+            ));
         $messageBus->expects(self::exactly(2))
             ->method('dispatchQuery')
             ->with(self::isInstanceOf(GetUserFamiliesQuery::class))

@@ -2,6 +2,8 @@
 
 namespace App\Tests\Unit\Application\Identity\Command;
 
+use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Core\Domain\Repository\FamilyMembershipInterface;
 use App\Identity\Application\Command\ChangeUserLanguageCommand;
 use App\Identity\Application\Command\ChangeUserLanguageHandler;
 use App\Identity\Application\Command\EnsureUserExistsCommand;
@@ -67,12 +69,55 @@ class IdentityCommandHandlersTest extends TestCase
         $userRepo = $this->createMock(UserRepositoryInterface::class);
         $userRepo->expects($this->once())->method('findById')->with($user->getId())->willReturn($user);
         $userRepo->expects($this->once())->method('save')->with($user);
+        $familyMembership = $this->createMock(FamilyMembershipInterface::class);
+        $familyMembership->expects(self::once())
+            ->method('isMember')
+            ->with($newFamilyId, $user->getId())
+            ->willReturn(true);
 
-        $handler = new SwitchActiveFamilyHandler($userRepo);
+        $handler = new SwitchActiveFamilyHandler($userRepo, $familyMembership);
         $handler(new SwitchActiveFamilyCommand($user->getId(), $newFamilyId));
 
         $activeFamilyId = $user->getActiveFamilyId();
         self::assertNotNull($activeFamilyId);
         $this->assertTrue($newFamilyId->equals($activeFamilyId));
+    }
+
+    public function testSwitchActiveFamilyRejectsUnauthorizedFamily(): void
+    {
+        $user = new User(123456, 'en');
+        $familyId = FamilyId::generate();
+
+        $userRepo = $this->createMock(UserRepositoryInterface::class);
+        $userRepo->expects(self::once())->method('findById')->with($user->getId())->willReturn($user);
+        $userRepo->expects(self::never())->method('save');
+        $familyMembership = $this->createMock(FamilyMembershipInterface::class);
+        $familyMembership->expects(self::once())
+            ->method('isMember')
+            ->with($familyId, $user->getId())
+            ->willReturn(false);
+
+        $handler = new SwitchActiveFamilyHandler($userRepo, $familyMembership);
+
+        $this->expectException(NotFamilyMemberException::class);
+        $handler(new SwitchActiveFamilyCommand($user->getId(), $familyId));
+    }
+
+    public function testSwitchActiveFamilyCanClearSelection(): void
+    {
+        $oldFamilyId = FamilyId::generate();
+        $user = new User(123456, 'en');
+        $user->switchActiveFamily($oldFamilyId);
+
+        $userRepo = $this->createMock(UserRepositoryInterface::class);
+        $userRepo->expects(self::once())->method('findById')->with($user->getId())->willReturn($user);
+        $userRepo->expects(self::once())->method('save')->with($user);
+        $familyMembership = $this->createMock(FamilyMembershipInterface::class);
+        $familyMembership->expects(self::never())->method('isMember');
+
+        $handler = new SwitchActiveFamilyHandler($userRepo, $familyMembership);
+        $handler(new SwitchActiveFamilyCommand($user->getId(), null));
+
+        self::assertNull($user->getActiveFamilyId());
     }
 }

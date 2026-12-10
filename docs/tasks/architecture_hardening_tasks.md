@@ -87,7 +87,7 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test the affected flows and use cases, including cross-family access rejection. Remove the corresponding AH-10 baseline entries.
   - Depends on: AH-10.
 
-- [ ] **AH-06a — Active family and Identity behind Application** · Priority: P2 · Estimate: 250–350 lines
+- [x] **AH-06a — Active family and Identity behind Application** · Priority: P2 · Estimate: 250–350 lines
   - Replace repository use in `ResolveActiveFamilyForUser`, including the active-family write, with an Application command and query. Keep Presentation responsible only for Telegram context and rendering.
   - Test family selection, active-family persistence, and unauthorized selection. Remove the corresponding baseline entries.
   - Depends on: AH-10.
