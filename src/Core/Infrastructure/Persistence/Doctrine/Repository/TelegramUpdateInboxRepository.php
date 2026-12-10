@@ -36,17 +36,8 @@ readonly class TelegramUpdateInboxRepository
         $this->entityManager->flush();
     }
 
-    public function getNextUpdateOffset(): ?int
+    public function getLatestReceivedUpdate(): ?TelegramUpdateInbox
     {
-        $lastProcessed = $this->entityManager->createQueryBuilder()
-            ->select('inbox.updateId')
-            ->from(TelegramUpdateInbox::class, 'inbox')
-            ->where('inbox.processedAt IS NOT NULL')
-            ->orderBy('inbox.updateId', 'DESC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $lastProcessed === null ? null : (int) $lastProcessed['updateId'] + 1;
+        return $this->repository->findOneBy([], ['receivedAt' => 'DESC', 'updateId' => 'DESC']);
     }
 }
