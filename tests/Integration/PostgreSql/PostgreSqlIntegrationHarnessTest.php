@@ -126,6 +126,7 @@ final class PostgreSqlIntegrationHarnessTest extends PostgreSqlIntegrationTestCa
             },
         );
 
+        ksort($pauses);
         self::assertSame([0 => 'first-worker-resumed', 1 => 'second-worker-ready'], $pauses);
         self::assertSame([0, 1, 0], $releaseOrder);
         self::assertNotSame($results['first']['backend_pid'], $results['second']['backend_pid']);
