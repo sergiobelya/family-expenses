@@ -4,8 +4,8 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow;
 
 use App\Catalog\Application\CatalogAccess;
 use App\Catalog\Application\FamilyCatalogLockInterface;
-use App\Catalog\Application\Query\CatalogSearchInterface;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
+use App\Catalog\Application\Query\GetStoreQuery;
+use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Catalog\Domain\ValueObject\StoreName;
@@ -45,28 +45,28 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class CatalogFlowHandlerTest extends TestCase
 {
     private function createHandler(
-        CatalogRepositoryInterface $repository,
         FamilyMemberRepositoryInterface $members,
         UserInteractionStateRepository $states,
         TelegramApiClientInterface $telegram,
         TranslatorInterface $translator,
         ?CatalogEntryScreen $storeScreen = null,
+        ?callable $queryHandler = null,
     ): CatalogFlowHandler {
         $lock = $this->createMock(FamilyCatalogLockInterface::class);
         $access = new CatalogAccess($members, $lock);
         $exceptionMapper = new MapExceptionToTranslatableMessage([]);
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $commandBus->method('dispatchQuery')->willReturnCallback(
+            $queryHandler ?? static fn(object $query): mixed => null,
+        );
         $optionSelector = new InlineOptionSelector();
-        $search = $this->createMock(CatalogSearchInterface::class);
-        $search->method('stores')->willReturn([]);
-        $search->method('categories')->willReturn([]);
 
         $utils = new CatalogFlowUtils($telegram, $states, $commandBus, $translator);
         $storeScreen ??= $this->createMock(CatalogEntryScreen::class);
         $categoryScreen = $this->createMock(CatalogEntryScreen::class);
-        $realStoreScreen = new StoreEntryScreen($utils, $repository, $search, $exceptionMapper);
-        $aliasScreen = new StoreAliasScreen($utils, $realStoreScreen, $repository, $exceptionMapper);
-        $defaultCategoryScreen = new StoreDefaultCategoryScreen($utils, $realStoreScreen, $repository, $optionSelector);
+        $realStoreScreen = new StoreEntryScreen($utils, $exceptionMapper);
+        $aliasScreen = new StoreAliasScreen($utils, $realStoreScreen, $exceptionMapper);
+        $defaultCategoryScreen = new StoreDefaultCategoryScreen($utils, $realStoreScreen, $optionSelector);
 
         return new CatalogFlowHandler(
             $utils,
@@ -89,7 +89,6 @@ final class CatalogFlowHandlerTest extends TestCase
             CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
-        $repository = $this->createMock(CatalogRepositoryInterface::class);
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())
             ->method('isMember')
@@ -102,7 +101,7 @@ final class CatalogFlowHandlerTest extends TestCase
         $telegram->expects(self::never())->method('sendMessage');
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
-        $handler = $this->createHandler($repository, $members, $states, $telegram, $translator);
+        $handler = $this->createHandler($members, $states, $telegram, $translator);
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
         $update = TelegramUpdate::fromArray([
             'update_id' => 4,
@@ -149,7 +148,6 @@ final class CatalogFlowHandlerTest extends TestCase
             'value' => 'Apteka Galla',
             'message_id' => $stateMessageId,
         ]);
-        $repository = $this->createMock(CatalogRepositoryInterface::class);
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())->method('isMember')->with($family->getId(), $user->getId())->willReturn(true);
         $states = $this->createMock(UserInteractionStateRepository::class);
@@ -169,7 +167,7 @@ final class CatalogFlowHandlerTest extends TestCase
         } else {
             $storeScreen->expects(self::never())->method('processNameInput');
         }
-        $handler = $this->createHandler($repository, $members, $states, $telegram, $translator, $storeScreen);
+        $handler = $this->createHandler($members, $states, $telegram, $translator, $storeScreen);
         $update = TelegramUpdate::fromArray([
             'update_id' => 5,
             'callback_query' => [
@@ -195,15 +193,6 @@ final class CatalogFlowHandlerTest extends TestCase
         $userId = UserId::generate();
         $store = Store::create($family->getId(), StoreName::fromString('Market'), $userId);
         $category = Category::create($family->getId(), 'Groceries', $userId);
-        $repository = $this->createMock(CatalogRepositoryInterface::class);
-        $repository->expects(self::once())
-            ->method('findStore')
-            ->with($family->getId(), $store->getId())
-            ->willReturn($store);
-        $repository->expects(self::once())
-            ->method('findCategories')
-            ->with($family->getId())
-            ->willReturn([$category]);
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())
             ->method('isMember')
@@ -224,7 +213,17 @@ final class CatalogFlowHandlerTest extends TestCase
             });
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
-        $handler = $this->createHandler($repository, $members, $states, $telegram, $translator);
+        $handler = $this->createHandler(
+            $members,
+            $states,
+            $telegram,
+            $translator,
+            queryHandler: static fn(object $query): mixed => match (true) {
+                $query instanceof GetStoreQuery => $store,
+                $query instanceof ListCategoriesQuery => [$category],
+                default => null,
+            },
+        );
         $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
         $update = TelegramUpdate::fromArray([
             'update_id' => 3,
@@ -270,15 +269,6 @@ final class CatalogFlowHandlerTest extends TestCase
             static fn(int $index): Category => Category::create($family->getId(), 'Groceries ' . $index, $userId),
             range(1, 24),
         );
-        $repository = $this->createMock(CatalogRepositoryInterface::class);
-        $repository->expects(self::once())
-            ->method('findStore')
-            ->with($family->getId(), $store->getId())
-            ->willReturn($store);
-        $repository->expects(self::once())
-            ->method('findCategories')
-            ->with($family->getId())
-            ->willReturn($categories);
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())
             ->method('isMember')
@@ -302,7 +292,17 @@ final class CatalogFlowHandlerTest extends TestCase
             ->willReturn(['ok' => true, 'result' => ['message_id' => 10]]);
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
-        $handler = $this->createHandler($repository, $members, $states, $telegram, $translator);
+        $handler = $this->createHandler(
+            $members,
+            $states,
+            $telegram,
+            $translator,
+            queryHandler: static fn(object $query): mixed => match (true) {
+                $query instanceof GetStoreQuery => $store,
+                $query instanceof ListCategoriesQuery => $categories,
+                default => null,
+            },
+        );
         $update = TelegramUpdate::fromArray([
             'update_id' => 6,
             'callback_query' => [
@@ -325,8 +325,6 @@ final class CatalogFlowHandlerTest extends TestCase
             CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
-        $repository = $this->createMock(CatalogRepositoryInterface::class);
-
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())->method('isMember')->with(
             $family->getId(),
@@ -343,17 +341,13 @@ final class CatalogFlowHandlerTest extends TestCase
         $exceptionMapper = new MapExceptionToTranslatableMessage([]);
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
         $optionSelector = new InlineOptionSelector();
-        $search = $this->createMock(CatalogSearchInterface::class);
-        $search->method('stores')->willReturn([]);
-        $search->method('categories')->willReturn([]);
-
         $utils = new CatalogFlowUtils($telegram, $stateRepository, $commandBus, $translator);
         $storeScreen = $this->createMock(CatalogEntryScreen::class);
         $storeScreen->expects(self::once())->method('renderList')->with($this->isInstanceOf(TelegramFamilyMemberContext::class), 0);
         $categoryScreen = $this->createMock(CatalogEntryScreen::class);
-        $realStoreScreen = new StoreEntryScreen($utils, $repository, $search, $exceptionMapper);
-        $aliasScreen = new StoreAliasScreen($utils, $realStoreScreen, $repository, $exceptionMapper);
-        $defaultCategoryScreen = new StoreDefaultCategoryScreen($utils, $realStoreScreen, $repository, $optionSelector);
+        $realStoreScreen = new StoreEntryScreen($utils, $exceptionMapper);
+        $aliasScreen = new StoreAliasScreen($utils, $realStoreScreen, $exceptionMapper);
+        $defaultCategoryScreen = new StoreDefaultCategoryScreen($utils, $realStoreScreen, $optionSelector);
 
         $handler = new CatalogFlowHandler(
             $utils,

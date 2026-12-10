@@ -74,18 +74,6 @@ deptrac:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
-    App\Presentation\Telegram\Flow\Catalog\CategoryEntryScreen:
-      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
-    App\Presentation\Telegram\Flow\Catalog\CategoryNameInputHandler:
-      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
-    App\Presentation\Telegram\Flow\Catalog\StoreAliasScreen:
-      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
-    App\Presentation\Telegram\Flow\Catalog\StoreDefaultCategoryScreen:
-      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
-    App\Presentation\Telegram\Flow\Catalog\StoreEntryScreen:
-      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
-    App\Presentation\Telegram\Flow\Catalog\StoreNameInputHandler:
-      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
     App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDeleteHandler:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
     App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsPresenter:

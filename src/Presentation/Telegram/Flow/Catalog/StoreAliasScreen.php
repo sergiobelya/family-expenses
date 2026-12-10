@@ -4,9 +4,15 @@ namespace App\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\AddStoreAliasCommand;
 use App\Catalog\Application\Command\RenameStoreAliasCommand;
+use App\Catalog\Application\Query\FindStoreNameConflictQuery;
+use App\Catalog\Application\Query\GetStoreAliasQuery;
+use App\Catalog\Application\Query\GetStoreQuery;
+use App\Catalog\Application\Query\ListStoreAliasesQuery;
+use App\Catalog\Application\Query\StoreNameConflict;
+use App\Catalog\Domain\Entity\Store;
+use App\Catalog\Domain\Entity\StoreAlias;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
 use App\Catalog\Domain\Exception\CatalogNameConflictException;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Catalog\Domain\ValueObject\CatalogName;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\StoreAliasId;
@@ -22,7 +28,6 @@ final class StoreAliasScreen
     public function __construct(
         private CatalogFlowUtils $utils,
         private StoreEntryScreen $storeScreen,
-        private CatalogRepositoryInterface $catalog,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
     ) {}
 
@@ -31,12 +36,17 @@ final class StoreAliasScreen
         Uuid $storeId,
         ?string $notice = null,
     ): void {
-        $store = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($storeId));
+        $store = $this->getStore($context, new StoreId($storeId));
         if ($store === null) {
             $this->storeScreen->renderList($context, 0, 'catalog.unavailable');
             return;
         }
-        $aliases = $this->catalog->findStoreAliases($context->activeFamily->getId(), new StoreId($storeId));
+        /** @var StoreAlias[] $aliases */
+        $aliases = $this->utils->runQuery(new ListStoreAliasesQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            new StoreId($storeId),
+        ));
         $text = $this->utils->trans('catalog.aliases_title', ['%{store}' => $this->utils->escape((string) $store->getName())]);
         if ($notice !== null) {
             $text .= "\n\n" . $this->utils->trans($notice);
@@ -58,11 +68,13 @@ final class StoreAliasScreen
         Uuid $storeId,
         Uuid $aliasId,
     ): void {
-        $alias = $this->catalog->findStoreAlias(
+        /** @var StoreAlias|null $alias */
+        $alias = $this->utils->runQuery(new GetStoreAliasQuery(
             $context->activeFamily->getId(),
+            $context->user->getId(),
             new StoreId($storeId),
             new StoreAliasId($aliasId),
-        );
+        ));
         if ($alias !== null) {
             $this->renderAliasDetails($context, $storeId, $aliasId, (string) $alias->getName());
         } else {
@@ -92,11 +104,13 @@ final class StoreAliasScreen
         Uuid $storeId,
         Uuid $aliasId,
     ): void {
-        $alias = $this->catalog->findStoreAlias(
+        /** @var StoreAlias|null $alias */
+        $alias = $this->utils->runQuery(new GetStoreAliasQuery(
             $context->activeFamily->getId(),
+            $context->user->getId(),
             new StoreId($storeId),
             new StoreAliasId($aliasId),
-        );
+        ));
         if ($alias !== null) {
             $this->utils->setState($this->utils->newState($context, 'alias_name', [
                 'store_id' => (string) $storeId,
@@ -118,7 +132,7 @@ final class StoreAliasScreen
 
     public function startAliasInput(TelegramFamilyMemberContext $context, Uuid $storeId): void
     {
-        if ($this->catalog->findStore($context->activeFamily->getId(), new StoreId($storeId)) === null) {
+        if ($this->getStore($context, new StoreId($storeId)) === null) {
             $this->storeScreen->renderList($context, 0, 'catalog.unavailable');
             return;
         }
@@ -147,30 +161,23 @@ final class StoreAliasScreen
         }
         $familyId = $context->activeFamily->getId();
         $storeId = isset($data['store_id']) ? $this->utils->parseUuid((string) $data['store_id']) : null;
-        if ($storeId === null || $this->catalog->findStore($familyId, new StoreId($storeId)) === null) {
+        if ($storeId === null || $this->getStore($context, new StoreId($storeId)) === null) {
             $this->storeScreen->renderList($context, 0, 'catalog.unavailable');
             return;
         }
 
-        $canonical = $this->catalog->findStoreByDedupeKey($familyId, $name->getDedupeKey());
         $aliasId = isset($data['alias_id']) ? $this->utils->parseUuid((string) $data['alias_id']) : null;
-        $existingAlias = $this->catalog->findStoreAliasByDedupeKey(
-            $familyId,
-            $name->getDedupeKey(),
-            $aliasId === null ? null : new StoreAliasId($aliasId),
-        );
-        if ($canonical !== null || $existingAlias !== null) {
-            $existingName = $canonical !== null ? (string) $canonical->getName() : (string) $existingAlias->getName();
-            $conflictingStoreId = $canonical?->getId() ?? $existingAlias?->getStoreId() ?? $storeId;
+        $conflict = $this->findNameConflict($context, $name, $aliasId);
+        if ($conflict !== null) {
             $data['value'] = $name->getValue();
             $this->utils->setState($this->utils->newState($context, 'alias_conflict', $data));
             $builder = new InlineKeyboardBuilder()
-                ->button($this->utils->trans('catalog.open_conflict'), CallbackActions::CATALOG_PREFIX . 'warning:open:' . $conflictingStoreId)->row()
+                ->button($this->utils->trans('catalog.open_conflict'), CallbackActions::CATALOG_PREFIX . 'warning:open:' . $conflict->storeId)->row()
                 ->button($this->utils->trans('catalog.edit_name'), CallbackActions::CATALOG_ALIAS_CONFLICT_EDIT)->row()
                 ->button($this->utils->trans('common.back'), CallbackActions::CATALOG_ALIASES_PREFIX . $storeId);
             $this->utils->render(
                 $context,
-                $this->utils->trans('catalog.alias_conflict', ['%{name}' => $this->utils->escape($existingName)]),
+                $this->utils->trans('catalog.alias_conflict', ['%{name}' => $this->utils->escape($conflict->name)]),
                 $builder->toArray(),
             );
             return;
@@ -205,5 +212,33 @@ final class StoreAliasScreen
             return;
         }
         $this->renderAliases($context, $storeId, 'catalog.alias_saved');
+    }
+
+    private function getStore(TelegramFamilyMemberContext $context, StoreId $storeId): ?Store
+    {
+        /** @var Store|null $store */
+        $store = $this->utils->runQuery(new GetStoreQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $storeId,
+        ));
+
+        return $store;
+    }
+
+    private function findNameConflict(
+        TelegramFamilyMemberContext $context,
+        CatalogName $name,
+        ?Uuid $aliasId,
+    ): ?StoreNameConflict {
+        /** @var StoreNameConflict|null $conflict */
+        $conflict = $this->utils->runQuery(new FindStoreNameConflictQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            $name->getValue(),
+            excludeAliasId: $aliasId === null ? null : new StoreAliasId($aliasId),
+        ));
+
+        return $conflict;
     }
 }

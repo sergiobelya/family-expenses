@@ -2,12 +2,10 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
-use App\Catalog\Application\Query\CatalogSearchInterface;
 use App\Catalog\Application\Query\GetStoreQuery;
 use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Application\Query\SearchStoresQuery;
 use App\Catalog\Domain\Entity\Store;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Catalog\Domain\ValueObject\StoreName;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
@@ -94,7 +92,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $categoryId = CategoryId::generate();
         $store->setDefaultCategory($categoryId, $context->user->getId());
 
-        $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $dispatcher = $this->createQueryDispatcher(static fn(object $query): mixed => match (true) {
             $query instanceof GetStoreQuery => $store,
             $query instanceof GetExpenseStoreQuery => new ExpenseStore(
@@ -113,7 +110,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             ->with(111, 51, self::stringContains('expense.amount.prompt'), self::anything(), self::anything())
             ->willReturn(51);
 
-        $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
+        $step = $this->createStep($context, $telegram, $draftRepository, $dispatcher);
         $callbackData = new ExpenseDraftCallbackData();
         $step->handle(
             $this->callbackUpdate($callbackData->forStore($draft, $store->getId()), 51),
@@ -136,7 +133,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draft->interaction->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->interaction->setCardMessage(51);
 
-        $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $dispatcher = $this->createQueryDispatcher(
             static fn(object $query): mixed => $query instanceof SearchStoresQuery ? [] : null,
         );
@@ -157,7 +153,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             )
             ->willReturn(51);
 
-        $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
+        $step = $this->createStep($context, $telegram, $draftRepository, $dispatcher);
         $step->handle($this->message('  market  '), $context, $draft);
 
         self::assertSame(ExpenseDraftStep::STORE_SEARCH, $draft->interaction->currentStep);
@@ -176,7 +172,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             $context->user->getId(),
         );
 
-        $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $listQueries = 0;
         $dispatcher = $this->createQueryDispatcher(static function (object $query) use (&$listQueries, $store): mixed {
             if ($query instanceof SearchStoresQuery) {
@@ -211,7 +206,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
                 return 51;
             });
 
-        $step = $this->createStep($context, $telegram, $catalog, $draftRepository, $dispatcher);
+        $step = $this->createStep($context, $telegram, $draftRepository, $dispatcher);
         $step->handle($this->message('market'), $context, $draft);
 
         self::assertSame(ExpenseDraftStep::STORE, $draft->interaction->currentStep);
@@ -230,7 +225,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draft->interaction->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->interaction->setCardMessage(51);
 
-        $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $draftRepository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $draftRepository->expects(self::never())->method('save');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -265,7 +259,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             },
         );
 
-        $step = $this->createStep($context, $telegram, $catalog, $draftRepository, translator: $translator);
+        $step = $this->createStep($context, $telegram, $draftRepository, translator: $translator);
         $step->handle($this->message(str_repeat('a', 101)), $context, $draft);
 
         self::assertSame(['%count%' => 100, '%maxLength%' => 100], $translationParameters);
@@ -282,7 +276,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draft->interaction->setCardMessage(51);
         $stateData = null;
 
-        $catalog = $this->createMock(CatalogRepositoryInterface::class);
         $draftRepository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $draftRepository->expects(self::once())->method('save')->with($draft->draft);
         $states = $this->createMock(UserInteractionStateRepository::class);
@@ -300,7 +293,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             ->with(111, self::stringContains('expense.add.draft.paused_for_creation'), self::isType('array'))
             ->willReturn(['ok' => true, 'result' => ['message_id' => 70]]);
 
-        $step = $this->createStep($context, $telegram, $catalog, $draftRepository, states: $states);
+        $step = $this->createStep($context, $telegram, $draftRepository, states: $states);
         $callbackData = new ExpenseDraftCallbackData();
         $step->handle(
             $this->callbackUpdate($callbackData->forDraftSession($draft, 'c'), 51),
@@ -432,7 +425,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
     private function createStep(
         TelegramFamilyMemberContext $context,
         TelegramApiClientInterface $telegram,
-        CatalogRepositoryInterface $catalog,
         ExpenseDraftRepositoryInterface $draftRepository,
         ?MessageBusDispatcherInterface $dispatcher = null,
         ?UserInteractionStateRepository $states = null,
@@ -465,7 +457,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             new MoneyAmountFormatter(),
         );
         $draftCard = new ExpenseDraftCard($screen, new AddExpenseStepRouter([]), $draftService, $interactionRepository, ExpenseSaveScreenFactory::create($screen, $telegram, $translator));
-        $catalogSearch = $this->createMock(CatalogSearchInterface::class);
         $picker = new ExpenseStorePickerScreen($renderer, $callbackData, $dispatcher, $translator);
         $catalogUtils = new CatalogFlowUtils(
             $telegram,
@@ -475,8 +466,6 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         );
         $storeScreen = new StoreEntryScreen(
             $catalogUtils,
-            $catalog,
-            $catalogSearch,
             new MapExceptionToTranslatableMessage([]),
         );
         $handoff = new ExpenseStoreCreationHandoff(

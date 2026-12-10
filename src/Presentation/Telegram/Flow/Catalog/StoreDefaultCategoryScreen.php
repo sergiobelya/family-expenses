@@ -3,8 +3,11 @@
 namespace App\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\SetStoreDefaultCategoryCommand;
+use App\Catalog\Application\Query\GetStoreQuery;
+use App\Catalog\Application\Query\ListCategoriesQuery;
+use App\Catalog\Domain\Entity\Category;
+use App\Catalog\Domain\Entity\Store;
 use App\Catalog\Domain\Exception\CatalogEntryNotFoundException;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
@@ -18,7 +21,6 @@ final class StoreDefaultCategoryScreen
     public function __construct(
         private CatalogFlowUtils $utils,
         private StoreEntryScreen $storeScreen,
-        private CatalogRepositoryInterface $catalog,
         private InlineOptionSelector $optionSelector,
     ) {}
 
@@ -28,13 +30,23 @@ final class StoreDefaultCategoryScreen
         int $page = 0,
         string $query = '',
     ): void {
-        $store = $this->catalog->findStore($context->activeFamily->getId(), new StoreId($storeId));
+        /** @var Store|null $store */
+        $store = $this->utils->runQuery(new GetStoreQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+            new StoreId($storeId),
+        ));
         if ($store === null) {
             $this->storeScreen->renderList($context, 0, 'catalog.unavailable');
             return;
         }
         $options = ['none' => $this->utils->trans('catalog.no_default')];
-        foreach ($this->catalog->findCategories($context->activeFamily->getId()) as $category) {
+        /** @var Category[] $categories */
+        $categories = $this->utils->runQuery(new ListCategoriesQuery(
+            $context->activeFamily->getId(),
+            $context->user->getId(),
+        ));
+        foreach ($categories as $category) {
             $options[(string) $category->getId()] = (string) $category->getName();
         }
         $query = trim($query);

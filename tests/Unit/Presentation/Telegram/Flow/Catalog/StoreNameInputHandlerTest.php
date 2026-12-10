@@ -4,10 +4,8 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Catalog;
 
 use App\Catalog\Application\Command\CreateStoreCommand;
 use App\Catalog\Application\Command\RenameStoreCommand;
-use App\Catalog\Application\Query\CatalogSearchInterface;
+use App\Catalog\Application\Query\FindStoreNameConflictQuery;
 use App\Catalog\Domain\Entity\Store;
-use App\Catalog\Domain\Repository\CatalogRepositoryInterface;
-use App\Catalog\Domain\ValueObject\CatalogName;
 use App\Catalog\Domain\ValueObject\StoreName;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
@@ -51,26 +49,19 @@ final class StoreNameInputHandlerTest extends TestCase
             $family,
         );
         $name = 'Apteka Galla';
-        $nameValue = CatalogName::fromString($name);
         $storeId = Store::create($family->getId(), StoreName::fromString('Old name'), $user->getId())->getId();
-        $similarStore = Store::create(
-            $family->getId(),
-            StoreName::fromString('Apteka Galla Market'),
-            $user->getId(),
-        );
-        $catalog = $this->createMock(CatalogRepositoryInterface::class);
-        $catalog->expects(self::once())
-            ->method('findStoreByDedupeKey')
-            ->with($family->getId(), $nameValue->getDedupeKey(), $operation === 'rename' ? $storeId : null)
-            ->willReturn(null);
-        $catalog->expects(self::once())
-            ->method('findStoreAliasByDedupeKey')
-            ->with($family->getId(), $nameValue->getDedupeKey())
-            ->willReturn(null);
-        $search = $this->createMock(CatalogSearchInterface::class);
-        $search->expects(self::never())->method('stores')->willReturn([$similarStore]);
         $savedStore = Store::create($family->getId(), StoreName::fromString($name), $user->getId());
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $commandBus->expects(self::once())
+            ->method('dispatchQuery')
+            ->with(self::callback(static fn(object $query): bool => $query instanceof FindStoreNameConflictQuery
+                && $query->familyId === $family->getId()
+                && $query->requestedByUserId === $user->getId()
+                && $query->name === $name
+                && ($operation === 'rename'
+                    ? (string) $query->excludeStoreId === (string) $storeId
+                    : $query->excludeStoreId === null)))
+            ->willReturn(null);
         $commandClass = $operation === 'rename' ? RenameStoreCommand::class : CreateStoreCommand::class;
         $commandBus->expects(self::once())
             ->method('dispatchCommand')
@@ -85,8 +76,6 @@ final class StoreNameInputHandlerTest extends TestCase
         );
         $handler = new StoreNameInputHandler(
             $utils,
-            $catalog,
-            $search,
             new MapExceptionToTranslatableMessage([]),
             'catalog:list:store',
         );
