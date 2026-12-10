@@ -45,7 +45,7 @@ Tasks that make the boundary work verifiable and keep it from regressing.
   - Run the Deptrac and custom architecture checks in a dedicated CI job. Deptrac enforces dependency-graph rules and its skip-baseline. `bin/check-architecture.php` uses `nikic/php-parser` for Collection semantics and validates task ownership against Deptrac's skip-baseline; run via `composer architecture:deptrac` and `composer architecture:check`. Configurations and baselines are in `config/architecture/`.
   - Depends on: none.
 
-- [ ] **AH-09 — Integration test harness (PostgreSQL)** · Priority: P2 · Estimate: 250–500 lines
+- [x] **AH-09 — Integration test harness (PostgreSQL)** · Priority: P2 · Estimate: 250–500 lines
   - Confirm what already exists, then add only what is missing: a PostgreSQL service in CI, a base test case with per-test database reset, and a few example tests proving the harness works. Keep it separate from the unit suite so unit runs stay fast.
   - PostgreSQL is required as a safety net for the Application-boundary refactors and for AH-06b, which asserts concurrent-join behavior that in-memory doubles cannot prove. Provide helpers to run two operations concurrently on separate connections and to pause an operation at a named point (a barrier or hook), so tests can force exact interleavings.
   - Redis is not added here. The first Phase 2 task that needs it (AH-03) extends the harness.

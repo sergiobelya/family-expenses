@@ -102,6 +102,14 @@ Without the trigger, Xdebug stays inactive and does not pause normal development
 docker compose run --rm php-app vendor/bin/phpunit
 ```
 
+### PostgreSQL integration tests
+```bash
+docker compose up -d --wait postgres
+docker compose run --rm php-app php bin/test-integration.php
+```
+
+The command uses a separate `DATABASE_URL_TEST`, derived from the Compose PostgreSQL credentials and suffixed with `_test`. It validates the exact database suffix before creating the database or running migrations, then starts the separate integration suite. The harness also refuses to reset a database whose name does not end in `_test` and clears its tables before every test. Stop the PostgreSQL service when finished with `docker compose stop postgres`.
+
 ### phpstan
 ```bash
 docker compose run --rm php-app vendor/bin/phpstan analyse --memory-limit 256M

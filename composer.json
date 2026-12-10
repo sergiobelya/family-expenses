@@ -75,6 +75,7 @@
         "architecture:deptrac": "deptrac analyse --config-file=config/architecture/deptrac.php --report-skipped --report-uncovered --fail-on-uncovered --no-progress",
         "lint:style:fixer": "php-cs-fixer check --diff --no-interaction",
         "test": "phpunit",
+        "test:integration": "php bin/test-integration.php",
         "auto-scripts": {
             "cache:clear": "symfony-cmd",
             "assets:install %PUBLIC_DIR%": "symfony-cmd"

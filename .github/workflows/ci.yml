@@ -123,9 +123,23 @@ jobs:
             -   name: PHPUnit
                 run: docker compose run --rm -T php-app vendor/bin/phpunit
 
+    postgres-integration:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            -   uses: actions/checkout@v7
+            -   uses: ./.github/actions/setup-php-app
+
+            -   name: Start PostgreSQL
+                run: docker compose up -d --wait postgres
+
+            -   name: PostgreSQL integration tests
+                run: docker compose run --rm -T php-app composer test:integration
+
     ci:
         if: ${{ always() }}
-        needs: [ static-analysis, psalm, architecture, phpunit ]
+        needs: [ static-analysis, psalm, architecture, phpunit, postgres-integration ]
         runs-on: ubuntu-latest
         steps:
             -   name: All checks passed
