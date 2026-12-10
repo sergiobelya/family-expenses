@@ -25,9 +25,10 @@ Proposed defaults; each is a configuration parameter and should be confirmed bef
 
 Tasks that make the boundary work verifiable and keep it from regressing.
 
-- [ ] **AH-10 — Architecture tests with a shrinking baseline** · Priority: P2 · Estimate: 150–350 lines
-  - Add dependency rules to CI using a tool that fits the existing PHPStan/Psalm setup (for example deptrac, phpat, or PHPStan rules). Rules: Domain depends only on Core and an explicit documented allowlist: `Doctrine\Common\Collections\{Collection, ArrayCollection}`, used only for private ORM-mapped properties of entities and aggregates, and Symfony Uid. No public or protected signature in Domain may expose a Collection type; public contracts use arrays or domain types; Application never imports Infrastructure or Presentation; Presentation never imports business `Domain\Repository` interfaces; contexts depend only on Core, except consumers of the Currency module's published API (see AH-11). Presentation imports of Domain entities are not enforced yet; reconsider after AH-06c.
+- [x] **AH-10 — Architecture tests with a shrinking baseline** · Priority: P2 · Estimate: 150–350 lines
+  - Use Deptrac for dependency-graph rules and the custom analyzer for Doctrine Collection semantics. Rules: Domain depends only on Core and an explicit documented allowlist: `Doctrine\Common\Collections\{Collection, ArrayCollection}`, used only for private ORM-mapped properties of entities and aggregates, and Symfony Uid. No public or protected signature in Domain may expose a Collection type; public contracts use arrays or domain types; Application never imports Infrastructure or Presentation; Presentation never imports business `Domain\Repository` interfaces; contexts depend only on Core, except consumers of the Currency module's published API (see AH-11). Presentation imports of Domain entities are not enforced yet; reconsider after AH-06c.
   - The Collection rule must inspect class members and ORM mapping, not only imports or dependency edges; an import-graph-only tool such as deptrac is insufficient by itself. Public contracts include public and protected method signatures and public and protected properties.
+  - AH-11 introduces the Currency read-contract namespace `App\Currency\Application\ReadModel\`; the cross-context Currency exception is limited to published read contracts under that namespace.
   - Test both sides of the Collection rule with fixtures: a private `Collection` or `ArrayCollection` property mapped by the ORM is allowed; an unmapped property using either type is rejected; and a public or protected method signature or property exposing either type is rejected. The mapping check must use the project's actual ORM metadata or mapping declarations.
   - Baseline format: one committed file with a sorted list of entries without line numbers, so entries survive unrelated edits. Fields: `rule`, `source` (FQCN), `target` (FQCN), `owner`, and for deferred entries `reason` and `revisit`.
   - Owner values: either a task ID matching `AH-<number>[letter]` that exists in this backlog, or the literal `deferred`. A `deferred` entry requires a non-empty `reason` (one sentence on why no task owns it) and a `revisit` value (a task ID or a named review such as `AH-14 readiness review`); non-deferred entries must not carry `reason`.
@@ -41,6 +42,7 @@ Tasks that make the boundary work verifiable and keep it from regressing.
     - Currency → Family: AH-12.
   - A violation matching none of these gets a backlog owner or a `deferred` entry. A task is complete when no baseline entry names its ID; deferred entries never count as owned.
   - Test the rules against deliberately violating fixtures, including the Collection allow/deny cases above, and test the owner validation and stale-entry failure.
+  - Run the Deptrac and custom architecture checks in a dedicated CI job. Deptrac enforces dependency-graph rules and its skip-baseline. `bin/check-architecture.php` uses `nikic/php-parser` for Collection semantics and validates task ownership against Deptrac's skip-baseline; run via `composer architecture:deptrac` and `composer architecture:check`. Configurations and baselines are in `config/architecture/`.
   - Depends on: none.
 
 - [ ] **AH-09 — Integration test harness (PostgreSQL)** · Priority: P2 · Estimate: 250–500 lines
@@ -113,7 +115,7 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Depends on: AH-10.
 
 - [ ] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines
-  - Replace `ExpenseConversionSnapshot`'s use of the `Currency\Domain\Entity\ExchangeRate` entity with a Currency-owned read DTO (identifier, value, rate date, method, provider) published from `Currency\Application`.
+  - Introduce the `Currency\Application\ReadModel\` namespace and replace `ExpenseConversionSnapshot`'s use of the `Currency\Domain\Entity\ExchangeRate` entity with a Currency-owned read DTO (identifier, value, rate date, method, provider) published from it.
   - Test snapshot creation from the DTO and unchanged conversion behavior. Remove the baseline entry.
   - Depends on: AH-07.
 

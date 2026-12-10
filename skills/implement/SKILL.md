@@ -47,7 +47,7 @@ Follow these steps for each task implementation. Repeat the cycle until all crit
 
 ### 3. Write tests for new and changed functionality except for trivial getters/setters and infrastructure (3rd-party, DB) calls.
 
-### 4. Run tests and static analysis
+### 4. Run tests, static analysis, and architecture checks
 
 After implementation, run the following commands:
 
@@ -57,6 +57,8 @@ docker compose run --rm php-app vendor/bin/phpunit
 docker compose run --rm php-app bin/console lint:container
 docker compose run --rm php-app vendor/bin/php-cs-fixer check --diff --no-interaction
 docker compose run --rm php-app vendor/bin/psalm --no-cache
+docker compose run --rm php-app composer architecture:deptrac
+docker compose run --rm php-app php bin/check-architecture.php
 ```
 
 Run PHP-CS-Fixer only in `check` mode; do not run its `fix` command.

@@ -133,6 +133,12 @@ docker compose run --rm php-app bin/console lint:translations --locale=pl
 docker compose run --rm php-app bin/console lint:translations --locale=ru
 ```
 
+### Architecture checks
+```bash
+docker compose run --rm php-app composer architecture:deptrac
+docker compose run --rm php-app php bin/check-architecture.php
+```
+
 ### Security audit
 ```bash
 docker compose run --rm php-app composer audit

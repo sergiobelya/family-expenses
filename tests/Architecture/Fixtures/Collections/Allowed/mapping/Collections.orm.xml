@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Expense\Domain\Entity\AllowedCollectionFixture">
+        <one-to-many field="items" target-entity="stdClass" />
+    </entity>
+    <entity name="App\Expense\Domain\Entity\AllowedArrayCollectionFixture">
+        <one-to-many field="items" target-entity="stdClass" />
+    </entity>
+</doctrine-mapping>
