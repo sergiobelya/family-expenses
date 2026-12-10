@@ -63,6 +63,15 @@ docker compose run --rm php-app php bin/check-architecture.php
 
 Run PHP-CS-Fixer only in `check` mode; do not run its `fix` command.
 
+If changes affect Doctrine XML mappings, entities, or SQL/DBAL queries, also run the PostgreSQL integration suite:
+
+```bash
+docker compose up -d --wait postgres
+docker compose run --rm php-app php bin/test-integration.php
+```
+
+Use this suite when the changed behavior depends on PostgreSQL or Doctrine persistence; it is separate from the unit suite.
+
 If translation files (`translations/messages.*.yaml`) were changed, run:
 
 ```bash

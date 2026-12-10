@@ -102,3 +102,11 @@ Validate each rule at the lowest level that has the data it needs. A rule lives 
 ## 9. Code Style
 - Follow PER Coding Style 3.1.
 - When class or method PHPDoc is necessary, format the block across multiple lines; do not use one-line PHPDoc for class or method descriptions or annotations. This does not apply to inline type annotations such as `@var`, which may be written on one line. Avoid PHPDoc when it is not necessary.
+
+## 10. Integration Tests
+
+- Use real PostgreSQL integration tests only for behavior unit tests cannot prove:
+  - Non-trivial database behavior: raw SQL/DBAL, locking, `ON CONFLICT`, constraints, transactions, concurrency, and queries with meaningful filtering, joins, search, sorting, pagination, or aggregation logic.
+  - One round-trip per aggregate root with custom DBAL types, embeddables, or cascaded collections.
+- Do not integration-test plain EntityManager lookups, trivial EntityManager queries, or trivial QueryBuilder queries.
+- Validate Doctrine mapping metadata once in CI with `doctrine:schema:validate --skip-sync` after migrations. This does not verify physical schema synchronization; read-only cross-context projections excluded with `schema_ignore_classes` must have PostgreSQL tests that load rows written through their owning context.
