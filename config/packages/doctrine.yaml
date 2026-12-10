@@ -3,6 +3,8 @@ doctrine:
         url: '%env(resolve:DATABASE_URL)%'
         profiling_collect_backtrace: '%kernel.debug%'
         use_savepoints: true
+        mapping_types:
+            numeric: exchange_rate_value
         types:
             user_id: App\Core\Infrastructure\Persistence\Doctrine\Type\UserIdType
             family_id: App\Core\Infrastructure\Persistence\Doctrine\Type\FamilyIdType
@@ -35,6 +37,10 @@ doctrine:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
         auto_mapping: true
+        # Catalog owns these tables; the Expense entities are read-only projections.
+        schema_ignore_classes:
+            - App\Expense\Domain\Entity\ExpenseCategory
+            - App\Expense\Domain\Entity\ExpenseStore
         mappings:
             Identity:
                 type: xml
