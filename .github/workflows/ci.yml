@@ -99,6 +99,20 @@ jobs:
             -   name: Psalm
                 run: docker compose run --rm -T php-app vendor/bin/psalm --no-cache --output-format=github
 
+    architecture:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            -   uses: actions/checkout@v7
+            -   uses: ./.github/actions/setup-php-app
+
+            -   name: Deptrac architecture rules
+                run: docker compose run --rm -T php-app composer architecture:deptrac
+
+            -   name: Custom architecture rules
+                run: docker compose run --rm -T php-app composer architecture:check
+
     phpunit:
         needs: build
         runs-on: ubuntu-latest
@@ -111,7 +125,7 @@ jobs:
 
     ci:
         if: ${{ always() }}
-        needs: [ static-analysis, psalm, phpunit ]
+        needs: [ static-analysis, psalm, architecture, phpunit ]
         runs-on: ubuntu-latest
         steps:
             -   name: All checks passed

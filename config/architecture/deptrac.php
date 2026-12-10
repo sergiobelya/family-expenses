@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+use Deptrac\Deptrac\Contract\Config\Collector\ClassLikeConfig;
+use Deptrac\Deptrac\Contract\Config\DeptracConfig;
+use Deptrac\Deptrac\Contract\Config\Layer;
+use Deptrac\Deptrac\Contract\Config\Ruleset;
+
+return static function (DeptracConfig $config): void {
+    $projectRoot = dirname(__DIR__, 2);
+    $contexts = ['Catalog', 'Currency', 'Expense', 'Family', 'Identity', 'Reporting'];
+
+    $coreDomain = Layer::withName('CoreDomain')->collectors(
+        ClassLikeConfig::create('^App\\Core\\Domain\\'),
+    );
+    $coreApplication = Layer::withName('CoreApplication')->collectors(
+        ClassLikeConfig::create('^App\\Core\\Application\\'),
+    );
+    $coreInfrastructure = Layer::withName('CoreInfrastructure')->collectors(
+        ClassLikeConfig::create('^App\\Core\\Infrastructure\\'),
+    );
+    $currencyApi = Layer::withName('CurrencyApplicationApi')->collectors(
+        ClassLikeConfig::create('^App\\Currency\\Application\\ReadModel\\'),
+    );
+    $domainExternalAllowlist = Layer::withName('DomainExternalAllowlist')->collectors(
+        ClassLikeConfig::create('^(?:Doctrine\\Common\\Collections\\(?:Collection|ArrayCollection)|Symfony\\Component\\Uid\\)'),
+    );
+    $phpRuntime = Layer::withName('PhpRuntime')->collectors(
+        ClassLikeConfig::create('^[A-Za-z_][A-Za-z0-9_]*$'),
+    );
+    $external = Layer::withName('External')->collectors(
+        ClassLikeConfig::create('^(?!App\\)(?!Doctrine\\Common\\Collections\\(?:Collection|ArrayCollection)$)(?!Symfony\\Component\\Uid\\)(?=.*\\).+'),
+    );
+    $presentation = Layer::withName('Presentation')->collectors(
+        ClassLikeConfig::create('^App\\Presentation\\'),
+    );
+
+    $contextLayers = [];
+    $layers = [
+        $coreDomain,
+        $coreApplication,
+        $coreInfrastructure,
+        $currencyApi,
+        $domainExternalAllowlist,
+        $phpRuntime,
+        $external,
+        $presentation,
+    ];
+    foreach ($contexts as $context) {
+        $contextLayers[$context] = [
+            'domain' => Layer::withName($context . 'Domain')->collectors(
+                ClassLikeConfig::create('^App\\' . $context . '\\Domain\\(?!Repository\\)'),
+            ),
+            'repository' => Layer::withName($context . 'DomainRepositories')->collectors(
+                ClassLikeConfig::create('^App\\' . $context . '\\Domain\\Repository\\'),
+            ),
+            'application' => Layer::withName($context . 'Application')->collectors(
+                ClassLikeConfig::create($context === 'Currency'
+                    ? '^App\\Currency\\Application\\(?!ReadModel\\)'
+                    : '^App\\' . $context . '\\Application\\'),
+            ),
+            'infrastructure' => Layer::withName($context . 'Infrastructure')->collectors(
+                ClassLikeConfig::create('^App\\' . $context . '\\Infrastructure\\'),
+            ),
+        ];
+        array_push($layers, ...array_values($contextLayers[$context]));
+    }
+
+    $rulesets = [
+        Ruleset::forLayer($coreDomain)->accesses($coreDomain, $domainExternalAllowlist, $phpRuntime),
+        Ruleset::forLayer($coreApplication)->accesses(
+            $coreApplication,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+            $external,
+        ),
+        Ruleset::forLayer($coreInfrastructure)->accesses(
+            $coreInfrastructure,
+            $coreApplication,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+            $external,
+        ),
+        Ruleset::forLayer($currencyApi)->accesses(
+            $currencyApi,
+            $contextLayers['Currency']['application'],
+            $contextLayers['Currency']['domain'],
+            $coreApplication,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+            $external,
+        ),
+    ];
+
+    foreach ($contexts as $context) {
+        $domain = $contextLayers[$context]['domain'];
+        $repository = $contextLayers[$context]['repository'];
+        $application = $contextLayers[$context]['application'];
+        $infrastructure = $contextLayers[$context]['infrastructure'];
+
+        $rulesets[] = Ruleset::forLayer($domain)->accesses(
+            $domain,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+        );
+        $rulesets[] = Ruleset::forLayer($repository)->accesses(
+            $repository,
+            $domain,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+            $external,
+        );
+
+        $applicationAccess = [
+            $application,
+            $repository,
+            $domain,
+            $coreApplication,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+            $external,
+        ];
+        if (in_array($context, ['Expense', 'Reporting'], true)) {
+            $applicationAccess[] = $currencyApi;
+        }
+        $rulesets[] = Ruleset::forLayer($application)->accesses(...$applicationAccess);
+
+        $infrastructureAccess = [
+            $infrastructure,
+            $application,
+            $repository,
+            $domain,
+            $coreInfrastructure,
+            $coreApplication,
+            $coreDomain,
+            $domainExternalAllowlist,
+            $phpRuntime,
+            $external,
+        ];
+        if (in_array($context, ['Expense', 'Reporting'], true)) {
+            $infrastructureAccess[] = $currencyApi;
+        }
+        $rulesets[] = Ruleset::forLayer($infrastructure)->accesses(...$infrastructureAccess);
+    }
+
+    $presentationAccess = [
+        $presentation,
+        $coreApplication,
+        $coreDomain,
+        $currencyApi,
+        $domainExternalAllowlist,
+        $phpRuntime,
+        $external,
+    ];
+    foreach ($contexts as $context) {
+        array_push(
+            $presentationAccess,
+            $contextLayers[$context]['application'],
+            $contextLayers[$context]['domain'],
+        );
+    }
+    $rulesets[] = Ruleset::forLayer($presentation)->accesses(...$presentationAccess);
+
+    $paths = defined('DEPTRAC_PATHS') ? constant('DEPTRAC_PATHS') : [$projectRoot . '/src'];
+    $cachePath = defined('DEPTRAC_CACHE_PATH') ? constant('DEPTRAC_CACHE_PATH') : $projectRoot . '/var/cache/deptrac.php';
+    $config
+        ->paths(...$paths)
+        ->layers(...$layers)
+        ->rulesets(...$rulesets)
+        ->cacheFile($cachePath);
+
+    $baselinePath = defined('DEPTRAC_BASELINE_PATH') ? constant('DEPTRAC_BASELINE_PATH') : __DIR__ . '/deptrac.baseline.yaml';
+    if (is_string($baselinePath) && is_file($baselinePath)) {
+        $config->baseline($baselinePath);
+    }
+};

@@ -38,7 +38,9 @@
         "symfony/yaml": "^7.4"
     },
     "require-dev": {
+        "deptrac/deptrac": "^4.7",
         "friendsofphp/php-cs-fixer": "^3.0",
+        "nikic/php-parser": "^5.9",
         "phpstan/phpstan": "^2.3",
         "phpstan/phpstan-doctrine": "^2.1",
         "phpstan/phpstan-symfony": "^2.1",
@@ -69,6 +71,8 @@
     "scripts": {
         "analyse": "phpstan analyse --memory-limit 256M --no-progress",
         "analyse:psalm": "psalm --no-cache",
+        "architecture:check": "php bin/check-architecture.php",
+        "architecture:deptrac": "deptrac analyse --config-file=config/architecture/deptrac.php --report-skipped --report-uncovered --fail-on-uncovered --no-progress",
         "lint:style:fixer": "php-cs-fixer check --diff --no-interaction",
         "test": "phpunit",
         "auto-scripts": {

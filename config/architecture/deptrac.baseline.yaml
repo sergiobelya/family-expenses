@@ -1,0 +1,232 @@
+deptrac:
+  skip_violations:
+    App\Catalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineCatalogRepository:
+      - App\Family\Domain\Exception\FamilyNotFoundException
+    App\Core\Domain\ValueObject\CurrencyCode:
+      - Money\Currency
+    App\Core\Domain\ValueObject\MoneyAmount:
+      - Money\Money
+    App\Currency\Application\RateResolution\ExchangeRateResolutionService:
+      - App\Family\Domain\Entity\Family
+      - App\Family\Domain\Exception\FamilyNotFoundException
+      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
+      - App\Family\Domain\Repository\FamilyRepositoryInterface
+    App\Currency\Application\RateResolution\ResolveExchangeRateHandler:
+      - App\Family\Domain\Entity\Family
+      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
+      - App\Family\Domain\Repository\FamilyRepositoryInterface
+    App\Expense\Application\Command\AddExpenseHandler:
+      - App\Family\Domain\Exception\FamilyNotFoundException
+      - App\Family\Domain\Repository\FamilyRepositoryInterface
+    App\Expense\Application\Command\EditExpenseHandler:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+      - App\Family\Domain\Exception\FamilyNotFoundException
+      - App\Family\Domain\Repository\FamilyRepositoryInterface
+    App\Expense\Application\ExpenseConversionSnapshot:
+      - App\Currency\Domain\Entity\ExchangeRate
+      - App\Currency\Domain\ValueObject\ExchangeRateId
+      - App\Currency\Domain\ValueObject\ExchangeRateValue
+    App\Expense\Application\Query\ExpenseConversionView:
+      - App\Currency\Domain\ValueObject\ExchangeRateId
+    App\Expense\Domain\Entity\ExpenseConversion:
+      - App\Currency\Domain\ValueObject\ExchangeRateId
+      - App\Currency\Domain\ValueObject\ExchangeRateValue
+    App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository:
+      - App\Currency\Domain\ValueObject\ExchangeRateId
+      - App\Currency\Domain\ValueObject\ExchangeRateValue
+    App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftRepository:
+      - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState
+      - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface
+    App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftSerializer:
+      - App\Presentation\Telegram\Flow\Expense\ExpenseDraftCategoryState
+      - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState
+      - App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep
+    App\Family\Application\Command\CreateFamilyHandler:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+    App\Family\Application\Command\CreateInvitationHandler:
+      - App\Family\Infrastructure\Security\InvitationTokenGenerator
+    App\Family\Application\Command\JoinFamilyByInvitationHandler:
+      - App\Family\Infrastructure\Security\InvitationTokenGenerator
+    App\Family\Application\Command\UpdateFamilySettingsHandler:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+    App\Family\Domain\Entity\Family:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+    App\Family\Domain\Event\FamilyCreated:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+    App\Family\Domain\ValueObject\FamilyExpenseWriteSettings:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+    App\Family\Infrastructure\Persistence\Doctrine\Repository\FamilyRepository:
+      - App\Currency\Domain\ValueObject\ExchangeRateProvider
+    App\Identity\Application\Event\SwitchActiveFamilyOnMemberJoinedHandler:
+      - App\Family\Domain\Event\MemberJoined
+    App\Presentation\Telegram\Console\PollTelegramUpdatesCommand:
+      - App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository
+    App\Presentation\Telegram\Context\ResolveActiveFamilyForUser:
+      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
+      - App\Family\Domain\Repository\FamilyRepositoryInterface
+      - App\Identity\Domain\Repository\UserRepositoryInterface
+    App\Presentation\Telegram\Context\TelegramUserContextResolver:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\CatalogFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\Catalog\CatalogFlowUtils:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\Catalog\CategoryEntryScreen:
+      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
+    App\Presentation\Telegram\Flow\Catalog\CategoryNameInputHandler:
+      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
+    App\Presentation\Telegram\Flow\Catalog\StoreAliasScreen:
+      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
+    App\Presentation\Telegram\Flow\Catalog\StoreDefaultCategoryScreen:
+      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
+    App\Presentation\Telegram\Flow\Catalog\StoreEntryScreen:
+      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
+    App\Presentation\Telegram\Flow\Catalog\StoreNameInputHandler:
+      - App\Catalog\Domain\Repository\CatalogRepositoryInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDeleteHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseDetailsPresenter:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditCallbackHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSaveHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSelectorScreen:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterKeyboard:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFilterOptionValidator:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionState:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionStateRepository:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionStateSerializer:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryPageRenderer:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\AddExpenseFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\Expense\ExpenseAmountScreen:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationHandoff:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturn:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseCategoryCreationReturnHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\Expense\ExpenseCategoryPickerScreen:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseDraftCancelAction:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseDraftSaveAction:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseDraftSaveCommandDispatcher:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseDraftScreen:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseStoreCreationHandoff:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\Expense\ExpenseStorePickerScreen:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseStoreReturn:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\Expense\ExpenseStoreReturnHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\Expense\ExpenseStoreSelectionStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilyCreationWizardHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\FamilyCreation\FamilyConfirmStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\FamilyCreation\FamilyCreationStepInterface:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilyCreation\FamilyCurrencyStep:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilyCreation\FamilyNameStep:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\FamilyCreation\FamilyProviderStep:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilyCreation\FamilyTimezoneStep:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilyInvitationsFlowHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Family\Domain\Repository\InvitationRepositoryInterface
+      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
+    App\Presentation\Telegram\Flow\FamilyInvitations\CreateInvitationStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\FamilyInvitations\ListInvitationScreen:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
+    App\Presentation\Telegram\Flow\FamilyInvitations\RevokeInvitationStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\FamilyInvitations\ViewInvitationStep:
+      - App\Family\Domain\Repository\InvitationRepositoryInterface
+      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
+    App\Presentation\Telegram\Flow\FamilyMembersFlowHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilyOnboardingFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilySelectorFlowHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilySettingsFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsCurrencyOptions:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsCurrencyStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsNameStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsProviderStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsStepInterface:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsTimezoneStep:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\FlowHandlerInterface:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\JoinFamilyFlowHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
+      - App\Family\Domain\Repository\FamilyRepositoryInterface
+      - App\Family\Domain\Repository\InvitationRepositoryInterface
+      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
+      - App\Family\Infrastructure\Security\InvitationTokenGenerator
+    App\Presentation\Telegram\Flow\MainMenuFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
+    App\Presentation\Telegram\Flow\SettingsFlowHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\TelegramUpdateRouter:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\UserContextFlowHandlerInterface:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\TelegramUpdateProcessor:
+      - App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository
