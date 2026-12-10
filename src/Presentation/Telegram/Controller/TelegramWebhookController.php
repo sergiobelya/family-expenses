@@ -24,12 +24,17 @@ final readonly class TelegramWebhookController
 
     public function __invoke(Request $request): Response
     {
-        if ($this->expectedSecret !== null && $this->expectedSecret !== '') {
-            $secretToken = $request->headers->get('X-Telegram-Bot-Api-Secret-Token');
-            if ($secretToken !== $this->expectedSecret) {
-                $this->logger->warning('Rejected Telegram webhook update: invalid secret token');
-                return new JsonResponse(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
-            }
+        $secretToken = $request->headers->get('X-Telegram-Bot-Api-Secret-Token');
+        if (
+            $this->expectedSecret === null
+            || $this->expectedSecret === ''
+            || $secretToken === null
+            || $secretToken === ''
+            || !hash_equals($this->expectedSecret, $secretToken)
+        ) {
+            $this->logger->warning('Rejected Telegram webhook update: invalid secret token', []);
+
+            return new JsonResponse(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
         $content = $request->getContent();
