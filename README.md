@@ -108,7 +108,7 @@ docker compose up -d --wait postgres
 docker compose run --rm php-app php bin/test-integration.php
 ```
 
-The command uses a separate `DATABASE_URL_TEST`, derived from the Compose PostgreSQL credentials and suffixed with `_test`. It validates the exact database suffix before creating the database or running migrations, then starts the separate integration suite. The harness also refuses to reset a database whose name does not end in `_test` and clears its tables before every test. Stop the PostgreSQL service when finished with `docker compose stop postgres`.
+The command uses a separate `DATABASE_URL_TEST`, derived from the Compose PostgreSQL credentials and suffixed with `_test`. It validates the exact database suffix before creating the database or running migrations, validates Doctrine mapping metadata with `doctrine:schema:validate --skip-sync`, then starts the separate integration suite. The schema check does not compare the physical schema with mappings; migrations define the schema, and PostgreSQL integration tests cover critical mappings and queries. The harness also refuses to reset a database whose name does not end in `_test` and clears its tables before every test. Stop the PostgreSQL service when finished with `docker compose stop postgres`.
 
 ### phpstan
 ```bash

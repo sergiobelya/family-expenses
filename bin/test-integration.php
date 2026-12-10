@@ -24,6 +24,7 @@ $environment['APP_ENV'] = 'test';
 $commands = [
     [PHP_BINARY, 'bin/console', 'doctrine:database:create', '--if-not-exists', '--no-interaction', '--env=test'],
     [PHP_BINARY, 'bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--env=test'],
+    [PHP_BINARY, 'bin/console', 'doctrine:schema:validate', '--skip-sync', '--no-interaction', '--env=test'],
     [PHP_BINARY, 'vendor/bin/phpunit', '--configuration=phpunit.integration.xml'],
 ];
 
