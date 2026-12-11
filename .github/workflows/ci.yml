@@ -7,6 +7,7 @@ on:
 
 permissions:
     contents: read
+    pull-requests: read
 
 concurrency:
     group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -16,6 +17,39 @@ env:
     PHP_APP_IMAGE: family-expenses-php-app:ci
 
 jobs:
+    changes:
+        runs-on: ubuntu-latest
+        outputs:
+            postgres: ${{ steps.filter.outputs.postgres }}
+        steps:
+            -   uses: actions/checkout@v7
+                with:
+                    fetch-depth: 0
+
+            -   uses: dorny/paths-filter@v3
+                id: filter
+                with:
+                    base: ${{ github.ref }}
+                    filters: |
+                        postgres:
+                            - 'src/**/Domain/Entity/**'
+                            - 'src/**/Repository/**'
+                            - 'src/**/Doctrine/**'
+                            - '**/*.orm.xml'
+                            - 'migrations/**'
+                            - 'src/**/Infrastructure/Persistence/**'
+                            - 'src/**/Infrastructure/Outbox/**'
+                            - 'tests/Integration/**'
+                            - 'config/packages/doctrine*.yaml'
+                            - 'bin/test-integration.php'
+                            - 'phpunit.integration.xml'
+                            - '.env'
+                            - '.env.test'
+                            - 'compose.yaml'
+                            - 'Dockerfile'
+                            - 'composer.json'
+                            - 'composer.lock'
+
     build:
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -127,7 +161,8 @@ jobs:
                 run: docker compose run --rm -T php-app vendor/bin/phpunit
 
     postgres-integration:
-        needs: build
+        needs: [ build, changes ]
+        if: ${{ needs.changes.outputs.postgres == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
@@ -143,9 +178,27 @@ jobs:
 
     ci:
         if: ${{ always() }}
-        needs: [ static-analysis, psalm, architecture, phpunit, postgres-integration ]
+        needs: [ changes, static-analysis, psalm, architecture, phpunit, postgres-integration ]
         runs-on: ubuntu-latest
         steps:
             -   name: All checks passed
+                env:
+                    CHANGES_RESULT: ${{ needs.changes.result }}
+                    POSTGRES_REQUIRED: ${{ needs.changes.outputs.postgres }}
+                    STATIC_ANALYSIS_RESULT: ${{ needs.static-analysis.result }}
+                    PSALM_RESULT: ${{ needs.psalm.result }}
+                    ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
+                    PHPUNIT_RESULT: ${{ needs.phpunit.result }}
+                    POSTGRES_RESULT: ${{ needs.postgres-integration.result }}
                 run: |
-                    [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false" ]
+                    [ "$CHANGES_RESULT" = "success" ]
+                    [ "$STATIC_ANALYSIS_RESULT" = "success" ]
+                    [ "$PSALM_RESULT" = "success" ]
+                    [ "$ARCHITECTURE_RESULT" = "success" ]
+                    [ "$PHPUNIT_RESULT" = "success" ]
+
+                    if [ "$POSTGRES_REQUIRED" = "true" ]; then
+                        [ "$POSTGRES_RESULT" = "success" ]
+                    else
+                        [ "$POSTGRES_RESULT" = "skipped" ]
+                    fi
