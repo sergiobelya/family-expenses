@@ -3,10 +3,10 @@
 namespace App\Currency\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExchangeRateId;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Entity\ExchangeRate;
-use App\Currency\Domain\ValueObject\ExchangeRateId;
 use App\Currency\Domain\ValueObject\ExchangeRateMethod;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Repository\ExchangeRateRepositoryInterface;
 use App\Currency\Infrastructure\Persistence\Doctrine\ExchangeRateLookupLock;
 use DateTimeImmutable;

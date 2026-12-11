@@ -15,7 +15,7 @@ use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionStatus;
 use App\Currency\Application\RateResolution\ExchangeRateResolver;
 use App\Currency\Domain\Entity\ExchangeRate;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 use LogicException;
 use PHPUnit\Framework\TestCase;

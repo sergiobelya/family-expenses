@@ -4,7 +4,7 @@ namespace App\Currency\Application\Provider;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Currency\Domain\ValueObject\ExchangeRateMethod;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 
 final readonly class ExchangeRateQuote

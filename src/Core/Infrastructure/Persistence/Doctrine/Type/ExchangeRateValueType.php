@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Currency\Infrastructure\Persistence\Doctrine\Type;
+namespace App\Core\Infrastructure\Persistence\Doctrine\Type;
 
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Types\Type;
 use InvalidArgumentException;

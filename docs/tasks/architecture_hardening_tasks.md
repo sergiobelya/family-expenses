@@ -102,7 +102,7 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test authorization and the affected flows; remove the remaining Family/Identity baseline entries.
   - Depends on: AH-06a.
 
-- [ ] **AH-07 — Move shared exchange-rate types to Core** · Priority: P3 · Estimate: 250–500 lines
+- [x] **AH-07 — Move shared exchange-rate types to Core** · Priority: P3 · Estimate: 250–500 lines
   - Move `ExchangeRateValue` and `ExchangeRateId` to `Core`, alongside every other aggregate identifier and `MoneyAmount`/`CurrencyCode`; move their Doctrine types and update `doctrine.yaml`, the Expense and Currency references, mappings, and tests. `ExchangeRateLookupMissId` and all other Currency types stay in `Currency`.
   - Record in [System Design](../system_design.md) that Currency is a shared module (generic subdomain) used by Expense and Reporting, depending only on Core, instead of a standalone feature context.
   - Test value-object invariants and conversion persistence/serialization. Remove the Expense Domain/Infrastructure baseline entries.

@@ -3,9 +3,9 @@
 namespace App\Tests\Unit\Currency\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateMethod;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Infrastructure\Persistence\Doctrine\ExchangeRateLookupLock;
 use App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateRepository;
 use DateTimeImmutable;

@@ -4,9 +4,9 @@ namespace App\Tests\Unit\Expense\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Domain\Entity\ExpenseConversion;
 use App\Expense\Domain\Exception\ExpenseConversionValidationError;
 use App\Expense\Domain\Exception\InvalidExpenseConversionException;

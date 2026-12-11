@@ -15,7 +15,7 @@ use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterfa
 use App\Currency\Application\RateResolution\ResolveExchangeRateMessage;
 use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;

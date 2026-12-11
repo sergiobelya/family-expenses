@@ -38,7 +38,7 @@ use App\Expense\Domain\Repository\StoreRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;

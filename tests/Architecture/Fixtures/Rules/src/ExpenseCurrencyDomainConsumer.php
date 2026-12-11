@@ -2,14 +2,14 @@
 
 namespace App\Expense\Domain\Entity;
 
-use App\Currency\Domain\ValueObject\ExchangeRateId;
+use App\Currency\Domain\ValueObject\ExchangeRateLookupMissId;
 
 final class ExpenseCurrencyDomainConsumerFixture
 {
-    public function __construct(private ExchangeRateId $exchangeRateId) {}
+    public function __construct(private ExchangeRateLookupMissId $exchangeRateLookupMissId) {}
 
-    public function exchangeRateId(): ExchangeRateId
+    public function exchangeRateId(): ExchangeRateLookupMissId
     {
-        return $this->exchangeRateId;
+        return $this->exchangeRateLookupMissId;
     }
 }

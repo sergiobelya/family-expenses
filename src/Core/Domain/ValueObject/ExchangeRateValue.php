@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Currency\Domain\ValueObject;
+namespace App\Core\Domain\ValueObject;
 
-use App\Currency\Domain\Exception\ExchangeRateValidationError;
-use App\Currency\Domain\Exception\InvalidExchangeRateException;
+use App\Core\Domain\Exception\ErrorType;
+use App\Core\Domain\Exception\InvalidValueException;
 use Stringable;
 
 final readonly class ExchangeRateValue implements Stringable
@@ -16,7 +16,7 @@ final readonly class ExchangeRateValue implements Stringable
             preg_match('/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/D', $value) !== 1
             || preg_match('/[1-9]/', $value) !== 1
         ) {
-            throw new InvalidExchangeRateException(ExchangeRateValidationError::INVALID_VALUE);
+            throw new InvalidValueException(ErrorType::EXCHANGE_RATE_VALUE_INVALID);
         }
 
         $this->value = $value;

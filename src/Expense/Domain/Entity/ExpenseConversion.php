@@ -4,10 +4,10 @@ namespace App\Expense\Domain\Entity;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
+use App\Core\Domain\ValueObject\ExchangeRateId;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
-use App\Currency\Domain\ValueObject\ExchangeRateId;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Domain\Exception\ExpenseConversionValidationError;
 use App\Expense\Domain\Exception\InvalidExpenseConversionException;
 use App\Expense\Domain\ValueObject\ExpenseConversionId;

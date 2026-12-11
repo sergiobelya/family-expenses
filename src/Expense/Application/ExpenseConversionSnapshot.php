@@ -3,9 +3,9 @@
 namespace App\Expense\Application;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExchangeRateId;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Entity\ExchangeRate;
-use App\Currency\Domain\ValueObject\ExchangeRateId;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 use DateTimeZone;
