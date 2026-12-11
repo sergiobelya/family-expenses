@@ -125,7 +125,7 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
 
         $this->stateRepository->clear($context->telegramUserId);
         $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             userId: $context->user->getId(),
             timezone: $tz,
         ));
@@ -143,12 +143,12 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
     ): void {
         $selection = $this->timezoneSelector->build(
             callbackPrefix: 'settings:family:timezone',
-            selectedValue: (string) $context->activeFamily->getTimezone(),
+            selectedValue: $context->activeFamily->timezone,
             query: $query,
             page: $page,
             backLabel: $this->translator->trans('common.back'),
             backCallback: CallbackActions::SETTINGS_FAMILY_VIEW,
-            preferredTimezone: (string) $context->activeFamily->getTimezone(),
+            preferredTimezone: $context->activeFamily->timezone,
         );
         $page = $selection['page'];
         $this->stateRepository->set(new UserInteractionState(

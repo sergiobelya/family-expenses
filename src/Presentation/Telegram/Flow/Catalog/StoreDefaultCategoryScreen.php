@@ -32,7 +32,7 @@ final class StoreDefaultCategoryScreen
     ): void {
         /** @var Store|null $store */
         $store = $this->utils->runQuery(new GetStoreQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             new StoreId($storeId),
         ));
@@ -43,7 +43,7 @@ final class StoreDefaultCategoryScreen
         $options = ['none' => $this->utils->trans('catalog.no_default')];
         /** @var Category[] $categories */
         $categories = $this->utils->runQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
         foreach ($categories as $category) {

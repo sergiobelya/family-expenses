@@ -9,6 +9,9 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Family\Application\Query\FamilySummaryView;
+use App\Family\Application\Query\FamilySettingsView;
+use App\Family\Application\Query\GetUserFamilySummariesQuery;
 use App\Family\Application\Query\GetUserFamiliesQuery;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Application\Command\SwitchActiveFamilyCommand;
@@ -62,8 +65,11 @@ final class FamilySelectorFlowHandlerTest extends TestCase
             ));
         $messageBus->expects(self::exactly(2))
             ->method('dispatchQuery')
-            ->with(self::isInstanceOf(GetUserFamiliesQuery::class))
-            ->willReturn([$family]);
+            ->willReturnCallback(fn(object $query): array => match (true) {
+                $query instanceof GetUserFamilySummariesQuery => [FamilySummaryView::fromFamily($family)],
+                $query instanceof GetUserFamiliesQuery => [FamilySettingsView::fromFamily($family)],
+                default => [],
+            });
 
         $draftRepository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $draftRepository->method('find')->willReturn(null);
@@ -121,8 +127,11 @@ final class FamilySelectorFlowHandlerTest extends TestCase
             ->with(self::isInstanceOf(SwitchActiveFamilyCommand::class));
         $messageBus->expects(self::exactly(2))
             ->method('dispatchQuery')
-            ->with(self::isInstanceOf(GetUserFamiliesQuery::class))
-            ->willReturn([$family]);
+            ->willReturnCallback(fn(object $query): array => match (true) {
+                $query instanceof GetUserFamilySummariesQuery => [FamilySummaryView::fromFamily($family)],
+                $query instanceof GetUserFamiliesQuery => [FamilySettingsView::fromFamily($family)],
+                default => [],
+            });
 
         $draftRepository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $draftRepository->method('find')->willReturn(null);

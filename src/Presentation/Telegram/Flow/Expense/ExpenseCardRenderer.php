@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Domain\Entity\ExpenseStore;
-use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use DateTimeImmutable;
@@ -60,7 +60,7 @@ final readonly class ExpenseCardRenderer
      * @param list<ExpenseCategoryAllocationView>|null $allocations
      */
     public function buildCardText(
-        Family $family,
+        FamilySettingsView $family,
         ExpenseDraft $draft,
         ?ExpenseStore $store,
         ?array $allocations,
@@ -70,7 +70,7 @@ final readonly class ExpenseCardRenderer
         bool $preserveAmountPrecision = false,
     ): string {
         $lines = [];
-        $familyName = (string) $family->getName();
+        $familyName = $family->name;
         $lines[] = $this->translator->trans('expense.add.card_header', [
             '%{family_name}' => $this->escape($familyName),
         ]);
@@ -111,7 +111,7 @@ final readonly class ExpenseCardRenderer
         }
 
         // Date line
-        $dateText = $this->formatDate($draft->purchaseDate, (string) $family->getTimezone(), $locale);
+        $dateText = $this->formatDate($draft->purchaseDate, $family->timezone, $locale);
         $lines[] = '📅 ' . $dateText;
         $lines[] = '';
 

@@ -14,6 +14,7 @@ use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -41,7 +42,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
     public function testCreatedCategoryReturnsPausedDraftToReview(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
         $draft = $this->pausedDraft($context, ExpenseDraftStep::CATEGORY, 'category_creation');
         $draft->draft->setAmount('12.50', 'PLN');
         $draft->interaction->setStep(ExpenseDraftStep::CATEGORY, null, 'category_creation');
@@ -82,7 +83,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
         $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
         $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $repository->method('find')->willReturn($draft->draft);
-        $repository->expects(self::once())->method('remove')->with($context->user->getId(), $context->activeFamily->getId());
+        $repository->expects(self::once())->method('remove')->with($context->user->getId(), $context->activeFamily->familyId);
         $authorization = $this->createMock(ExpenseAuthorizationService::class);
         $authorization->method('assertMember');
         $service = new ExpenseDraftService(
@@ -193,7 +194,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
     ): ExpenseCategoryCreationReturnContext {
         return new ExpenseCategoryCreationReturnContext(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->telegramUserId,
             $context->chatId,
             $draft->draft->idempotencyKey,
@@ -213,7 +214,7 @@ final class ExpenseCategoryCreationReturnTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext($userContext, $family);
+        return new TelegramFamilyMemberContext($userContext, FamilySettingsView::fromFamily($family));
     }
 
     private function translator(): Translator

@@ -14,7 +14,7 @@ final readonly class ExpenseHistoryFilterCallbackValidator
         ExpenseHistoryInteractionState $state,
     ): bool {
         if ($update->callbackMessageId === null
-            || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $update->callbackMessageId)) {
+            || !$state->isForCard($context->activeFamily->familyId, $context->chatId, $update->callbackMessageId)) {
             return false;
         }
 

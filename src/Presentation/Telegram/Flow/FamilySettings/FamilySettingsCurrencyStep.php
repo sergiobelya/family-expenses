@@ -157,7 +157,7 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
         ?string $reportingCurrency = null,
     ): void {
         $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             defaultExpenseCurrency: $defaultExpenseCurrency,
             reportingCurrency: $reportingCurrency,
             userId: $context->user->getId(),
@@ -296,9 +296,9 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
 
     private function selectedCurrency(TelegramFamilyMemberContext $context, string $field): string
     {
-        return (string) ($field === 'default_expense_currency'
-            ? $context->activeFamily->getDefaultExpenseCurrency()
-            : $context->activeFamily->getReportingCurrency());
+        return $field === 'default_expense_currency'
+            ? $context->activeFamily->defaultExpenseCurrency
+            : $context->activeFamily->reportingCurrency;
     }
 
     /** @param array<string, mixed> $data */

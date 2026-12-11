@@ -34,7 +34,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function renderList(TelegramFamilyMemberContext $context, int $page, ?string $notice = null): void
     {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $state = $this->utils->getState($context);
         /** @var Category[] $allEntries */
         $allEntries = $this->utils->runQuery(new ListCategoriesQuery($familyId, $context->user->getId()));
@@ -55,7 +55,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     private function buildListText(TelegramFamilyMemberContext $context, array $entries, ?string $notice): string
     {
         $text = '<b>' . $this->utils->trans('catalog.categories_title') . '</b> · 👪 <b>'
-            . $this->utils->escape((string) $context->activeFamily->getName()) . '</b>';
+            . $this->utils->escape($context->activeFamily->name) . '</b>';
         if ($notice !== null) {
             $text .= "\n\n" . $this->utils->trans($notice);
         }
@@ -146,7 +146,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function deleteEntry(TelegramFamilyMemberContext $context, Uuid $id): void
     {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         try {
             $this->utils->runCommand(new DeleteCategoryCommand($familyId, new CategoryId($id), $context->user->getId()));
         } catch (CatalogEntryNotFoundException) {
@@ -259,7 +259,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     {
         /** @var Category[] $results */
         $results = $this->utils->runQuery(new SearchCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $query,
         ));
@@ -270,7 +270,7 @@ final class CategoryEntryScreen implements CatalogEntryScreen
     {
         /** @var Category|null $category */
         $category = $this->utils->runQuery(new GetCategoryQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $categoryId,
         ));

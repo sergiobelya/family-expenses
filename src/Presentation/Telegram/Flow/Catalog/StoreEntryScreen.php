@@ -37,7 +37,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function renderList(TelegramFamilyMemberContext $context, int $page, ?string $notice = null): void
     {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $state = $this->utils->getState($context);
         /** @var Store[] $allEntries */
         $allEntries = $this->utils->runQuery(new ListStoresQuery($familyId, $context->user->getId()));
@@ -58,7 +58,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     private function buildListText(TelegramFamilyMemberContext $context, array $entries, ?string $notice): string
     {
         $text = '<b>' . $this->utils->trans('catalog.stores_title') . '</b> · 👪 <b>'
-            . $this->utils->escape((string) $context->activeFamily->getName()) . '</b>';
+            . $this->utils->escape($context->activeFamily->name) . '</b>';
         if ($notice !== null) {
             $text .= "\n\n" . $this->utils->trans($notice);
         }
@@ -96,7 +96,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     {
         /** @var Category[] $categories */
         $categories = $this->utils->runQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
 
@@ -138,7 +138,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function renderDetails(TelegramFamilyMemberContext $context, Uuid $id, ?string $notice = null): void
     {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $state = $this->utils->getState($context);
         $returnContext = $state?->data['expense_return_context'] ?? null;
         $entry = $this->getStore($context, new StoreId($id));
@@ -209,7 +209,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     #[\Override]
     public function deleteEntry(TelegramFamilyMemberContext $context, Uuid $id): void
     {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         try {
             $this->utils->runCommand(new DeleteStoreCommand($familyId, new StoreId($id), $context->user->getId()));
         } catch (CatalogEntryNotFoundException) {
@@ -299,7 +299,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     {
         /** @var Store[] $results */
         $results = $this->utils->runQuery(new SearchStoresQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $query,
         ));
@@ -310,7 +310,7 @@ final class StoreEntryScreen implements CatalogEntryScreen
     {
         /** @var Store|null $store */
         $store = $this->utils->runQuery(new GetStoreQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $storeId,
         ));

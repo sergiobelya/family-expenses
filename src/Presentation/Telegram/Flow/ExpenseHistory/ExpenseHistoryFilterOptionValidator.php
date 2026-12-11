@@ -32,7 +32,7 @@ final readonly class ExpenseHistoryFilterOptionValidator
 
         /** @var list<Store> $stores */
         $stores = $this->messageBusDispatcher->dispatchQuery(new ListStoresQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
 
@@ -61,7 +61,7 @@ final readonly class ExpenseHistoryFilterOptionValidator
 
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
 

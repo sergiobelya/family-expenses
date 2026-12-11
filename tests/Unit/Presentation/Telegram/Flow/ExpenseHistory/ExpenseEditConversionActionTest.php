@@ -14,6 +14,7 @@ use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\ExpenseConversionSnapshot;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -193,7 +194,7 @@ final class ExpenseEditConversionActionTest extends TestCase
             ExchangeRateProvider::fromString('ecb'),
         );
 
-        return new TelegramFamilyMemberContext($userContext, $family);
+        return new TelegramFamilyMemberContext($userContext, FamilySettingsView::fromFamily($family));
     }
 
     private function session(

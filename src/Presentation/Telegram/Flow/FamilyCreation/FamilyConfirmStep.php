@@ -7,6 +7,7 @@ use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Family\Application\Command\CreateFamilyCommand;
+use App\Family\Application\Command\CreateFamilyResult;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
@@ -40,7 +41,8 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
         $data = $state->data;
 
         try {
-            $family = $this->messageBusDispatcher->dispatchCommand(new CreateFamilyCommand(
+            /** @var CreateFamilyResult $result */
+            $result = $this->messageBusDispatcher->dispatchCommand(new CreateFamilyCommand(
                 userId: $context->user->getId(),
                 name: (string) $data['name'],
                 timezone: (string) $data['timezone'],
@@ -52,7 +54,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
             $this->stateRepository->clear($context->telegramUserId);
 
             $successMsg = $this->translator->trans('family.create.created_success', [
-                '%{name}' => htmlspecialchars((string) $family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                '%{name}' => htmlspecialchars($result->familyName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             ]);
 
             $this->telegramClient->sendMessage(

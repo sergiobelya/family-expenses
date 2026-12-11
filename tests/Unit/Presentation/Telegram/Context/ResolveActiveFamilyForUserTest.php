@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Context;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Family\Application\Query\GetUserFamiliesQuery;
 use App\Identity\Application\Command\SwitchActiveFamilyCommand;
@@ -38,12 +39,12 @@ class ResolveActiveFamilyForUserTest extends TestCase
             ->with(self::callback(
                 static fn(GetUserFamiliesQuery $query): bool => $query->userId->equals($user->getId()),
             ))
-            ->willReturn([$family]);
+            ->willReturn([FamilySettingsView::fromFamily($family)]);
         $messageBusDispatcher->expects(self::never())->method('dispatchCommand');
 
         $resolve = new ResolveActiveFamilyForUser($messageBusDispatcher);
 
-        self::assertSame($family, $resolve($user));
+        self::assertEquals(FamilySettingsView::fromFamily($family), $resolve($user));
     }
 
     public function testClearsStaleActiveFamilyThroughApplicationCommand(): void

@@ -118,7 +118,7 @@ final readonly class ExpenseCategoryPickerPresentation
 
     private function currency(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string
     {
-        return $session->draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        return $session->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
     }
 
 

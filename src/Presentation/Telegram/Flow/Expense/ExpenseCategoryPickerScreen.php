@@ -50,7 +50,7 @@ final readonly class ExpenseCategoryPickerScreen
         if ($draftSession->interaction->categoryFlow->searchQuery !== null) {
             /** @var list<Category> $categories */
             $categories = $this->messageBusDispatcher->dispatchQuery(new SearchCategoriesQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $draftSession->interaction->categoryFlow->searchQuery,
             ));
@@ -60,7 +60,7 @@ final readonly class ExpenseCategoryPickerScreen
 
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
 

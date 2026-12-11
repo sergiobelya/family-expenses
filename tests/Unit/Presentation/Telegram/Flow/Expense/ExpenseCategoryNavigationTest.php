@@ -16,6 +16,7 @@ use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -57,7 +58,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
     public function testBackFromSplitCategoryPickerReturnsToReviewWhenEditing(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::exactly(3))->method('answerCallbackQuery')->willReturn(true);
         $telegram->expects(self::exactly(3))->method('editMessageOrReplace')->willReturn(51);
@@ -88,7 +89,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
     public function testSplitRowButtonUsesUnescapedCategoryName(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'R&D', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'R&D', $context->user->getId());
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $keyboard = null;
         $telegram->expects(self::once())
@@ -123,7 +124,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $categories = [];
         for ($index = 1; $index <= 9; $index++) {
             $categories[] = Category::create(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 'Category ' . $index,
                 $context->user->getId(),
             );
@@ -173,7 +174,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
         $categories = [];
         for ($index = 1; $index <= 8; $index++) {
             $categories[] = Category::create(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 'Category ' . $index,
                 $context->user->getId(),
             );
@@ -314,7 +315,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext($userContext, $family);
+        return new TelegramFamilyMemberContext($userContext, FamilySettingsView::fromFamily($family));
     }
 
     private function createDraft(TelegramFamilyMemberContext $context): ExpenseDraftSession

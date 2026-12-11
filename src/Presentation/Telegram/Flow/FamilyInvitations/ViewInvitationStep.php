@@ -3,8 +3,10 @@
 namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
 use App\Core\Domain\ValueObject\InvitationId;
-use App\Family\Domain\Repository\InvitationRepositoryInterface;
-use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
+use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\FamilyInvitationView;
+use App\Family\Application\Query\FamilyInvitationStatus;
+use App\Family\Application\Query\GetFamilyInvitationQuery;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -15,8 +17,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class ViewInvitationStep implements FamilyInvitationsStepInterface
 {
     public function __construct(
-        private InvitationRepositoryInterface $invitationRepository,
-        private InvitationUseRepositoryInterface $invitationUseRepository,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private ListInvitationScreen $listInvitationScreen,
         private GetInvitationStatusLabel $getStatusLabel,
         private TelegramApiClientInterface $telegramClient,
@@ -30,27 +31,33 @@ final readonly class ViewInvitationStep implements FamilyInvitationsStepInterfac
     ): void {
         $activeFamily = $context->activeFamily;
 
-        $invitationId = InvitationId::fromString(substr($update->callbackData ?? '', strlen(CallbackActions::FAMILY_INVITATION_VIEW_PREFIX)));
-        $invitation = $this->invitationRepository->findById($activeFamily->getId(), $invitationId);
+        $invitationId = InvitationId::fromString(
+            substr($update->callbackData ?? '', strlen(CallbackActions::FAMILY_INVITATION_VIEW_PREFIX)),
+        );
+        /** @var FamilyInvitationView|null $invitation */
+        $invitation = $this->messageBusDispatcher->dispatchQuery(new GetFamilyInvitationQuery(
+            $activeFamily->familyId,
+            $invitationId,
+            $context->user->getId(),
+        ));
 
-        if ($invitation === null || !$invitation->getFamilyId()->equals($activeFamily->getId())) {
+        if ($invitation === null) {
             $this->listInvitationScreen->renderList($context);
             return;
         }
 
-        $usesCount = $this->invitationUseRepository->countByInvitationId($activeFamily->getId(), $invitation->getId());
-        $status = ($this->getStatusLabel)($invitation, $usesCount);
+        $status = ($this->getStatusLabel)($invitation->status);
 
         $details = $this->translator->trans('family.invite.details_title', [
             '%{status}' => $status,
-            '%{uses}' => $usesCount,
-            '%{max_uses}' => $invitation->getMaxUses() ?? '∞',
-            '%{expires_at}' => $invitation->getExpiresAt()->format('Y-m-d H:i'),
+            '%{uses}' => $invitation->usesCount,
+            '%{max_uses}' => $invitation->maxUses ?? '∞',
+            '%{expires_at}' => $invitation->expiresAt->format('Y-m-d H:i'),
         ]);
 
         $builder = new InlineKeyboardBuilder();
-        if ($invitation->isActive() && ($invitation->getMaxUses() === null || $usesCount < $invitation->getMaxUses())) {
-            $builder->button($this->translator->trans('family.invite.revoke_btn'), CallbackActions::FAMILY_INVITATION_REVOKE_PREFIX . $invitation->getId()->toRfc4122())->row();
+        if ($invitation->status === FamilyInvitationStatus::ACTIVE) {
+            $builder->button($this->translator->trans('family.invite.revoke_btn'), CallbackActions::FAMILY_INVITATION_REVOKE_PREFIX . $invitation->invitationId->toRfc4122())->row();
         }
         $builder->button($this->translator->trans('common.back'), CallbackActions::FAMILY_INVITATIONS_LIST)->row();
 

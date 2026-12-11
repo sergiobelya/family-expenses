@@ -61,7 +61,7 @@ final readonly class ExpenseDraftSaveAction
     private function persistSavingState(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
         $session->draft->setStatus(ExpenseDraftStatus::SAVING);
-        $this->draftService->saveDraft($session->draft, $context->user->getId(), $context->activeFamily->getId());
+        $this->draftService->saveDraft($session->draft, $context->user->getId(), $context->activeFamily->familyId);
         $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
         $this->interactionRepository->saveInteractionState($session->draft, $session->interaction);
     }
@@ -105,7 +105,7 @@ final readonly class ExpenseDraftSaveAction
         } elseif ($exception instanceof InvalidExpenseConversionException) {
             $this->handleConversionRejection($context, $session, $attemptPrepared, $exception);
         } elseif ($exception instanceof NotFamilyMemberException) {
-            $this->draftService->discardAfterMembershipLoss($session->draft, $context->user->getId(), $context->activeFamily->getId());
+            $this->draftService->discardAfterMembershipLoss($session->draft, $context->user->getId(), $context->activeFamily->familyId);
             $session->draft->setStatus(ExpenseDraftStatus::DISCARDED);
             $this->saveScreen->showMembershipLost($context);
         } else {
@@ -216,7 +216,7 @@ final readonly class ExpenseDraftSaveAction
         try {
             $this->messageBus->dispatchCommand(new FailExpenseSaveAttemptCommand(
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $session->draft->idempotencyKey,
             ));
         } catch (Throwable) {
@@ -235,7 +235,7 @@ final readonly class ExpenseDraftSaveAction
     ): void {
         $logContext = [
             'user_id' => $context->user->getId()->toRfc4122(),
-            'family_id' => $context->activeFamily->getId()->toRfc4122(),
+            'family_id' => $context->activeFamily->familyId->toRfc4122(),
             'idempotency_key_hash' => hash('sha256', $session->draft->idempotencyKey),
         ];
         if ($exception !== null) {

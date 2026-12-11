@@ -19,6 +19,7 @@ use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
 use App\Expense\Application\Query\SearchExpensesQuery;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -54,8 +55,8 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
     public function testStoreSelectorTogglesMultipleSelectionsUntilDone(): void
     {
         $context = $this->createContext();
-        $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Market'), $context->user->getId());
-        $secondStore = Store::create($context->activeFamily->getId(), StoreName::fromString('Corner shop'), $context->user->getId());
+        $store = Store::create($context->activeFamily->familyId, StoreName::fromString('Market'), $context->user->getId());
+        $secondStore = Store::create($context->activeFamily->familyId, StoreName::fromString('Corner shop'), $context->user->getId());
         $redis = new ExpenseHistoryFilterTestRedisClient();
         $stateRepository = $this->createStateRepository($redis);
         $stateRepository->save($context->telegramUserId, $this->createState(
@@ -130,8 +131,8 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
     public function testCategorySelectorAllowsMultipleSelections(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
-        $secondCategory = Category::create($context->activeFamily->getId(), 'Home', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
+        $secondCategory = Category::create($context->activeFamily->familyId, 'Home', $context->user->getId());
         $stateRepository = $this->createStateRepository(new ExpenseHistoryFilterTestRedisClient());
         $stateRepository->save($context->telegramUserId, $this->createState(
             $context,
@@ -182,7 +183,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
             static function (object $query) use ($context): bool {
                 self::assertInstanceOf(GetExpenseCurrenciesByLastPurchaseQuery::class, $query);
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                 self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
                 self::assertSame($context->language, $query->locale);
 
@@ -205,7 +206,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
     public function testApplyCommitsEditingFiltersAndPersistsTheResultsPage(): void
     {
         $context = $this->createContext();
-        $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Market'), $context->user->getId());
+        $store = Store::create($context->activeFamily->familyId, StoreName::fromString('Market'), $context->user->getId());
         $filters = new ExpenseHistoryFilters(storeIds: [$store->getId()]);
         $redis = new ExpenseHistoryFilterTestRedisClient();
         $stateRepository = $this->createStateRepository($redis);
@@ -219,7 +220,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
             static function (object $query) use ($context, $store): bool {
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                 self::assertEquals([$store->getId()], $query->storeIds);
 
                 return true;
@@ -246,7 +247,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
     public function testBackRestoresCommittedFiltersInsteadOfDiscardingThem(): void
     {
         $context = $this->createContext();
-        $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Committed'), $context->user->getId());
+        $store = Store::create($context->activeFamily->familyId, StoreName::fromString('Committed'), $context->user->getId());
         $filters = new ExpenseHistoryFilters(storeIds: [$store->getId()]);
         $redis = new ExpenseHistoryFilterTestRedisClient();
         $stateRepository = $this->createStateRepository($redis);
@@ -260,7 +261,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
             static function (object $query) use ($context, $store): bool {
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                 self::assertEquals([$store->getId()], $query->storeIds);
 
                 return true;
@@ -302,7 +303,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
             static function (object $query) use ($context): bool {
                 self::assertInstanceOf(GetExpenseHistoryQuery::class, $query);
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
 
                 return true;
             },
@@ -321,7 +322,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
 
         $reanchoredState = $stateRepository->get($context->telegramUserId);
         self::assertNotNull($reanchoredState);
-        self::assertTrue($reanchoredState->familyId->equals($context->activeFamily->getId()));
+        self::assertTrue($reanchoredState->familyId->equals($context->activeFamily->familyId));
         self::assertSame(ExpenseHistoryView::PAGE, $reanchoredState->view);
         self::assertFalse($reanchoredState->filters->isActive());
     }
@@ -397,7 +398,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
     {
         return new TelegramFamilyMemberContext(
             new TelegramUserContext(new User(123456), 'en', 123456, 111),
-            $this->createFamily(),
+            FamilySettingsView::fromFamily($this->createFamily()),
         );
     }
 
@@ -422,9 +423,10 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
         ?Family $family = null,
     ): ExpenseHistoryInteractionState {
         $editingFilters ??= $view === ExpenseHistoryView::PAGE ? null : $filters;
+        $familyId = $family?->getId() ?? $context->activeFamily->familyId;
 
         return ExpenseHistoryInteractionState::forPage(
-            ($family ?? $context->activeFamily)->getId(),
+            $familyId,
             $context->chatId,
             501,
             $this->emptyPage(),

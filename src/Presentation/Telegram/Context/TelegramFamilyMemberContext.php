@@ -2,13 +2,13 @@
 
 namespace App\Presentation\Telegram\Context;
 
-use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 
 final readonly class TelegramFamilyMemberContext extends TelegramUserContext
 {
     public function __construct(
         TelegramUserContext $userContext,
-        public Family $activeFamily,
+        public FamilySettingsView $activeFamily,
     ) {
         parent::__construct(
             user: $userContext->user,

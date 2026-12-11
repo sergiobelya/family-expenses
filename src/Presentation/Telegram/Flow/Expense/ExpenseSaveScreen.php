@@ -82,7 +82,7 @@ final readonly class ExpenseSaveScreen
             '%{category_summary}' => implode(', ', $categories),
             '%{date}' => $this->cardRenderer->formatDate(
                 $draft->purchaseDate,
-                (string) $context->activeFamily->getTimezone(),
+                $context->activeFamily->timezone,
                 $context->language,
             ),
         ]);
@@ -115,8 +115,8 @@ final readonly class ExpenseSaveScreen
         }
 
         $sourceCurrency = CurrencyCode::fromString($draft->currency);
-        $targetCurrency = $context->activeFamily->getReportingCurrency();
-        if ($sourceCurrency->equals($targetCurrency)) {
+        $targetCurrency = $context->activeFamily->reportingCurrency;
+        if ($sourceCurrency->equals(CurrencyCode::fromString($targetCurrency))) {
             return '';
         }
 
@@ -128,20 +128,20 @@ final readonly class ExpenseSaveScreen
         $converted = (new ExpenseConversionCalculator())->convert($draft->amount, $sourceCurrency, $snapshot);
         $convertedAmount = $this->amountFormatter->format(
             $converted->toDecimalString(),
-            (string) $targetCurrency,
+            $targetCurrency,
             $context->language,
         );
         if ($snapshot->rateType === ExpenseConversionRateType::MANUAL) {
             return $this->trans('expense.add.success.conversion_manual', $context, [
                 '%{converted}' => $convertedAmount,
-                '%{reporting_currency}' => (string) $targetCurrency,
+                '%{reporting_currency}' => $targetCurrency,
                 '%{rate}' => (string) $snapshot->rateUsed,
             ]);
         }
 
         $parameters = [
             '%{converted}' => $convertedAmount,
-            '%{reporting_currency}' => (string) $targetCurrency,
+            '%{reporting_currency}' => $targetCurrency,
             '%{source}' => $snapshot->provider ?? '',
             '%{rate_date}' => $snapshot->rateDate->format('Y-m-d'),
         ];

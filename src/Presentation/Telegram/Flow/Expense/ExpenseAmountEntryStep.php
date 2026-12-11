@@ -82,7 +82,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         ExpenseDraftSession $draftSession,
         string $rawAmount,
     ): ExpenseDraftSession {
-        $currency = $draftSession->draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        $currency = $draftSession->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
         try {
             $amount = $this->amountParser->parse($rawAmount, $currency);
         } catch (InvalidValueException $exception) {
@@ -205,7 +205,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         ExpenseDraftSession $draft,
     ): void {
         $this->answerCallback($callbackQueryId);
-        $currency = $draft->draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        $currency = $draft->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
         if (
             $draft->draft->amount === null
             || $this->amountParser->exceedsCurrencyPrecision($draft->draft->amount, $currency)

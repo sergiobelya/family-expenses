@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Context;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Context\ResolveActiveFamilyForUser;
@@ -44,7 +45,7 @@ class TelegramUserContextResolverTest extends TestCase
         $resolveActiveFamily->expects(self::once())
             ->method('__invoke')
             ->with($user)
-            ->willReturn($family);
+            ->willReturn(FamilySettingsView::fromFamily($family));
 
         $translator = $this->createMock(LocaleAwareInterface::class);
         $translator->expects($this->once())->method('setLocale')->with('uk');
@@ -71,7 +72,7 @@ class TelegramUserContextResolverTest extends TestCase
         $this->assertNotNull($context);
         $this->assertSame($user, $context->user);
         $this->assertInstanceOf(TelegramFamilyMemberContext::class, $context);
-        self::assertSame($family, $context->activeFamily);
+        self::assertEquals(FamilySettingsView::fromFamily($family), $context->activeFamily);
         $this->assertSame('uk', $context->language);
         $this->assertSame(123456, $context->telegramUserId);
         $this->assertSame(999, $context->chatId);

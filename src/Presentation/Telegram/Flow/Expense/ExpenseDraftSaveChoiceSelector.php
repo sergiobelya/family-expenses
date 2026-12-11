@@ -18,7 +18,7 @@ final readonly class ExpenseDraftSaveChoiceSelector
             return null;
         }
         $saveWithoutConversion ??= $draft->saveWithoutConversion;
-        $needsConversion = !$context->activeFamily->getReportingCurrency()->equals(CurrencyCode::fromString($draft->currency));
+        $needsConversion = $context->activeFamily->reportingCurrency !== CurrencyCode::fromString($draft->currency)->value;
         if (!$needsConversion) {
             return new ExpenseDraftSaveChoice(null, null, false);
         }

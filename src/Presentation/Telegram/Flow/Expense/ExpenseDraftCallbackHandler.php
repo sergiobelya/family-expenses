@@ -83,7 +83,7 @@ final readonly class ExpenseDraftCallbackHandler
         }
         $this->draftService->removeDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $session->draft->persistenceRevision,
         );
         return null;
@@ -186,7 +186,7 @@ final readonly class ExpenseDraftCallbackHandler
         $expenseId = $this->draftService->getCompletedExpenseId(
             $draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         if ($expenseId === null) {
             $this->telegramClient->answerCallbackQuery(
@@ -306,7 +306,7 @@ final readonly class ExpenseDraftCallbackHandler
         $this->draftService->saveDraft(
             $session->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(

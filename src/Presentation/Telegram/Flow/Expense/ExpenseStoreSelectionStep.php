@@ -103,7 +103,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
             if ($storeId !== null) {
                 /** @var Store|null $store */
                 $store = $this->messageBusDispatcher->dispatchQuery(new GetStoreQuery(
-                    $context->activeFamily->getId(),
+                    $context->activeFamily->familyId,
                     $context->user->getId(),
                     $storeId,
                 ));
@@ -236,7 +236,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
         try {
             /** @var Store[] $stores */
             $stores = $this->messageBusDispatcher->dispatchQuery(new SearchStoresQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $query,
             ));
@@ -247,7 +247,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
                 $normalizedQuery = mb_strtolower($query);
                 /** @var Store[] $stores */
                 $stores = $this->messageBusDispatcher->dispatchQuery(new ListStoresQuery(
-                    $context->activeFamily->getId(),
+                    $context->activeFamily->familyId,
                     $context->user->getId(),
                 ));
                 $matches = array_values(array_filter(

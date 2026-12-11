@@ -47,7 +47,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
             $providerId = substr($callbackData, strlen(CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_PREFIX));
             if ($callbackData === CallbackActions::SETTINGS_FAMILY_SET_PROVIDER_NONE) {
                 $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
-                    familyId: $context->activeFamily->getId(),
+                    familyId: $context->activeFamily->familyId,
                     userId: $context->user->getId(),
                     clearDefaultExchangeRateProvider: true,
                 ));
@@ -70,7 +70,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
             }
 
             $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
-                familyId: $context->activeFamily->getId(),
+                familyId: $context->activeFamily->familyId,
                 defaultExchangeRateProvider: $provider->id,
                 userId: $context->user->getId(),
             ));

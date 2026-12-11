@@ -2,7 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
+use App\Core\Domain\ValueObject\Timezone;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
@@ -53,9 +55,9 @@ final readonly class ExpenseEditHandler implements ExpenseEditHandlerInterface
         $this->answer($update);
         $this->sessionPresenter->render($context, $state, ExpenseEditSession::fromDetails(
             $details,
-            $context->activeFamily->getReportingCurrency(),
-            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-            $context->activeFamily->getTimezone(),
+            CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+            $context->activeFamily->defaultExchangeRateProvider,
+            Timezone::fromString($context->activeFamily->timezone),
         ));
     }
 
@@ -98,7 +100,7 @@ final readonly class ExpenseEditHandler implements ExpenseEditHandlerInterface
     ): void {
         if (
             $state === null
-            || !$state->familyId->equals($context->activeFamily->getId())
+            || !$state->familyId->equals($context->activeFamily->familyId)
             || $state->chatId !== $context->chatId
             || $update->text === null
         ) {
@@ -118,7 +120,7 @@ final readonly class ExpenseEditHandler implements ExpenseEditHandlerInterface
         TelegramUpdate $update,
     ): bool {
         return $update->callbackMessageId !== null
-            && $state->isForCard($context->activeFamily->getId(), $context->chatId, $update->callbackMessageId);
+            && $state->isForCard($context->activeFamily->familyId, $context->chatId, $update->callbackMessageId);
     }
 
     private function answer(

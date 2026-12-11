@@ -2,6 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
+use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseDetails;
@@ -43,9 +44,9 @@ final readonly class ExpenseDetailsPresenter
         try {
             $details = $this->messageBusDispatcher->dispatchQuery(new GetExpenseDetailsQuery(
                 expenseId: $expenseId,
-                familyId: $context->activeFamily->getId(),
+                familyId: $context->activeFamily->familyId,
                 requestedByUserId: $context->user->getId(),
-                reportingCurrency: $context->activeFamily->getReportingCurrency(),
+                reportingCurrency: CurrencyCode::fromString($context->activeFamily->reportingCurrency),
             ));
         } catch (ExpenseNotFoundException) {
             return null;

@@ -26,7 +26,7 @@ final readonly class ExpenseEditConversionPresentation
     /** @return list<string> */
     public function lines(TelegramFamilyMemberContext $context, ExpenseEditSession $session): array
     {
-        if ($session->currency === (string) $context->activeFamily->getReportingCurrency()) {
+        if ($session->currency === $context->activeFamily->reportingCurrency) {
             return [];
         }
         if ($session->saveWithoutConversion) {
@@ -57,7 +57,7 @@ final readonly class ExpenseEditConversionPresentation
         ExpenseEditSession $session,
         InlineKeyboardBuilder $keyboard,
     ): void {
-        if ($session->currency === (string) $context->activeFamily->getReportingCurrency()) {
+        if ($session->currency === $context->activeFamily->reportingCurrency) {
             return;
         }
 
@@ -137,7 +137,7 @@ final readonly class ExpenseEditConversionPresentation
             $context->language,
             IntlDateFormatter::MEDIUM,
             IntlDateFormatter::NONE,
-            (string) $context->activeFamily->getTimezone(),
+            $context->activeFamily->timezone,
             IntlDateFormatter::GREGORIAN,
         );
         $formatted = $formatter->format($date);

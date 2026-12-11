@@ -4,8 +4,6 @@ namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Family\Domain\Repository\InvitationRepositoryInterface;
-use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -24,8 +22,6 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private InvitationRepositoryInterface $invitationRepository,
-        private InvitationUseRepositoryInterface $invitationUseRepository,
         private ListInvitationScreen $listInvitationScreen,
         private GetInvitationStatusLabel $getStatusLabel,
         private TranslatorInterface $translator,
@@ -87,8 +83,7 @@ final readonly class FamilyInvitationsFlowHandler implements FamilyContextFlowHa
         // View invitation details
         if (str_starts_with($update->callbackData ?? '', CallbackActions::FAMILY_INVITATION_VIEW_PREFIX)) {
             $step = new ViewInvitationStep(
-                $this->invitationRepository,
-                $this->invitationUseRepository,
+                $this->messageBusDispatcher,
                 $this->listInvitationScreen,
                 $this->getStatusLabel,
                 $this->telegramClient,

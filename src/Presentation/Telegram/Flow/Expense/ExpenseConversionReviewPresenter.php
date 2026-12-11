@@ -51,7 +51,7 @@ final readonly class ExpenseConversionReviewPresenter
 
         $conversion = $session->draft->conversionDraft;
         $sourceCurrency = $session->draft->currency
-            ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+            ?? $context->activeFamily->defaultExpenseCurrency;
         $exampleRate = $conversion?->automaticSnapshot === null
             ? '0,9234'
             : (string) $conversion->automaticSnapshot->rateUsed;
@@ -59,7 +59,7 @@ final readonly class ExpenseConversionReviewPresenter
         return new ExpenseDraftStepPresentation(
             $this->trans('expense.add.review.rate_prompt', $context, [
                 '%{source_currency}' => $sourceCurrency,
-                '%{target_currency}' => (string) $context->activeFamily->getReportingCurrency(),
+                '%{target_currency}' => $context->activeFamily->reportingCurrency,
                 '%{example_rate}' => $exampleRate,
             ]),
             $buttons,
@@ -124,7 +124,7 @@ final readonly class ExpenseConversionReviewPresenter
     {
         $currency = $session->draft->currency;
         return $currency !== null
-            && !$context->activeFamily->getReportingCurrency()->equals(CurrencyCode::fromString($currency));
+            && $context->activeFamily->reportingCurrency !== CurrencyCode::fromString($currency)->value;
     }
 
     private function conversionText(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string

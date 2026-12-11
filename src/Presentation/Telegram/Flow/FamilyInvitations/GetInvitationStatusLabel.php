@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
-use App\Family\Domain\Entity\Invitation;
+use App\Family\Application\Query\FamilyInvitationStatus;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class GetInvitationStatusLabel
@@ -13,17 +13,13 @@ final readonly class GetInvitationStatusLabel
         private TranslatorInterface $translator,
     ) {}
 
-    public function __invoke(Invitation $inv, int $usesCount): string
+    public function __invoke(FamilyInvitationStatus $status): string
     {
-        if ($inv->isRevoked()) {
-            return $this->translator->trans('family.invite.status_revoked');
-        }
-        if ($inv->isExpired()) {
-            return $this->translator->trans('family.invite.status_expired');
-        }
-        if ($inv->getMaxUses() !== null && $usesCount >= $inv->getMaxUses()) {
-            return $this->translator->trans('family.invite.status_fully_used');
-        }
-        return $this->translator->trans('family.invite.status_active');
+        return $this->translator->trans(match ($status) {
+            FamilyInvitationStatus::ACTIVE => 'family.invite.status_active',
+            FamilyInvitationStatus::REVOKED => 'family.invite.status_revoked',
+            FamilyInvitationStatus::EXPIRED => 'family.invite.status_expired',
+            FamilyInvitationStatus::FULLY_USED => 'family.invite.status_fully_used',
+        });
     }
 }

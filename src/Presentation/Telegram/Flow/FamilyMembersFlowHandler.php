@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Family\Application\Query\FamilyMemberView;
 use App\Family\Application\Query\GetFamilyMembersQuery;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -47,26 +48,27 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
 
         $activeFamily = $context->activeFamily;
 
+        /** @var FamilyMemberView[] $members */
         $members = $this->messageBusDispatcher->dispatchQuery(new GetFamilyMembersQuery(
-            $activeFamily->getId(),
+            $activeFamily->familyId,
             $context->user->getId(),
         ));
 
         $lines = [
             $this->translator->trans('family.members.title', [
-                '%{family_name}' => htmlspecialchars($activeFamily->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                '%{family_name}' => htmlspecialchars($activeFamily->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             ]),
             '',
         ];
 
         foreach ($members as $member) {
-            $isYou = $member->getUserId()->equals($context->user->getId());
+            $isYou = $member->userId->equals($context->user->getId());
             $badge = $isYou ? $this->translator->trans('family.members.you_badge') : '';
 
             $lines[] = $this->translator->trans('family.members.member_row', [
-                '%{user_id}' => substr($member->getUserId()->toRfc4122(), 0, 8),
+                '%{user_id}' => substr($member->userId->toRfc4122(), 0, 8),
                 '%{you}' => $badge,
-                '%{joined_at}' => $member->getJoinedAt()->format('Y-m-d'),
+                '%{joined_at}' => $member->joinedAt->format('Y-m-d'),
             ]);
         }
 

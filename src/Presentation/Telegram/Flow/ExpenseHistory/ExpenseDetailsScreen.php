@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 use App\Expense\Application\Query\ExpenseDetails;
 use App\Expense\Application\Query\ExpenseConversionView;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
-use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -46,12 +46,12 @@ final readonly class ExpenseDetailsScreen
         );
     }
 
-    private function buildText(Family $family, string $locale, ExpenseDetails $details, ?string $noticeKey): string
+    private function buildText(FamilySettingsView $family, string $locale, ExpenseDetails $details, ?string $noticeKey): string
     {
         $amount = $this->amountFormatter->format($details->amount, $details->currency, $locale);
         $lines = [
             $this->trans('expense.history.details.header', $locale, [
-                '%{family_name}' => $this->escape((string) $family->getName()),
+                '%{family_name}' => $this->escape($family->name),
             ]),
             '',
             $this->trans('expense.history.details.store', $locale, [
@@ -87,9 +87,9 @@ final readonly class ExpenseDetailsScreen
     }
 
     /** @return list<string> */
-    private function reportingAmountLines(Family $family, string $locale, ExpenseDetails $details, string $amount): array
+    private function reportingAmountLines(FamilySettingsView $family, string $locale, ExpenseDetails $details, string $amount): array
     {
-        $reportingCurrency = (string) $family->getReportingCurrency();
+        $reportingCurrency = $family->reportingCurrency;
         if ($details->currency === $reportingCurrency) {
             return [$this->trans('expense.history.details.reporting_amount', $locale, [
                 '%{amount}' => $this->escape($amount),
@@ -165,13 +165,13 @@ final readonly class ExpenseDetailsScreen
         return $keyboard->toArray();
     }
 
-    private function formatDate(DateTimeImmutable $date, Family $family, string $locale): string
+    private function formatDate(DateTimeImmutable $date, FamilySettingsView $family, string $locale): string
     {
         $formatter = new IntlDateFormatter(
             $locale,
             IntlDateFormatter::MEDIUM,
             IntlDateFormatter::NONE,
-            (string) $family->getTimezone(),
+            $family->timezone,
             IntlDateFormatter::GREGORIAN,
         );
         $formatted = $formatter->format($date);

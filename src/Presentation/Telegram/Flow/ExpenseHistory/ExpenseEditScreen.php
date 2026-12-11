@@ -69,7 +69,10 @@ final readonly class ExpenseEditScreen
     ): string {
         if (
             $this->sessionValidator->isReadyToSave($session)
-            && $this->sessionValidator->canSaveConversion($session, $context->activeFamily->getReportingCurrency())
+            && $this->sessionValidator->canSaveConversion(
+                $session,
+                CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+            )
         ) {
             $keyboard->row()->button($this->trans($context, 'expense.history.edit.save'), $this->callbackData->forSession($session, 'save'));
         }
@@ -125,7 +128,7 @@ final readonly class ExpenseEditScreen
         $conversion = $session->conversionDraft;
         $parameters = [
             '%{source_currency}' => $session->currency,
-            '%{target_currency}' => (string) $context->activeFamily->getReportingCurrency(),
+            '%{target_currency}' => $context->activeFamily->reportingCurrency,
             '%{example_rate}' => '0.9234',
         ];
         if ($conversion?->automaticSnapshot !== null) {
@@ -144,7 +147,7 @@ final readonly class ExpenseEditScreen
     ): string {
         $lines = [
             $this->trans($context, 'expense.history.edit.header', [
-                '%{family_name}' => $this->escape((string) $context->activeFamily->getName()),
+                '%{family_name}' => $this->escape($context->activeFamily->name),
             ]),
             '',
             $this->trans($context, 'expense.history.edit.store_line', ['%{store}' => $this->escape($session->storeName)]),
@@ -200,7 +203,7 @@ final readonly class ExpenseEditScreen
             $context->language,
             IntlDateFormatter::MEDIUM,
             IntlDateFormatter::NONE,
-            (string) $context->activeFamily->getTimezone(),
+            $context->activeFamily->timezone,
             IntlDateFormatter::GREGORIAN,
         );
         $formatted = $formatter->format($date);
@@ -216,7 +219,7 @@ final readonly class ExpenseEditScreen
         array $parameters = [],
     ): string {
         $text = $this->trans($context, 'expense.history.edit.header', [
-            '%{family_name}' => $this->escape((string) $context->activeFamily->getName()),
+            '%{family_name}' => $this->escape($context->activeFamily->name),
         ]) . "\n\n" . $this->trans($context, $key, $parameters);
 
         return $error === null ? $text : $text . "\n\n" . $this->escape($error);

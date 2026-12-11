@@ -3,7 +3,6 @@
 namespace App\Family\Application\Query;
 
 use App\Core\Domain\Exception\NotFamilyMemberException;
-use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
@@ -17,7 +16,7 @@ final readonly class GetFamilySettingsHandler
         private FamilyMemberRepositoryInterface $familyMemberRepository,
     ) {}
 
-    public function __invoke(GetFamilySettingsQuery $query): Family
+    public function __invoke(GetFamilySettingsQuery $query): FamilySettingsView
     {
         $familyId = $query->familyId;
         $userId = $query->requestedByUserId;
@@ -30,6 +29,6 @@ final readonly class GetFamilySettingsHandler
             throw FamilyNotFoundException::withId((string) $query->familyId);
         }
 
-        return $family;
+        return FamilySettingsView::fromFamily($family);
     }
 }

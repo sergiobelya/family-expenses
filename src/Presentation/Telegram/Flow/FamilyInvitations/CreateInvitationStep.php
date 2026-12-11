@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Command\CreateInvitationCommand;
-use App\Family\Domain\Entity\Invitation;
+use App\Family\Application\Command\CreateInvitationResult;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -30,23 +30,20 @@ final readonly class CreateInvitationStep implements FamilyInvitationsStepInterf
     ): void {
         $activeFamily = $context->activeFamily;
 
+        /** @var CreateInvitationResult $result */
         $result = $this->messageBusDispatcher->dispatchCommand(new CreateInvitationCommand(
-            familyId: $activeFamily->getId(),
+            familyId: $activeFamily->familyId,
             maxUses: 1,
             expiresInHours: 48,
             userId: $context->user->getId(),
         ));
 
-        $plainToken = $result['raw_token'];
-        /** @var Invitation $invitation */
-        $invitation = $result['invitation'];
-
-        $deepLink = sprintf('https://t.me/%s?start=invite_%s', $this->botUsername, $plainToken);
+        $deepLink = sprintf('https://t.me/%s?start=invite_%s', $this->botUsername, $result->rawToken);
 
         $msg = $this->translator->trans('family.invite.create_success', [
-            '%{family_name}' => htmlspecialchars((string) $activeFamily->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            '%{family_name}' => htmlspecialchars($activeFamily->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             '%{link}' => $deepLink,
-            '%{max_uses}' => $invitation->getMaxUses() ?? '∞',
+            '%{max_uses}' => $result->maxUses ?? '∞',
         ]);
 
         $kb = new InlineKeyboardBuilder()

@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
 use App\Family\Application\Query\GetActiveFamilyCountQuery;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -31,22 +32,22 @@ final class ExpenseStorePickerScreenTest extends TestCase
     {
         $context = $this->createContext();
         $alpha = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Alpha'),
             $context->user->getId(),
         );
         $charlie = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Charlie'),
             $context->user->getId(),
         );
         $zebra = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Zebra'),
             $context->user->getId(),
         );
         $bravo = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Bravo'),
             $context->user->getId(),
         );
@@ -84,7 +85,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
         $stores = [];
         for ($index = 1; $index <= 9; ++$index) {
             $stores[] = Store::create(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 StoreName::fromString('Store ' . $index),
                 $context->user->getId(),
             );
@@ -151,7 +152,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
     {
         $context = $this->createContext();
         $store = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Store'),
             $context->user->getId(),
         );
@@ -178,12 +179,12 @@ final class ExpenseStorePickerScreenTest extends TestCase
     {
         $context = $this->createContext();
         $alpha = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Alpha'),
             $context->user->getId(),
         );
         $recent = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Zebra'),
             $context->user->getId(),
         );
@@ -280,7 +281,7 @@ final class ExpenseStorePickerScreenTest extends TestCase
 
         return new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123456, 111),
-            $this->createFamily(),
+            FamilySettingsView::fromFamily($this->createFamily()),
         );
     }
 }

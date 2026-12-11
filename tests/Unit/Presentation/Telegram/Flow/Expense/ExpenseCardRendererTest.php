@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -73,7 +74,10 @@ final class ExpenseCardRendererTest extends TestCase
             CurrencyCode::fromString('PLN'),
             CurrencyCode::fromString('PLN'),
         );
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123456, 111),
+            FamilySettingsView::fromFamily($family),
+        );
         $session = ExpenseDraftSession::createNew($context, ExpenseDraftStep::REVIEW);
         $session->interaction->setCardMessage(41);
 

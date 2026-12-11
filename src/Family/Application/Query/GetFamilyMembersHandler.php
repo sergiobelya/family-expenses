@@ -13,7 +13,7 @@ readonly class GetFamilyMembersHandler
     public function __construct(private FamilyMemberRepositoryInterface $familyMemberRepository) {}
 
     /**
-     * @return FamilyMember[]
+     * @return FamilyMemberView[]
      */
     public function __invoke(GetFamilyMembersQuery $query): array
     {
@@ -23,6 +23,9 @@ readonly class GetFamilyMembersHandler
             throw NotFamilyMemberException::forFamily((string) $query->familyId, (string) $query->requestedByUserId);
         }
 
-        return $this->familyMemberRepository->findByFamilyId($familyId);
+        return array_map(
+            static fn(FamilyMember $member): FamilyMemberView => FamilyMemberView::fromMember($member),
+            $this->familyMemberRepository->findByFamilyId($familyId),
+        );
     }
 }

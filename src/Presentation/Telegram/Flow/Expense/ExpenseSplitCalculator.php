@@ -49,6 +49,6 @@ final readonly class ExpenseSplitCalculator
 
     public function currency(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): string
     {
-        return $draftSession->draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        return $draftSession->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
     }
 }

@@ -20,10 +20,7 @@ readonly class CreateInvitationHandler
         private InvitationTokenGenerator $tokenGenerator,
     ) {}
 
-    /**
-     * @return array{invitation: Invitation, raw_token: string}
-     */
-    public function __invoke(CreateInvitationCommand $command): array
+    public function __invoke(CreateInvitationCommand $command): CreateInvitationResult
     {
         $familyId = $command->familyId;
         $createdByUserId = $command->createdByUserId;
@@ -49,9 +46,6 @@ readonly class CreateInvitationHandler
 
         $this->invitationRepository->save($invitation);
 
-        return [
-            'invitation' => $invitation,
-            'raw_token' => $rawToken,
-        ];
+        return new CreateInvitationResult($invitation->getId(), $rawToken, $invitation->getMaxUses());
     }
 }

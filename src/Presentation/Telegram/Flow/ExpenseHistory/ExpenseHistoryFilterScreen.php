@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
-use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Expense\MoneyAmountFormatter;
@@ -46,7 +46,7 @@ final readonly class ExpenseHistoryFilterScreen
         ?string $notice,
     ): string {
         $lines = [$this->trans('expense.history.header', $context, [
-            '%{family_name}' => $this->escape((string) $context->activeFamily->getName()),
+            '%{family_name}' => $this->escape($context->activeFamily->name),
         ]), '', $this->viewPrompt($context, $state)];
         if ($notice !== null) {
             $lines[] = '';
@@ -70,7 +70,7 @@ final readonly class ExpenseHistoryFilterScreen
             ExpenseHistoryView::CURRENCY_SELECTOR => $this->trans('expense.history.filters.currency_prompt', $context),
             ExpenseHistoryView::DATE_INPUT => $this->trans('expense.history.filters.date_prompt', $context),
             ExpenseHistoryView::AMOUNT_INPUT => $this->trans('expense.history.filters.amount_prompt', $context, [
-                '%{currency}' => $state->editingCurrency ?? (string) $context->activeFamily->getReportingCurrency(),
+                '%{currency}' => $state->editingCurrency ?? $context->activeFamily->reportingCurrency,
             ]),
             ExpenseHistoryView::PAGE => throw new UnexpectedValueException('History page is not a filter view.'),
             ExpenseHistoryView::DELETE_CONFIRMATION => throw new UnexpectedValueException('Delete confirmation is not a filter view.'),
@@ -108,7 +108,7 @@ final readonly class ExpenseHistoryFilterScreen
     }
 
     private function dateRange(
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         ?DateTimeImmutable $from,
         ?DateTimeImmutable $to,
@@ -141,13 +141,13 @@ final readonly class ExpenseHistoryFilterScreen
         ]);
     }
 
-    private function formatDate(DateTimeImmutable $date, Family $family, string $locale): string
+    private function formatDate(DateTimeImmutable $date, FamilySettingsView $family, string $locale): string
     {
         $formatter = new IntlDateFormatter(
             $locale,
             IntlDateFormatter::MEDIUM,
             IntlDateFormatter::NONE,
-            (string) $family->getTimezone(),
+            $family->timezone,
             IntlDateFormatter::GREGORIAN,
         );
         $formatted = $formatter->format($date);

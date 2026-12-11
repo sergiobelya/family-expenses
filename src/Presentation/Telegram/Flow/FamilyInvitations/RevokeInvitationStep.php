@@ -30,7 +30,7 @@ final readonly class RevokeInvitationStep implements FamilyInvitationsStepInterf
         $invitationId = InvitationId::fromString(substr($update->callbackData ?? '', strlen(CallbackActions::FAMILY_INVITATION_REVOKE_PREFIX)));
 
         $this->messageBusDispatcher->dispatchCommand(new RevokeInvitationCommand(
-            familyId: $activeFamily->getId(),
+            familyId: $activeFamily->familyId,
             invitationId: $invitationId,
             revokedByUserId: $context->user->getId(),
         ));

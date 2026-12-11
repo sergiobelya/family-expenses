@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
@@ -24,19 +25,21 @@ final readonly class ExpenseEditConversionAction
 
     public function prepare(TelegramFamilyMemberContext $context, ExpenseEditSession $session): ExpenseEditSession
     {
+        $reportingCurrency = CurrencyCode::fromString($context->activeFamily->reportingCurrency);
+        $timezone = Timezone::fromString($context->activeFamily->timezone);
         if ($session->familySettingsChanged(
-            $context->activeFamily->getReportingCurrency(),
-            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-            $context->activeFamily->getTimezone(),
+            $reportingCurrency,
+            $context->activeFamily->defaultExchangeRateProvider,
+            $timezone,
         )) {
             $session = $session->withFamilySettings(
-                $context->activeFamily->getReportingCurrency(),
-                $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-                $context->activeFamily->getTimezone(),
+                $reportingCurrency,
+                $context->activeFamily->defaultExchangeRateProvider,
+                $timezone,
             );
         }
         $source = CurrencyCode::fromString($session->currency);
-        $target = $context->activeFamily->getReportingCurrency();
+        $target = $reportingCurrency;
         if ($source->equals($target)) {
             return $session->withoutConversionChoice();
         }
@@ -46,8 +49,8 @@ final readonly class ExpenseEditConversionAction
             $session = $session->withConversionDraft($conversion);
         }
         $conversion->refreshSettings(
-            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-            $context->activeFamily->getTimezone(),
+            $context->activeFamily->defaultExchangeRateProvider,
+            $timezone,
             $session->revision,
         );
         if ($this->hasFinalResult($context, $session, $conversion)) {
@@ -151,13 +154,13 @@ final readonly class ExpenseEditConversionAction
             sourceCurrency: $snapshot->sourceCurrency,
             targetCurrency: $snapshot->targetCurrency,
             purchaseDate: $session->purchaseDate,
-            requestedProvider: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
+            requestedProvider: $context->activeFamily->defaultExchangeRateProvider,
             draftRevision: $session->revision,
             lookupStatus: ExpenseConversionLookupStatus::AVAILABLE,
             automaticSnapshot: $automatic,
             manualSnapshot: $manual,
             selectedRateType: $snapshot->rateType,
-            requestedTimezone: $context->activeFamily->getTimezone(),
+            requestedTimezone: Timezone::fromString($context->activeFamily->timezone),
         );
     }
 
@@ -171,10 +174,10 @@ final readonly class ExpenseEditConversionAction
             sourceCurrency: $source,
             targetCurrency: $target,
             purchaseDate: $session->purchaseDate,
-            requestedProvider: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
+            requestedProvider: $context->activeFamily->defaultExchangeRateProvider,
             draftRevision: $session->revision,
             lookupStatus: ExpenseConversionLookupStatus::NOT_REQUESTED,
-            requestedTimezone: $context->activeFamily->getTimezone(),
+            requestedTimezone: Timezone::fromString($context->activeFamily->timezone),
         );
     }
 
@@ -193,8 +196,8 @@ final readonly class ExpenseEditConversionAction
             ExpenseConversionLookupStatus::SETTINGS_CHANGED,
         ], true)
             && $conversion->draftRevision === $session->revision
-            && $conversion->requestedProvider === $context->activeFamily->getDefaultExchangeRateProvider()?->id
-            && $conversion->requestedTimezone?->equals($context->activeFamily->getTimezone()) === true;
+            && $conversion->requestedProvider === $context->activeFamily->defaultExchangeRateProvider
+            && $conversion->requestedTimezone?->value === $context->activeFamily->timezone;
     }
 
     private function requestLookup(
@@ -207,14 +210,14 @@ final readonly class ExpenseEditConversionAction
             $conversion->beginLookup(
                 $lookupKey,
                 $session->revision,
-                $context->activeFamily->getDefaultExchangeRateProvider()?->id,
+                $context->activeFamily->defaultExchangeRateProvider,
             );
             $session = $session->withConversionDraft($conversion);
         }
 
         try {
             $resolution = $this->rateResolution->request(new ExchangeRateLookupRequest(
-                familyId: $context->activeFamily->getId(),
+                familyId: $context->activeFamily->familyId,
                 requestedByUserId: $context->user->getId(),
                 sourceCurrency: $conversion->sourceCurrency,
                 targetCurrency: $conversion->targetCurrency,
@@ -226,7 +229,7 @@ final readonly class ExpenseEditConversionAction
             }
         } catch (Throwable $exception) {
             $this->logger->warning('Expense edit rate lookup could not be completed.', [
-                'family_id' => $context->activeFamily->getId()->toRfc4122(),
+                'family_id' => $context->activeFamily->familyId->toRfc4122(),
                 'user_id' => $context->user->getId()->toRfc4122(),
                 'expense_id' => $session->expenseId->toRfc4122(),
                 'exception' => $exception,
@@ -250,7 +253,7 @@ final readonly class ExpenseEditConversionAction
         }
 
         if ($resolution->status === ExchangeRateResolutionStatus::RATE_FOUND && $resolution->rate !== null) {
-            $today = new \DateTimeImmutable('today', $context->activeFamily->getTimezone()->toDateTimeZone());
+            $today = new \DateTimeImmutable('today', new \DateTimeZone($context->activeFamily->timezone));
             $snapshot = ExpenseConversionSnapshot::automatic(
                 rate: $resolution->rate,
                 requestedRateDate: $conversion->purchaseDate,
@@ -279,7 +282,7 @@ final readonly class ExpenseEditConversionAction
             $conversion === null
             || !$conversion->matches(
                 CurrencyCode::fromString($session->currency),
-                $context->activeFamily->getReportingCurrency(),
+                CurrencyCode::fromString($context->activeFamily->reportingCurrency),
                 $session->purchaseDate,
             )
         ) {

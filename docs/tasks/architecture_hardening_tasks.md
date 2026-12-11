@@ -97,7 +97,7 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test already-member and concurrent-join behavior against real PostgreSQL, expired and exhausted invitations, and the Telegram flow. Remove the corresponding baseline entries.
   - Depends on: AH-10, AH-09.
 
-- [ ] **AH-06c — Family creation, settings, and members behind Application** · Priority: P2 · Estimate: 250–400 lines
+- [x] **AH-06c — Family creation, settings, and members behind Application** · Priority: P2 · Estimate: 250–400 lines
   - Replace remaining Family/Identity repository access in family creation, settings, invitation management, and member screens with Application queries and commands; read-side data returned as view DTOs.
   - Test authorization and the affected flows; remove the remaining Family/Identity baseline entries.
   - Depends on: AH-06a.

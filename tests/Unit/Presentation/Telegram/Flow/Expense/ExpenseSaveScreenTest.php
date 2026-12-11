@@ -10,6 +10,7 @@ use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -85,6 +86,42 @@ final class ExpenseSaveScreenTest extends TestCase
         self::assertStringContainsString('25.00', $renderedText);
     }
 
+    public function testSuccessCardDoesNotShowConversionWhenCurrencyDiffersOnlyByCase(): void
+    {
+        $context = $this->context();
+        $session = ExpenseDraftSession::createNew(
+            $context,
+            ExpenseDraftStep::REVIEW,
+            new DateTimeImmutable('2026-01-15', new DateTimeZone('UTC')),
+        );
+        $session->draft->setAmount('100.00', 'usd');
+        $session->draft->setPurchaseDate(new DateTimeImmutable('2026-01-15', new DateTimeZone('UTC')));
+        $session->draft->setStatus(\App\Expense\Application\Draft\ExpenseDraftStatus::SAVED);
+        $session->interaction->setCardMessage(55);
+
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $renderedText = '';
+        $telegram->expects(self::once())
+            ->method('editMessageOrReplace')
+            ->with(
+                111,
+                55,
+                self::callback(static function (string $text) use (&$renderedText): bool {
+                    $renderedText = $text;
+                    return true;
+                }),
+                self::anything(),
+                self::anything(),
+                false,
+            )
+            ->willReturn(55);
+
+        $screen = $this->screen($telegram);
+        $screen->renderSuccess($context, $session);
+
+        self::assertStringNotContainsString('expense.add.success.conversion_none', $renderedText);
+    }
+
     private function screen(TelegramApiClientInterface $telegram): ExpenseSaveScreen
     {
         $translator = $this->createMock(TranslatorInterface::class);
@@ -123,6 +160,9 @@ final class ExpenseSaveScreenTest extends TestCase
             CurrencyCode::fromString('USD'),
         );
 
-        return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        return new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123456, 111),
+            FamilySettingsView::fromFamily($family),
+        );
     }
 }

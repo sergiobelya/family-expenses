@@ -13,6 +13,7 @@ use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -132,7 +133,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext($userContext, $family);
+        return new TelegramFamilyMemberContext($userContext, FamilySettingsView::fromFamily($family));
     }
 
     private function translator(): Translator

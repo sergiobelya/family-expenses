@@ -100,7 +100,7 @@ final class FamilyTimezoneStep implements FamilyCreationStepInterface
     private function renderTimezoneSelector(TelegramUserContext $context, array $data, string $query = '', int $page = 0): UserInteractionState
     {
         $suggestedTimezone = $context instanceof TelegramFamilyMemberContext
-            ? (string) $context->activeFamily->getTimezone()
+            ? $context->activeFamily->timezone
             : 'UTC';
         $selection = $this->timezoneSelector->build(
             callbackPrefix: 'family:create:timezone',

@@ -8,6 +8,7 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Family\Application\Command\CreateInvitationCommand;
 use App\Family\Application\Command\CreateInvitationHandler;
+use App\Family\Application\Command\CreateInvitationResult;
 use App\Family\Application\Command\RevokeInvitationCommand;
 use App\Family\Application\Command\RevokeInvitationHandler;
 use App\Family\Application\Command\UpdateFamilySettingsCommand;
@@ -43,9 +44,9 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator);
         $result = $handler(new CreateInvitationCommand($familyId, $userId, maxUses: 3));
 
-        $this->assertNotEmpty($result['raw_token']);
-        $this->assertInstanceOf(Invitation::class, $result['invitation']);
-        $this->assertSame(3, $result['invitation']->getMaxUses());
+        $this->assertInstanceOf(CreateInvitationResult::class, $result);
+        $this->assertNotEmpty($result->rawToken);
+        $this->assertSame(3, $result->maxUses);
     }
 
     public function testCreateInvitationFailsIfNotMember(): void

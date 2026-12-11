@@ -7,7 +7,7 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\ExpenseHistoryItem;
-use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -54,7 +54,7 @@ final readonly class ExpenseHistoryScreen
         string $noticeKey,
     ): int {
         $text = $this->trans('expense.history.header', $context->language, [
-            '%{family_name}' => $this->escape((string) $context->activeFamily->getName()),
+            '%{family_name}' => $this->escape($context->activeFamily->name),
         ]) . "\n\n" . $this->trans($noticeKey, $context->language);
 
         return $this->editCard(
@@ -70,7 +70,7 @@ final readonly class ExpenseHistoryScreen
      * @param PaginationPage<ExpenseHistoryItem> $page
      */
     private function buildText(
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         PaginationPage $page,
         ExpenseHistoryFilters $filters,
@@ -103,13 +103,13 @@ final readonly class ExpenseHistoryScreen
      * @return list<string>
      */
     private function headerLines(
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         ExpenseHistoryFilters $filters,
         ?string $noticeKey,
     ): array {
         $lines = [$this->trans('expense.history.header', $locale, [
-            '%{family_name}' => $this->escape((string) $family->getName()),
+            '%{family_name}' => $this->escape($family->name),
         ])];
         if ($noticeKey !== null) {
             $lines[] = '';
@@ -126,7 +126,7 @@ final readonly class ExpenseHistoryScreen
         return $lines;
     }
 
-    private function formatItem(Family $family, string $locale, ExpenseHistoryItem $item): string
+    private function formatItem(FamilySettingsView $family, string $locale, ExpenseHistoryItem $item): string
     {
         $date = $this->formatDate($item->purchaseDate, $family, $locale);
         $amount = $this->amountFormatter->format($item->amount, $item->currency, $locale);
@@ -141,7 +141,7 @@ final readonly class ExpenseHistoryScreen
      * @return array{inline_keyboard: list<list<array{text: string, callback_data?: string, url?: string}>>}
      */
     private function buildKeyboard(
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         PaginationPage $page,
         ExpenseHistoryFilters $filters,
@@ -170,7 +170,7 @@ final readonly class ExpenseHistoryScreen
      */
     private function appendResultButtons(
         InlineKeyboardBuilder $keyboard,
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         PaginationPage $page,
     ): void {
@@ -219,9 +219,9 @@ final readonly class ExpenseHistoryScreen
         return $this->trans('expense.history.category_unavailable', $locale);
     }
 
-    private function formatDate(DateTimeImmutable $date, Family $family, string $locale): string
+    private function formatDate(DateTimeImmutable $date, FamilySettingsView $family, string $locale): string
     {
-        $timezone = (string) $family->getTimezone();
+        $timezone = $family->timezone;
         $formatter = new IntlDateFormatter(
             $locale,
             IntlDateFormatter::MEDIUM,
@@ -241,7 +241,7 @@ final readonly class ExpenseHistoryScreen
 
     /** @return list<string> */
     private function filterSummaryLines(
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         ExpenseHistoryFilters $filters,
     ): array {
@@ -267,7 +267,7 @@ final readonly class ExpenseHistoryScreen
     }
 
     private function dateFilterSummary(
-        Family $family,
+        FamilySettingsView $family,
         string $locale,
         ExpenseHistoryFilters $filters,
     ): string {

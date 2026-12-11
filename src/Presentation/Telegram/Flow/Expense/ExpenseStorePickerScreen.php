@@ -184,13 +184,13 @@ final readonly class ExpenseStorePickerScreen
     {
         /** @var list<StoreId> $storeIds */
         $storeIds = $this->messageBusDispatcher->dispatchQuery(new GetStoreIdsByLastPurchaseQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
 
         /** @var Store[] $stores */
         $stores = $this->messageBusDispatcher->dispatchQuery(new ListStoresQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
 
@@ -253,7 +253,7 @@ final readonly class ExpenseStorePickerScreen
         if ($draftSession->draft->storeId !== null) {
             /** @var ExpenseStore|null $store */
             $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $draftSession->draft->storeId,
             ));

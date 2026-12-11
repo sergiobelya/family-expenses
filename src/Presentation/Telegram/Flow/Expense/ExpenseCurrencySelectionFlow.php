@@ -263,7 +263,7 @@ final readonly class ExpenseCurrencySelectionFlow
         }
 
         $this->answerCallback($callbackQueryId);
-        $selectedCurrency = (string) ($draftSession->draft->currency ?? $context->activeFamily->getDefaultExpenseCurrency());
+        $selectedCurrency = $draftSession->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
         if ($selectedCurrency === (string) $currency && $draftSession->interaction->currentStep === ExpenseDraftStep::AMOUNT) {
             return;
         }

@@ -27,7 +27,7 @@ final readonly class ExpenseStoreCreationHandoff
         $this->draftService->pauseDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(

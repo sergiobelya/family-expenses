@@ -7,6 +7,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -28,7 +29,7 @@ final class CatalogFlowUtilsTest extends TestCase
         );
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext(new User(123456), 'en', 123456, 111),
-            $family,
+            FamilySettingsView::fromFamily($family),
         );
         $previousState = new UserInteractionState(123456, CatalogFlowUtils::FLOW_NAME, 'list', ['message_id' => 9]);
 

@@ -31,6 +31,7 @@ use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
 use App\Expense\Domain\Exception\ExpenseNotAuthorException;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -104,7 +105,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $messageBus->expects(self::once())->method('dispatchQuery')->with(self::callback(
             static function (object $query) use ($context, $storeIds, $categoryIds, $dateFrom, $dateTo): bool {
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                 self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
                 self::assertEquals($storeIds, $query->storeIds);
                 self::assertEquals($categoryIds, $query->categoryIds);
@@ -148,7 +149,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $item = $this->createItem();
         $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -165,7 +166,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $item->expenseId,
                 self::callback(
                     static fn(?ExpenseHistoryInteractionState $restored): bool
-                    => $restored !== null && $restored->isForCard($context->activeFamily->getId(), $context->chatId, 501),
+                    => $restored !== null && $restored->isForCard($context->activeFamily->familyId, $context->chatId, 501),
                 ),
             );
         $handler = $this->createHandler(
@@ -197,7 +198,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             view: ExpenseEditView::DATE,
         );
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -237,7 +238,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $item->storeName,
             $item->amount,
             $item->currency,
-            new DateTimeImmutable('yesterday', $context->activeFamily->getTimezone()->toDateTimeZone()),
+            new DateTimeImmutable('yesterday', new \DateTimeZone($context->activeFamily->timezone)),
             $context->user->getId(),
             true,
             $item->allocations,
@@ -251,7 +252,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $redis = new ExpenseHistoryTestRedisClient();
         $handler = $this->createActualEditHandler($messageBus, $telegram, $redis);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             new PaginationPage([$item], 1, 8, false, false, null, null, null),
@@ -279,7 +280,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             ->willReturn(true);
         $handler = $this->createActualEditHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             new PaginationPage([$item], 1, 8, false, false, null, null, null),
@@ -306,7 +307,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             ->willReturn(true);
         $handler = $this->createActualEditHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             new PaginationPage([], 1, 8, false, false, null, null, null),
@@ -345,7 +346,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $telegram->expects(self::never())->method('sendMessage');
         $handler = $this->createActualEditHandler($messageBus, $telegram, new ExpenseHistoryTestRedisClient());
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             new PaginationPage([$item], 1, 8, false, false, null, null, null),
@@ -365,7 +366,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $item->storeName,
             $item->amount,
             $item->currency,
-            new DateTimeImmutable('yesterday', $context->activeFamily->getTimezone()->toDateTimeZone()),
+            new DateTimeImmutable('yesterday', new \DateTimeZone($context->activeFamily->timezone)),
             $context->user->getId(),
             true,
             $item->allocations,
@@ -375,7 +376,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $command) use ($details, $context): bool {
                 self::assertInstanceOf(EditExpenseCommand::class, $command);
                 self::assertTrue($details->expenseId->equals($command->expenseId));
-                self::assertTrue($context->activeFamily->getId()->equals($command->familyId));
+                self::assertTrue($context->activeFamily->familyId->equals($command->familyId));
                 self::assertTrue($context->user->getId()->equals($command->userId));
                 self::assertSame($details->amount, $command->amount);
                 self::assertSame($details->currency, $command->currency);
@@ -392,12 +393,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $handler = $this->createActualEditHandler($messageBus, $telegram, $redis);
         $session = ExpenseEditSession::fromDetails(
             $details,
-            $context->activeFamily->getReportingCurrency(),
-            $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-            $context->activeFamily->getTimezone(),
+            CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+            $context->activeFamily->defaultExchangeRateProvider,
+            Timezone::fromString($context->activeFamily->timezone),
         )->transition(ExpenseEditView::REVIEW);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             new PaginationPage([$item], 1, 8, false, false, null, null, null),
@@ -443,12 +444,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $item->allocations[0]->categoryName,
                 $item->allocations[0]->amount,
             )],
-            reportingCurrencySnapshot: (string) $context->activeFamily->getReportingCurrency(),
-            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-            timezoneSnapshot: $context->activeFamily->getTimezone(),
+            reportingCurrencySnapshot: $context->activeFamily->reportingCurrency,
+            providerSnapshot: $context->activeFamily->defaultExchangeRateProvider,
+            timezoneSnapshot: Timezone::fromString($context->activeFamily->timezone),
         );
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             new PaginationPage([$item], 1, 8, false, false, null, null, null),
@@ -468,7 +469,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $context = $this->createContext();
         $page = new PaginationPage([], 1, 8, false, false, null, null, null);
         $pendingState = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -567,7 +568,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $filters = new ExpenseHistoryFilters(storeIds: [$storeId], currency: 'USD');
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -624,7 +625,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         ), $context, $this->stateFromRedis($redis));
 
         self::assertInstanceOf(GetExpenseDetailsQuery::class, $queries[0]);
-        self::assertTrue($queries[0]->familyId->equals($context->activeFamily->getId()));
+        self::assertTrue($queries[0]->familyId->equals($context->activeFamily->familyId));
         self::assertInstanceOf(SearchExpensesQuery::class, $queries[1]);
         self::assertSame('current-token', $queries[1]->cursorToken);
         self::assertEquals([$storeId], $queries[1]->storeIds);
@@ -657,7 +658,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $query) use ($details, $context): ExpenseDetails {
                 self::assertInstanceOf(GetExpenseDetailsQuery::class, $query);
                 self::assertTrue($query->expenseId->equals($details->expenseId));
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                 self::assertTrue($query->requestedByUserId->equals($context->user->getId()));
 
                 return $details;
@@ -690,7 +691,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
         $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -752,7 +753,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
         $page = new PaginationPage([$item], 3, 8, true, true, 'previous-token', 'next-token', null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -765,7 +766,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $command) use ($context, $item): null {
                 self::assertInstanceOf(DeleteExpenseCommand::class, $command);
                 self::assertTrue($command->expenseId->equals($item->expenseId));
-                self::assertTrue($command->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($command->familyId->equals($context->activeFamily->familyId));
                 self::assertTrue($command->userId->equals($context->user->getId()));
 
                 return null;
@@ -778,7 +779,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $query) use ($context, $filters, $emptyPage, $previousPage, &$queryNumber): PaginationPage {
                 ++$queryNumber;
                 self::assertInstanceOf(SearchExpensesQuery::class, $query);
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                 self::assertEquals($filters->storeIds, $query->storeIds);
 
                 if ($queryNumber === 1) {
@@ -835,7 +836,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
         $page = new PaginationPage([$item], 2, 8, true, true, 'previous-token', 'next-token', null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -887,7 +888,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $item = $this->createItem();
         $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -914,7 +915,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $item = $this->createItem();
         $page = new PaginationPage([$item], 1, 8, false, false, null, null, null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -924,7 +925,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBus->expects(self::once())->method('dispatchCommand')->willThrowException(
             NotFamilyMemberException::forFamily(
-                $context->activeFamily->getId()->toRfc4122(),
+                $context->activeFamily->familyId->toRfc4122(),
                 $context->user->getId()->toRfc4122(),
             ),
         );
@@ -971,7 +972,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $item = $this->createItem();
         $page = new PaginationPage([$item], 2, 8, true, true, 'previous', 'next', null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -1028,7 +1029,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $filters = new ExpenseHistoryFilters(storeIds: [$item->storeId]);
         $page = new PaginationPage([$item], 2, 8, true, true, 'previous-token', 'next-token', null);
         $redis = $this->redisWithState(ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,
@@ -1143,7 +1144,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $context->language,
                 \IntlDateFormatter::MEDIUM,
                 \IntlDateFormatter::NONE,
-                (string) $context->activeFamily->getTimezone(),
+                $context->activeFamily->timezone,
                 \IntlDateFormatter::GREGORIAN,
             ))->format($item->purchaseDate);
             self::assertIsArray($row);
@@ -1263,7 +1264,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $originalPage = new PaginationPage([$item], 1, 8, false, true, null, 'next-token', null);
         $redis = $this->redisWithState(
             ExpenseHistoryInteractionState::forPage(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->chatId,
                 501,
                 $originalPage,
@@ -1424,13 +1425,13 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $query) use (&$queries, &$searchCount, &$details, $context, $historyPage, $emptyPage): object {
                 $queries[] = $query;
                 if ($query instanceof GetExpenseHistoryQuery) {
-                    self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                    self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
 
                     return $historyPage;
                 }
                 if ($query instanceof SearchExpensesQuery) {
                     ++$searchCount;
-                    self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                    self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
                     self::assertSame('2026-03-10', $query->purchaseDateFrom?->format('Y-m-d'));
                     self::assertSame('2026-03-10', $query->purchaseDateTo?->format('Y-m-d'));
 
@@ -1442,7 +1443,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 }
                 if ($query instanceof GetExpenseDetailsQuery) {
                     self::assertTrue($query->expenseId->equals($details->expenseId));
-                    self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                    self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
 
                     return $details;
                 }
@@ -1454,7 +1455,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $command) use (&$deleted, &$details, $context): null {
                 if ($command instanceof EditExpenseCommand) {
                     self::assertTrue($command->expenseId->equals($details->expenseId));
-                    self::assertTrue($command->familyId->equals($context->activeFamily->getId()));
+                    self::assertTrue($command->familyId->equals($context->activeFamily->familyId));
                     self::assertSame('2026-03-11', $command->purchaseDate->format('Y-m-d'));
                     $details = new ExpenseDetails(
                         $details->expenseId,
@@ -1472,7 +1473,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 }
                 if ($command instanceof DeleteExpenseCommand) {
                     self::assertTrue($command->expenseId->equals($details->expenseId));
-                    self::assertTrue($command->familyId->equals($context->activeFamily->getId()));
+                    self::assertTrue($command->familyId->equals($context->activeFamily->familyId));
                     $deleted = true;
 
                     return null;
@@ -1698,7 +1699,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             static function (object $query) use ($context, $item): bool {
                 self::assertInstanceOf(GetExpenseDetailsQuery::class, $query);
                 self::assertTrue($query->expenseId->equals($item->expenseId));
-                self::assertTrue($query->familyId->equals($context->activeFamily->getId()));
+                self::assertTrue($query->familyId->equals($context->activeFamily->familyId));
 
                 return true;
             },
@@ -1728,7 +1729,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             $item->expenseId,
             self::callback(
                 static fn(?ExpenseHistoryInteractionState $state): bool => $state !== null
-                    && $state->isForCard($context->activeFamily->getId(), $context->chatId, 502),
+                    && $state->isForCard($context->activeFamily->familyId, $context->chatId, 502),
             ),
         );
 
@@ -1778,7 +1779,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             allocations: [new ExpenseEditAllocation(null, null, null)],
         );
         $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             ExpenseHistoryPageRenderer::PAGE_SIZE,
@@ -1816,7 +1817,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             'Failed to save edited expense.',
             self::callback(static function (array $contextData) use ($context, $exception, $item): bool {
                 self::assertSame((string) $item->expenseId, $contextData['expenseId']);
-                self::assertSame((string) $context->activeFamily->getId(), $contextData['familyId']);
+                self::assertSame((string) $context->activeFamily->familyId, $contextData['familyId']);
                 self::assertSame((string) $context->user->getId(), $contextData['userId']);
                 self::assertSame($exception, $contextData['exception']);
 
@@ -1847,12 +1848,12 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 ),
             ],
             view: ExpenseEditView::REVIEW,
-            reportingCurrencySnapshot: (string) $context->activeFamily->getReportingCurrency(),
-            providerSnapshot: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-            timezoneSnapshot: $context->activeFamily->getTimezone(),
+            reportingCurrencySnapshot: $context->activeFamily->reportingCurrency,
+            providerSnapshot: $context->activeFamily->defaultExchangeRateProvider,
+            timezoneSnapshot: Timezone::fromString($context->activeFamily->timezone),
         );
         $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             ExpenseHistoryPageRenderer::PAGE_SIZE,
@@ -1881,7 +1882,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         return new TelegramFamilyMemberContext(
             new TelegramUserContext(new User(123456), 'en', 123456, 111),
-            $family ?? $this->createFamily(),
+            FamilySettingsView::fromFamily($family ?? $this->createFamily()),
         );
     }
 
@@ -1989,7 +1990,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
                 $sourceView,
             );
             $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->chatId,
                 501,
                 8,
@@ -2068,7 +2069,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             ExpenseEditView::CURRENCY,
         );
         $state = ExpenseHistoryInteractionState::forSavedExpenseCard(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             8,
@@ -2390,7 +2391,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $context = $this->createContext();
         $page = new PaginationPage([], 1, 8, false, false, null, null, null);
         $pendingState = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             501,
             $page,

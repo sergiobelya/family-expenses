@@ -25,6 +25,7 @@ use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Application\Query\GetActiveFamilyCountQuery;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -88,7 +89,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draft = $this->createDraft($context);
         $draft->interaction->setStep(ExpenseDraftStep::STORE);
         $draft->interaction->setCardMessage(51);
-        $store = Store::create($context->activeFamily->getId(), StoreName::fromString('Market'), $context->user->getId());
+        $store = Store::create($context->activeFamily->familyId, StoreName::fromString('Market'), $context->user->getId());
         $categoryId = CategoryId::generate();
         $store->setDefaultCategory($categoryId, $context->user->getId());
 
@@ -97,7 +98,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             $query instanceof GetExpenseStoreQuery => new ExpenseStore(
                 $store->getId(),
                 (string) $store->getName(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
             ),
             default => null,
         });
@@ -167,7 +168,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draft->interaction->setStep(ExpenseDraftStep::STORE_SEARCH, 'store_search');
         $draft->interaction->setCardMessage(51);
         $store = Store::create(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             StoreName::fromString('Market'),
             $context->user->getId(),
         );
@@ -318,7 +319,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
         $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
         $draft->interaction->setCardMessage(51);
-        $store = Store::create($context->activeFamily->getId(), StoreName::fromString('New Market'), $context->user->getId());
+        $store = Store::create($context->activeFamily->familyId, StoreName::fromString('New Market'), $context->user->getId());
         $categoryId = CategoryId::generate();
         $store->setDefaultCategory($categoryId, $context->user->getId());
         $dispatcher = $this->createQueryDispatcher(
@@ -327,7 +328,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
                 $query instanceof GetExpenseStoreQuery => new ExpenseStore(
                     $store->getId(),
                     (string) $store->getName(),
-                    $context->activeFamily->getId(),
+                    $context->activeFamily->familyId,
                 ),
                 default => null,
             },
@@ -335,7 +336,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         $draftRepository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $draftRepository->expects(self::once())
             ->method('find')
-            ->with($context->user->getId(), $context->activeFamily->getId())
+            ->with($context->user->getId(), $context->activeFamily->familyId)
             ->willReturn($draft->draft);
         $draftRepository->expects(self::exactly(2))->method('save')->with($draft->draft);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -534,7 +535,10 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        return new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123456, 111),
+            FamilySettingsView::fromFamily($family),
+        );
     }
 
     private function message(string $text): TelegramUpdate

@@ -21,7 +21,7 @@ final readonly class ExpenseDraftSession
         $now ??= new DateTimeImmutable();
         $draft = ExpenseDraft::createNew(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $now,
         );
         $interaction = ExpenseDraftInteractionState::createNew(

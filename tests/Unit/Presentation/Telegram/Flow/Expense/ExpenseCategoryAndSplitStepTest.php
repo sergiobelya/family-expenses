@@ -14,6 +14,7 @@ use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -54,7 +55,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
     public function testSelectingCategoryAssignsFullAmountAndContinuesToReview(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
         $dispatcher = $this->dispatcher([$category]);
         $draft = $this->createDraft($context, ExpenseDraftStep::CATEGORY);
         $draft->draft->setAmount('25.5', 'PLN');
@@ -76,7 +77,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
     public function testAddRemainingCreatesExactSplitRowAndDoneAdvancesToReview(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
         $dispatcher = $this->dispatcher([$category]);
         $draft = $this->createDraft($context, ExpenseDraftStep::SPLIT);
         $draft->draft->setAmount('25.50', 'PLN');
@@ -142,8 +143,8 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
     {
         $context = $this->createContext();
         $categories = [
-            Category::create($context->activeFamily->getId(), 'Food', $context->user->getId()),
-            Category::create($context->activeFamily->getId(), 'Home', $context->user->getId()),
+            Category::create($context->activeFamily->familyId, 'Food', $context->user->getId()),
+            Category::create($context->activeFamily->familyId, 'Home', $context->user->getId()),
         ];
         $dispatcher = $this->dispatcher($categories);
         $draft = $this->createDraft($context, ExpenseDraftStep::SPLIT);
@@ -323,7 +324,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext($userContext, $family);
+        return new TelegramFamilyMemberContext($userContext, FamilySettingsView::fromFamily($family));
     }
 
     private function createDraft(TelegramFamilyMemberContext $context, ExpenseDraftStep $step): ExpenseDraftSession

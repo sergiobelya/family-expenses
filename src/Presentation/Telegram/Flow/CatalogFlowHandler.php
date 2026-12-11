@@ -66,8 +66,8 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         }
 
         $family = $context->activeFamily;
-        $familyId = $family->getId()->toUuid();
-        $this->access->assertMember($family->getId(), $context->user->getId());
+        $familyId = $family->familyId->toUuid();
+        $this->access->assertMember($family->familyId, $context->user->getId());
 
         if ($update->text === $this->trans('main_menu.stores')) {
             $this->storeScreen->renderList($context, 0);

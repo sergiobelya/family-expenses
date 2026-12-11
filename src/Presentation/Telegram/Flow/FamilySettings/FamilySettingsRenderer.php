@@ -2,6 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow\FamilySettings;
 
+use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\FamilySettingsView;
+use App\Family\Application\Query\GetFamilySettingsQuery;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -12,27 +15,31 @@ final readonly class FamilySettingsRenderer
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private TranslatorInterface $translator,
     ) {}
 
     public function render(TelegramFamilyMemberContext $context): void
     {
-        $family = $context->activeFamily;
+        /** @var FamilySettingsView $family */
+        $family = $this->messageBusDispatcher->dispatchQuery(new GetFamilySettingsQuery(
+            $context->activeFamily->familyId,
+            $context->user->getId(),
+        ));
 
-        $escapedFamilyName = $this->escape((string) $family->getName());
-        $rateProvider = $family->getDefaultExchangeRateProvider();
-        $provider = $rateProvider === null
+        $escapedFamilyName = $this->escape($family->name);
+        $provider = $family->defaultExchangeRateProvider === null
             ? $this->translator->trans('family.provider.default_source')
-            : $rateProvider->id;
+            : $family->defaultExchangeRateProvider;
         $lines = [
             $this->translator->trans('settings.family_settings_title', [
                 '%{family_name}' => $escapedFamilyName,
             ]),
             '',
             sprintf('• <b>%s:</b> %s', $this->translator->trans('settings.edit_name_btn'), $escapedFamilyName),
-            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_timezone_btn'), (string) $family->getTimezone()),
-            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_default_currency_btn'), (string) $family->getDefaultExpenseCurrency()),
-            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_reporting_currency_btn'), (string) $family->getReportingCurrency()),
+            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_timezone_btn'), $family->timezone),
+            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_default_currency_btn'), $family->defaultExpenseCurrency),
+            sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_reporting_currency_btn'), $family->reportingCurrency),
             sprintf('• <b>%s:</b> <code>%s</code>', $this->translator->trans('settings.edit_provider_btn'), $this->escape($provider)),
         ];
 

@@ -93,7 +93,7 @@ final readonly class ExpenseDeleteHandler implements ExpenseDeleteHandlerInterfa
             || $messageId === null
             || $expenseId === null
             || $state->view !== ExpenseHistoryView::DELETE_CONFIRMATION
-            || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
+            || !$state->isForCard($context->activeFamily->familyId, $context->chatId, $messageId)
         ) {
             $this->answer($update, $context, 'expense.history.delete.stale', true);
             return;
@@ -121,7 +121,7 @@ final readonly class ExpenseDeleteHandler implements ExpenseDeleteHandlerInterfa
         try {
             $this->messageBus->dispatchCommand(new DeleteExpenseCommand(
                 expenseId: $expenseId,
-                familyId: $context->activeFamily->getId(),
+                familyId: $context->activeFamily->familyId,
                 userId: $context->user->getId(),
             ));
         } catch (NotFamilyMemberException) {
@@ -179,7 +179,7 @@ final readonly class ExpenseDeleteHandler implements ExpenseDeleteHandlerInterfa
         return $state->view === ExpenseHistoryView::PAGE
             && $state->editSession === null
             && $state->containsExpense($expenseId)
-            && $state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId);
+            && $state->isForCard($context->activeFamily->familyId, $context->chatId, $messageId);
     }
 
     private function stateForExpense(
@@ -188,7 +188,7 @@ final readonly class ExpenseDeleteHandler implements ExpenseDeleteHandlerInterfa
         int $messageId,
     ): ExpenseHistoryInteractionState {
         return new ExpenseHistoryInteractionState(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             chatId: $context->chatId,
             cardMessageId: $messageId,
             pageNumber: 1,

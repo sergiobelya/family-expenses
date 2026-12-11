@@ -52,7 +52,7 @@ final readonly class ExpenseCategoryCreationReturn
         if ($draftSession->draft->isExpired()) {
             $this->draftService->removeDraft(
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $draftSession->draft->persistenceRevision,
             );
             $this->draftScreen->showExpired($context, null, null, null);
@@ -72,7 +72,7 @@ final readonly class ExpenseCategoryCreationReturn
         $this->draftService->resumeDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
@@ -102,11 +102,11 @@ final readonly class ExpenseCategoryCreationReturn
     ): ?ExpenseDraftSession {
         $draft = $this->draftService->findDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $interaction = $this->interactionStateRepository->findInteractionState(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         if (
             $draft === null
@@ -136,7 +136,7 @@ final readonly class ExpenseCategoryCreationReturn
     ): ?Category {
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
         foreach ($categories as $category) {
@@ -170,7 +170,7 @@ final readonly class ExpenseCategoryCreationReturn
         $this->draftService->resumeDraft(
             $draftSession->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $draftSession->interaction->setCategoryFlowState(null, 0);
         $draftSession->interaction->setStep($draftSession->interaction->returnStep === 'split_category_creation'
