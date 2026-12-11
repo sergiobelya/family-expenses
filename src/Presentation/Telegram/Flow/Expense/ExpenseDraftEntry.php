@@ -28,7 +28,7 @@ final readonly class ExpenseDraftEntry
     public function findDraft(TelegramFamilyMemberContext $context): ?ExpenseDraftSession
     {
         $userId = $context->user->getId();
-        $activeFamilyId = $context->activeFamily->getId();
+        $activeFamilyId = $context->activeFamily->familyId;
         $draft = $this->draftService->findDraft($userId, $activeFamilyId);
         if ($draft === null) {
             return null;
@@ -68,8 +68,8 @@ final readonly class ExpenseDraftEntry
     ): void {
         $draft = $this->draftService->createDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
-            new DateTimeImmutable('today', $context->activeFamily->getTimezone()->toDateTimeZone()),
+            $context->activeFamily->familyId,
+            new DateTimeImmutable('today', new \DateTimeZone($context->activeFamily->timezone)),
         );
         $session = new ExpenseDraftSession(
             $draft,
@@ -80,7 +80,7 @@ final readonly class ExpenseDraftEntry
             ),
         );
         $session->interaction->persistenceRevision = $this->interactionStateRepository
-            ->findInteractionState($context->user->getId(), $context->activeFamily->getId())
+            ->findInteractionState($context->user->getId(), $context->activeFamily->familyId)
             ?->persistenceRevision;
         $this->interactionStateRepository->saveInteractionState(
             $session->draft,
@@ -133,7 +133,7 @@ final readonly class ExpenseDraftEntry
     ): void {
         $this->draftService->removeDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $session->draft->persistenceRevision,
         );
         $this->handleMissingSession(
@@ -187,7 +187,7 @@ final readonly class ExpenseDraftEntry
             $this->draftService->resumeDraft(
                 $session->draft,
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
             );
             $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
             $session->interaction->invalidateCallbacks();
@@ -227,7 +227,7 @@ final readonly class ExpenseDraftEntry
         $status = $this->draftService->getSaveAttemptStatus(
             $draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         if ($status === ExpenseSaveAttemptStatus::COMPLETED) {
             $draft->setStatus(ExpenseDraftStatus::SAVED);
@@ -250,7 +250,7 @@ final readonly class ExpenseDraftEntry
 
     private function persistSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
-        $this->draftService->saveDraft($session->draft, $context->user->getId(), $context->activeFamily->getId());
+        $this->draftService->saveDraft($session->draft, $context->user->getId(), $context->activeFamily->familyId);
         $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState($session->draft, $session->interaction);
     }
@@ -260,7 +260,7 @@ final readonly class ExpenseDraftEntry
         return $this->draftService->isSaveAttemptCompleted(
             $session->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
     }
 }

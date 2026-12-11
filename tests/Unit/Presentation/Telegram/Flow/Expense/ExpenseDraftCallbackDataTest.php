@@ -13,6 +13,7 @@ use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
+use App\Family\Application\Query\FamilySettingsView;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -25,12 +26,12 @@ final class ExpenseDraftCallbackDataTest extends TestCase
         $user = User::create(123, 'en');
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123, 456),
-            Family::create(
+            FamilySettingsView::fromFamily(Family::create(
                 'Test',
                 Timezone::fromString('UTC'),
                 CurrencyCode::fromString('PLN'),
                 CurrencyCode::fromString('PLN'),
-            ),
+            )),
         );
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::CATEGORY);
         $draft->interaction->setCardMessage(789);
@@ -56,12 +57,12 @@ final class ExpenseDraftCallbackDataTest extends TestCase
         $user = User::create(123, 'en');
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123, 456),
-            Family::create(
+            FamilySettingsView::fromFamily(Family::create(
                 'Test',
                 Timezone::fromString('UTC'),
                 CurrencyCode::fromString('PLN'),
                 CurrencyCode::fromString('PLN'),
-            ),
+            )),
         );
         $draft = ExpenseDraftSession::createNew($context, ExpenseDraftStep::CATEGORY);
         $callbackData = new ExpenseDraftCallbackData();

@@ -20,7 +20,7 @@ final readonly class CreateFamilyHandler
         private FamilyMemberRepositoryInterface $familyMemberRepository,
     ) {}
 
-    public function __invoke(CreateFamilyCommand $command): Family
+    public function __invoke(CreateFamilyCommand $command): CreateFamilyResult
     {
         $family = Family::create(
             name: $command->name,
@@ -41,6 +41,6 @@ final readonly class CreateFamilyHandler
         );
         $this->familyMemberRepository->save($member);
 
-        return $family;
+        return new CreateFamilyResult($family->getId(), (string) $family->getName());
     }
 }

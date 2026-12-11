@@ -50,7 +50,7 @@ final class StoreNameInputHandler
             return;
         }
 
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $conflict = $this->findConflictingStore($context, $name, $data);
         if ($conflict !== null) {
             $this->renderHardConflict(
@@ -117,7 +117,7 @@ final class StoreNameInputHandler
 
         /** @var StoreNameConflict|null $conflict */
         $conflict = $this->utils->runQuery(new FindStoreNameConflictQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $name->getValue(),
             $storeId,
@@ -164,7 +164,7 @@ final class StoreNameInputHandler
         callable $renderList,
         callable $renderDetails,
     ): void {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $value = (string) ($data['value'] ?? '');
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         try {

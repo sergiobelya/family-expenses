@@ -107,7 +107,7 @@ final readonly class ExpenseEditTextHandler
         ExpenseEditSession $session,
         string $text,
     ): void {
-        $result = $this->dateParser->parse($text, $context->activeFamily->getTimezone()->toDateTimeZone());
+        $result = $this->dateParser->parse($text, new \DateTimeZone($context->activeFamily->timezone));
         if (isset($result['error'])) {
             $this->sessionPresenter->render(
                 $context,

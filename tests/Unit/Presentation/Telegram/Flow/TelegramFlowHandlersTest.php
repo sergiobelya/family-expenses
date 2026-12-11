@@ -4,6 +4,8 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow;
 
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\InvitationId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
@@ -14,12 +16,11 @@ use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
-use App\Family\Domain\Entity\Invitation;
 use App\Family\Application\Query\GetJoinInvitationPreviewQuery;
 use App\Family\Application\Query\JoinInvitationPreview;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Family\Domain\Repository\InvitationRepositoryInterface;
-use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
+use App\Family\Application\Command\CreateInvitationResult;
+use App\Family\Application\Query\GetFamilySettingsQuery;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -108,20 +109,20 @@ class TelegramFlowHandlersTest extends TestCase
 
         $translator = $this->createTranslator();
         $mainMenuKb = new MainMenuKeyboard($translator);
-        $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $memberRepo->method('findByUserId')->willReturn([]);
+        $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBusDispatcher->method('dispatchQuery')->willReturn(1);
 
         $handler = new MainMenuFlowHandler(
             $telegramClient,
             $mainMenuKb,
-            $memberRepo,
+            $messageBusDispatcher,
             $translator,
             $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class)),
         );
 
         $user = new User(123456);
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
 
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
@@ -150,19 +151,19 @@ class TelegramFlowHandlersTest extends TestCase
 
         $translator = $this->createTranslator();
         $mainMenuKeyboard = new MainMenuKeyboard($translator);
-        $memberRepository = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $memberRepository->method('findByUserId')->willReturn([]);
+        $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBusDispatcher->method('dispatchQuery')->willReturn(1);
         $handler = new MainMenuFlowHandler(
             $telegramClient,
             $mainMenuKeyboard,
-            $memberRepository,
+            $messageBusDispatcher,
             $translator,
             $this->createDraftService($this->createMock(ExpenseDraftRepositoryInterface::class)),
         );
 
         $user = new User(123456);
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 2,
             'message' => ['message_id' => 11, 'chat' => ['id' => 111], 'text' => 'common.main_menu'],
@@ -262,7 +263,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $user = new User(123456);
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
 
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
@@ -316,7 +317,7 @@ class TelegramFlowHandlersTest extends TestCase
         self::assertTrue($handler->supports($addExpenseUpdate, $context));
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $familyContext = new TelegramFamilyMemberContext($context, $family);
+        $familyContext = new TelegramFamilyMemberContext($context, FamilySettingsView::fromFamily($family));
         self::assertFalse($handler->supports($update, $familyContext));
     }
 
@@ -334,7 +335,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $user = new User(123456);
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
 
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
@@ -351,22 +352,16 @@ class TelegramFlowHandlersTest extends TestCase
         $telegramClient->expects($this->once())->method('sendMessage');
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $invitation = Invitation::create($family->getId(), UserId::generate(), 'hash', null, 1);
-
         $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
-        $messageBusDispatcher->method('dispatchCommand')->willReturn([
-            'raw_token' => 'plain_123',
-            'invitation' => $invitation,
-        ]);
+        $messageBusDispatcher->method('dispatchCommand')->willReturn(
+            new CreateInvitationResult(InvitationId::generate(), 'plain_123', 1),
+        );
         $messageBusDispatcher->method('dispatchQuery')->willReturn([]);
 
-        $invRepo = $this->createMock(InvitationRepositoryInterface::class);
-        $invUseRepo = $this->createMock(InvitationUseRepositoryInterface::class);
         $translator = $this->createTranslator();
 
         $listScreen = new ListInvitationScreen(
             $messageBusDispatcher,
-            $invUseRepo,
             new GetInvitationStatusLabel($translator),
             $telegramClient,
             $translator,
@@ -374,8 +369,6 @@ class TelegramFlowHandlersTest extends TestCase
         $handler = new FamilyInvitationsFlowHandler(
             $telegramClient,
             $messageBusDispatcher,
-            $invRepo,
-            $invUseRepo,
             $listScreen,
             new GetInvitationStatusLabel($translator),
             $translator,
@@ -383,7 +376,7 @@ class TelegramFlowHandlersTest extends TestCase
         );
 
         $user = new User(123456);
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
 
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
@@ -458,7 +451,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $user = new User(123456);
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
 
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
@@ -492,7 +485,7 @@ class TelegramFlowHandlersTest extends TestCase
         );
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
             'callback_query' => [
@@ -540,7 +533,7 @@ class TelegramFlowHandlersTest extends TestCase
             $translator,
         );
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
             'callback_query' => [
@@ -617,7 +610,7 @@ class TelegramFlowHandlersTest extends TestCase
         );
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
             'callback_query' => [
@@ -785,7 +778,7 @@ class TelegramFlowHandlersTest extends TestCase
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext(new User(123456), 'en', 123456, 111),
-            $family,
+            FamilySettingsView::fromFamily($family),
         );
 
         (new SettingsMenuRenderer($telegramClient, $translator))->render($context);
@@ -828,7 +821,7 @@ class TelegramFlowHandlersTest extends TestCase
         );
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $searchCallback = TelegramUpdate::fromArray([
             'update_id' => 1,
             'callback_query' => ['id' => 'cb1', 'data' => 'settings:family:timezone:search', 'message' => ['chat' => ['id' => 111]]],
@@ -957,7 +950,19 @@ class TelegramFlowHandlersTest extends TestCase
         LocaleAwareInterface&TranslatorInterface $translator,
     ): FamilySettingsFlowHandler {
         $exceptionMapper = new MapExceptionToTranslatableMessage([]);
-        $familySettingsRenderer = new FamilySettingsRenderer($telegramClient, $translator);
+        $messageBus->method('dispatchQuery')->willReturnCallback(static fn(object $query): mixed => match (true) {
+            $query instanceof GetFamilySettingsQuery => new FamilySettingsView(
+                FamilyId::generate(),
+                'Smiths',
+                'UTC',
+                'USD',
+                'USD',
+                null,
+                null,
+            ),
+            default => null,
+        });
+        $familySettingsRenderer = new FamilySettingsRenderer($telegramClient, $messageBus, $translator);
 
         return new FamilySettingsFlowHandler(
             $telegramClient,

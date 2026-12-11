@@ -41,7 +41,7 @@ final readonly class ExpenseHistoryFilterTextHandler
         TelegramFamilyMemberContext $context,
         ExpenseHistoryInteractionState $state,
     ): void {
-        $result = $this->dateRangeParser->parse($update->text ?? '', $context->activeFamily->getTimezone()->toDateTimeZone());
+        $result = $this->dateRangeParser->parse($update->text ?? '', new \DateTimeZone($context->activeFamily->timezone));
         if ($result->errorKey !== null) {
             $this->filterScreen->renderAndSave($context, $state, $this->dateError($result->errorKey, $context));
             return;
@@ -60,7 +60,7 @@ final readonly class ExpenseHistoryFilterTextHandler
         TelegramFamilyMemberContext $context,
         ExpenseHistoryInteractionState $state,
     ): void {
-        $currency = $state->editingCurrency ?? (string) $context->activeFamily->getReportingCurrency();
+        $currency = $state->editingCurrency ?? $context->activeFamily->reportingCurrency;
         try {
             $range = $this->amountRangeParser->parse($update->text ?? '', $currency);
         } catch (InvalidValueException $exception) {
@@ -108,7 +108,7 @@ final readonly class ExpenseHistoryFilterTextHandler
         ExpenseHistoryInteractionState $state,
         TelegramFamilyMemberContext $context,
     ): bool {
-        return $state->familyId->equals($context->activeFamily->getId()) && $state->chatId === $context->chatId;
+        return $state->familyId->equals($context->activeFamily->familyId) && $state->chatId === $context->chatId;
     }
 
     private function editingFilters(ExpenseHistoryInteractionState $state): ExpenseHistoryFilters

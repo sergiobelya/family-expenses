@@ -5,7 +5,10 @@ namespace App\Presentation\Telegram\Flow;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Family\Application\Query\FamilySettingsView;
+use App\Family\Application\Query\FamilySummaryView;
 use App\Family\Application\Query\GetUserFamiliesQuery;
+use App\Family\Application\Query\GetUserFamilySummariesQuery;
 use App\Expense\Application\ExpenseDraftService;
 use App\Identity\Application\Command\SwitchActiveFamilyCommand;
 use App\Presentation\Telegram\CallbackActions;
@@ -107,7 +110,8 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
 
     private function showFamilySelector(TelegramUpdate $update, TelegramUserContext $context): void
     {
-        $families = $this->messageBusDispatcher->dispatchQuery(new GetUserFamiliesQuery($context->user->getId()));
+        /** @var FamilySummaryView[] $families */
+        $families = $this->messageBusDispatcher->dispatchQuery(new GetUserFamilySummariesQuery($context->user->getId()));
         if ($families === []) {
             $this->showFamilyOnboardingPrompt($context);
             return;
@@ -123,11 +127,11 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
 
         $builder = new InlineKeyboardBuilder();
         foreach ($families as $family) {
-            $isActive = $activeFamilyId !== null && $activeFamilyId->equals($family->getId());
+            $isActive = $activeFamilyId !== null && $activeFamilyId->equals($family->familyId);
             $badge = $isActive ? $this->translator->trans('family.selector.current_badge') : '';
-            $label = (string) $family->getName() . $badge;
+            $label = $family->name . $badge;
 
-            $builder->button($label, $familySelectPrefix . $family->getId()->toRfc4122())->row();
+            $builder->button($label, $familySelectPrefix . $family->familyId->toRfc4122())->row();
         }
 
         $builder->button($this->translator->trans('family.selector.create_new'), CallbackActions::FAMILY_CREATE_START)->row();
@@ -166,13 +170,14 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
             activeFamilyId: $familyId,
         ));
 
+        /** @var FamilySettingsView[] $families */
         $families = $this->messageBusDispatcher->dispatchQuery(new GetUserFamiliesQuery($context->user->getId()));
         $selectedFamilyName = '';
         $selectedFamily = null;
         foreach ($families as $family) {
-            if ($family->getId()->equals($familyId)) {
+            if ($family->familyId->equals($familyId)) {
                 $selectedFamily = $family;
-                $selectedFamilyName = (string) $family->getName();
+                $selectedFamilyName = $family->name;
                 break;
             }
         }

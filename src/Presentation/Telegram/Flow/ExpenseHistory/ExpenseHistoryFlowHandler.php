@@ -47,7 +47,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             || str_starts_with(trim($update->text), '/')
             || $historyState === null
             || (!$historyState->view->awaitsTextInput() && !$historyState->editSession?->view->awaitsTextInput())
-            || !$historyState->familyId->equals($context->activeFamily->getId())
+            || !$historyState->familyId->equals($context->activeFamily->familyId)
             || $historyState->chatId !== $context->chatId
         ) {
             return false;
@@ -179,7 +179,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             || $state->view !== ExpenseHistoryView::PAGE
             || $messageId === null
             || $cursor === null
-            || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
+            || !$state->isForCard($context->activeFamily->familyId, $context->chatId, $messageId)
             || !$state->matchesCursor($callback->action, $cursor)
         ) {
             $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
@@ -231,7 +231,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             || $state === null
             || $state->view !== ExpenseHistoryView::PAGE
             || $messageId === null
-            || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
+            || !$state->isForCard($context->activeFamily->familyId, $context->chatId, $messageId)
             || !$state->containsExpense($expenseId)
         ) {
             $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
@@ -254,7 +254,7 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
             $state === null
             || $state->view !== ExpenseHistoryView::PAGE
             || $messageId === null
-            || !$state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)
+            || !$state->isForCard($context->activeFamily->familyId, $context->chatId, $messageId)
         ) {
             $this->handleStaleCallback($update, $context, $state, $stateBelongsToAnotherFlow);
 
@@ -284,14 +284,14 @@ final readonly class ExpenseHistoryFlowHandler implements FamilyContextFlowHandl
 
         if (
             $state !== null
-            && $state->familyId->equals($context->activeFamily->getId())
+            && $state->familyId->equals($context->activeFamily->familyId)
             && ($state->chatId !== $context->chatId || $state->cardMessageId !== $messageId)
         ) {
             return;
         }
 
         $filters = $state !== null
-            && $state->familyId->equals($context->activeFamily->getId())
+            && $state->familyId->equals($context->activeFamily->familyId)
             && $state->chatId === $context->chatId
             ? $state->filters
             : new ExpenseHistoryFilters();

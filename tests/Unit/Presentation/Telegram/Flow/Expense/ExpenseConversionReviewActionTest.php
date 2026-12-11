@@ -27,6 +27,7 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -349,7 +350,8 @@ final class ExpenseConversionReviewActionTest extends TestCase
 
     public function testSettingsChangedLookupIsRetriedAfterFamilyTimezoneChanges(): void
     {
-        $context = $this->context();
+        $family = $this->createFamily();
+        $context = $this->context(family: $family);
         $session = $this->session($context);
         $date = $session->draft->purchaseDate;
         self::assertNotNull($date);
@@ -381,7 +383,6 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $action->prepare($context, $session);
         $firstKey = $session->draft->conversionDraft?->lookupIdempotencyKey;
         self::assertNotNull($firstKey);
-        $family = $context->activeFamily;
         $family->updateSettings(
             (string) $family->getName(),
             Timezone::fromString('Europe/Warsaw'),
@@ -390,6 +391,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             $family->getDefaultExchangeRateProvider(),
             $family->getCountryCode(),
         );
+        $context = $this->context(family: $family, userContext: $context);
         self::assertFalse($action->applyResolution(
             $context,
             $session,
@@ -409,7 +411,8 @@ final class ExpenseConversionReviewActionTest extends TestCase
 
     public function testSettingsChangedLookupIsRetriedWhenFamilySettingsReturnToRequestedValues(): void
     {
-        $context = $this->context();
+        $family = $this->createFamily();
+        $context = $this->context(family: $family);
         $session = $this->session($context);
         $date = $session->draft->purchaseDate;
         self::assertNotNull($date);
@@ -437,8 +440,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
                 ExchangeRateResolution::queued($date, $execution('second-lookup')),
             );
         $action = $this->action($request);
-        $family = $context->activeFamily;
-        $timezone = $family->getTimezone();
+        $timezone = Timezone::fromString($context->activeFamily->timezone);
 
         $action->prepare($context, $session);
         $firstKey = $session->draft->conversionDraft?->lookupIdempotencyKey;
@@ -460,6 +462,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             $family->getDefaultExchangeRateProvider(),
             $family->getCountryCode(),
         );
+        $context = $this->context(family: $family, userContext: $context);
         self::assertTrue($action->applyResolution(
             $context,
             $session,
@@ -640,18 +643,29 @@ final class ExpenseConversionReviewActionTest extends TestCase
         return $parameters;
     }
 
-    private function context(string $reportingCurrency = 'USD'): TelegramFamilyMemberContext
+    private function context(
+        string $reportingCurrency = 'USD',
+        ?Family $family = null,
+        ?TelegramUserContext $userContext = null,
+    ): TelegramFamilyMemberContext {
+        $family ??= $this->createFamily($reportingCurrency);
+        $userContext ??= new TelegramUserContext(new User(123456), 'en', 123456, 111);
+
+        return new TelegramFamilyMemberContext(
+            $userContext,
+            FamilySettingsView::fromFamily($family),
+        );
+    }
+
+    private function createFamily(string $reportingCurrency = 'USD'): Family
     {
-        $user = new User(123456);
-        $family = Family::create(
+        return Family::create(
             'Test family',
             Timezone::fromString('UTC'),
             CurrencyCode::fromString('PLN'),
             CurrencyCode::fromString($reportingCurrency),
             ExchangeRateProvider::fromString('nbp'),
         );
-
-        return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
     }
 
     private function session(TelegramFamilyMemberContext $context): ExpenseDraftSession

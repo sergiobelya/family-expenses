@@ -73,7 +73,7 @@ final readonly class ExpenseHistoryPageRenderer
     ): int {
         $cardMessageId = $this->screen->render($context, $page, $filters, $messageId, $noticeKey);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             $cardMessageId,
             $page,
@@ -93,7 +93,7 @@ final readonly class ExpenseHistoryPageRenderer
         $cardMessageId = $this->screen->renderAccessNotice($context, $messageId, $noticeKey);
         $page = new PaginationPage([], 1, self::PAGE_SIZE, false, false, null, null, null);
         $state = ExpenseHistoryInteractionState::forPage(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->chatId,
             $cardMessageId,
             $page,
@@ -126,7 +126,7 @@ final readonly class ExpenseHistoryPageRenderer
     private function historyPage(TelegramFamilyMemberContext $context, ?string $cursor): mixed
     {
         return $this->messageBusDispatcher->dispatchQuery(new GetExpenseHistoryQuery(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             requestedByUserId: $context->user->getId(),
             pageSize: self::PAGE_SIZE,
             cursorToken: $cursor,
@@ -139,7 +139,7 @@ final readonly class ExpenseHistoryPageRenderer
         ?string $cursor,
     ): mixed {
         return $this->messageBusDispatcher->dispatchQuery(new SearchExpensesQuery(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             requestedByUserId: $context->user->getId(),
             pageSize: self::PAGE_SIZE,
             cursorToken: $cursor,

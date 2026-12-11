@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\FamilyInvitationView;
 use App\Family\Application\Query\GetFamilyInvitationsQuery;
-use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -17,7 +17,6 @@ final readonly class ListInvitationScreen
 {
     public function __construct(
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private InvitationUseRepositoryInterface $invitationUseRepository,
         private GetInvitationStatusLabel $getStatusLabel,
         private TelegramApiClientInterface $telegramClient,
         private TranslatorInterface $translator,
@@ -26,8 +25,9 @@ final readonly class ListInvitationScreen
     public function renderList(TelegramFamilyMemberContext $context): void
     {
         $activeFamily = $context->activeFamily;
+        /** @var FamilyInvitationView[] $invitations */
         $invitations = $this->messageBusDispatcher->dispatchQuery(new GetFamilyInvitationsQuery(
-            $activeFamily->getId(),
+            $activeFamily->familyId,
             $context->user->getId(),
         ));
 
@@ -46,25 +46,24 @@ final readonly class ListInvitationScreen
 
         $lines = [
             $this->translator->trans('family.invite.list_title', [
-                '%{family_name}' => htmlspecialchars((string) $activeFamily->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                '%{family_name}' => htmlspecialchars($activeFamily->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             ]),
             '',
         ];
 
         foreach ($invitations as $inv) {
-            $usesCount = $this->invitationUseRepository->countByInvitationId($activeFamily->getId(), $inv->getId());
-            $status = ($this->getStatusLabel)($inv, $usesCount);
+            $status = ($this->getStatusLabel)($inv->status);
 
-            $idShort = substr($inv->getId()->toRfc4122(), 0, 8);
+            $idShort = substr($inv->invitationId->toRfc4122(), 0, 8);
             $lines[] = $this->translator->trans('family.invite.item', [
                 '%{id}' => $idShort,
                 '%{status}' => $status,
-                '%{uses}' => $usesCount,
-                '%{max_uses}' => $inv->getMaxUses() ?? '∞',
-                '%{expires_at}' => $inv->getExpiresAt()->format('m-d H:i'),
+                '%{uses}' => $inv->usesCount,
+                '%{max_uses}' => $inv->maxUses ?? '∞',
+                '%{expires_at}' => $inv->expiresAt->format('m-d H:i'),
             ]);
 
-            $builder->button(sprintf('#%s (%s)', $idShort, $status), CallbackActions::FAMILY_INVITATION_VIEW_PREFIX . $inv->getId()->toRfc4122())->row();
+            $builder->button(sprintf('#%s (%s)', $idShort, $status), CallbackActions::FAMILY_INVITATION_VIEW_PREFIX . $inv->invitationId->toRfc4122())->row();
         }
 
         $builder->button($this->translator->trans('common.back'), CallbackActions::FAMILY_MEMBERS)->row();

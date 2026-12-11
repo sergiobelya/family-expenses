@@ -13,6 +13,7 @@ use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -165,7 +166,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             ->method('dispatchQuery')
             ->with(self::callback(
                 static fn(object $query): bool => $query instanceof GetExpenseCurrenciesByLastPurchaseQuery
-                    && $query->familyId->equals($context->activeFamily->getId())
+                    && $query->familyId->equals($context->activeFamily->familyId)
                     && $query->requestedByUserId->equals($context->user->getId()),
             ))
             ->willReturn((new CurrencyCatalog())->forCodes([
@@ -360,7 +361,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
     public function testCategoryPromptFormatsAmountUsingContextLocale(): void
     {
         $context = $this->createContext('uk');
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
         $draft = $this->createDraft($context);
         $text = '';
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -423,7 +424,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
     public function testChangedAmountUpdatesSingleAllocation(): void
     {
         $context = $this->createContext();
-        $category = Category::create($context->activeFamily->getId(), 'Food', $context->user->getId());
+        $category = Category::create($context->activeFamily->familyId, 'Food', $context->user->getId());
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
             static fn(object $query): array => $query instanceof ListCategoriesQuery ? [$category] : [],
@@ -449,8 +450,8 @@ final class ExpenseAmountEntryStepTest extends TestCase
     {
         $context = $this->createContext('uk');
         $categories = [
-            Category::create($context->activeFamily->getId(), 'Food', $context->user->getId()),
-            Category::create($context->activeFamily->getId(), 'Home', $context->user->getId()),
+            Category::create($context->activeFamily->familyId, 'Food', $context->user->getId()),
+            Category::create($context->activeFamily->familyId, 'Home', $context->user->getId()),
         ];
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $dispatcher->method('dispatchQuery')->willReturnCallback(
@@ -593,7 +594,7 @@ final class ExpenseAmountEntryStepTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext($userContext, $family);
+        return new TelegramFamilyMemberContext($userContext, FamilySettingsView::fromFamily($family));
     }
 
     private function createDraft(TelegramFamilyMemberContext $context): ExpenseDraftSession

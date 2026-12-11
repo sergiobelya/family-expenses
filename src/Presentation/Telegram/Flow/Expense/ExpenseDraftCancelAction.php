@@ -109,7 +109,7 @@ final readonly class ExpenseDraftCancelAction
         try {
             $this->messageBus->dispatchCommand(new FailExpenseSaveAttemptCommand(
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $session->draft->idempotencyKey,
             ));
             return true;
@@ -126,7 +126,7 @@ final readonly class ExpenseDraftCancelAction
     ): void {
         $this->draftService->removeDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $session->draft->persistenceRevision,
         );
         $session->draft->setStatus(ExpenseDraftStatus::DISCARDED);
@@ -149,7 +149,7 @@ final readonly class ExpenseDraftCancelAction
             return $this->draftService->isSaveAttemptCompleted(
                 $session->draft,
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
             );
         } catch (Throwable) {
             $this->logUnknownOutcome($context, $session);
@@ -164,7 +164,7 @@ final readonly class ExpenseDraftCancelAction
     ): void {
         $logContext = [
             'user_id' => $context->user->getId()->toRfc4122(),
-            'family_id' => $context->activeFamily->getId()->toRfc4122(),
+            'family_id' => $context->activeFamily->familyId->toRfc4122(),
             'idempotency_key_hash' => hash('sha256', $session->draft->idempotencyKey),
         ];
         if ($exception !== null) {

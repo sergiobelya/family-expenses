@@ -89,7 +89,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
 
         $this->localeAwareTranslator->setLocale($language);
         $activeFamilyId = $context instanceof TelegramFamilyMemberContext
-            ? $context->activeFamily->getId()
+            ? $context->activeFamily->familyId
             : $context->user->getActiveFamilyId();
         $hasActiveDraft = $activeFamilyId !== null
             && $this->expenseDraftService->hasActiveDraft($context->user->getId(), $activeFamilyId);

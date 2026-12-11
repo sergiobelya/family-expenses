@@ -152,18 +152,14 @@ deptrac:
     App\Presentation\Telegram\Flow\FamilyInvitationsFlowHandler:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
-      - App\Family\Domain\Repository\InvitationRepositoryInterface
-      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
     App\Presentation\Telegram\Flow\FamilyInvitations\CreateInvitationStep:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
     App\Presentation\Telegram\Flow\FamilyInvitations\ListInvitationScreen:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
-      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
     App\Presentation\Telegram\Flow\FamilyInvitations\RevokeInvitationStep:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
     App\Presentation\Telegram\Flow\FamilyInvitations\ViewInvitationStep:
-      - App\Family\Domain\Repository\InvitationRepositoryInterface
-      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
     App\Presentation\Telegram\Flow\FamilyMembersFlowHandler:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
@@ -187,6 +183,8 @@ deptrac:
     App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsProviderStep:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsRenderer:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
     App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsStepInterface:
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
     App\Presentation\Telegram\Flow\FamilySettings\FamilySettingsTimezoneStep:
@@ -199,8 +197,8 @@ deptrac:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
     App\Presentation\Telegram\Flow\MainMenuFlowHandler:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
-      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
     App\Presentation\Telegram\Flow\SettingsFlowHandler:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState

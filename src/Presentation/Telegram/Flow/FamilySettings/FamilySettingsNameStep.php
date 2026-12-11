@@ -76,7 +76,7 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
         }
 
         $this->messageBusDispatcher->dispatchCommand(new UpdateFamilySettingsCommand(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             name: (string) $familyName,
             userId: $context->user->getId(),
         ));

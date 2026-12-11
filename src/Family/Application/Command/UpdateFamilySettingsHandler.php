@@ -3,7 +3,6 @@
 namespace App\Family\Application\Command;
 
 use App\Core\Domain\Exception\NotFamilyMemberException;
-use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
@@ -21,7 +20,7 @@ readonly class UpdateFamilySettingsHandler
         private FamilyMemberRepositoryInterface $familyMemberRepository,
     ) {}
 
-    public function __invoke(UpdateFamilySettingsCommand $command): Family
+    public function __invoke(UpdateFamilySettingsCommand $command): void
     {
         $familyId = $command->familyId;
         $userId = $command->updatedByUserId;
@@ -49,7 +48,5 @@ readonly class UpdateFamilySettingsHandler
         );
 
         $this->familyRepository->save($family);
-
-        return $family;
     }
 }

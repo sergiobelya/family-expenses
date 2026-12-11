@@ -58,9 +58,9 @@ final readonly class ExpenseEditSelectorScreen
     ): string {
         $isSearchPrompt = $session->view === ExpenseEditView::STORE_SEARCH && $session->searchQuery === null;
         $stores = $isSearchPrompt ? [] : ($session->searchQuery === null
-            ? $this->messageBus->dispatchQuery(new ListStoresQuery($context->activeFamily->getId(), $context->user->getId()))
+            ? $this->messageBus->dispatchQuery(new ListStoresQuery($context->activeFamily->familyId, $context->user->getId()))
             : $this->messageBus->dispatchQuery(new SearchStoresQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $session->searchQuery,
             )));
@@ -156,9 +156,9 @@ final readonly class ExpenseEditSelectorScreen
         }
         $isSearchPrompt = $session->view === ExpenseEditView::CATEGORY_SEARCH && $session->searchQuery === null;
         $categories = $isSearchPrompt ? [] : ($session->searchQuery === null
-            ? $this->messageBus->dispatchQuery(new ListCategoriesQuery($context->activeFamily->getId(), $context->user->getId()))
+            ? $this->messageBus->dispatchQuery(new ListCategoriesQuery($context->activeFamily->familyId, $context->user->getId()))
             : $this->messageBus->dispatchQuery(new SearchCategoriesQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $session->searchQuery,
             )));
@@ -193,7 +193,7 @@ final readonly class ExpenseEditSelectorScreen
     ): array {
         /** @var list<Currency> $recentCurrencies */
         $recentCurrencies = $this->messageBus->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $context->language,
         ));
@@ -266,7 +266,7 @@ final readonly class ExpenseEditSelectorScreen
         array $parameters = [],
     ): string {
         $text = $this->trans($context, 'expense.history.edit.header', [
-            '%{family_name}' => $this->escape((string) $context->activeFamily->getName()),
+            '%{family_name}' => $this->escape($context->activeFamily->name),
         ]) . "\n\n" . $this->trans($context, $key, $parameters);
 
         return $error === null ? $text : $text . "\n\n" . $this->escape($error);

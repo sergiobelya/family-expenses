@@ -25,7 +25,7 @@ final readonly class ExpenseCategoryCreationReturnContext
     public function matches(TelegramFamilyMemberContext $context): bool
     {
         return $this->userId->equals($context->user->getId())
-            && $this->familyId->equals($context->activeFamily->getId())
+            && $this->familyId->equals($context->activeFamily->familyId)
             && $this->telegramUserId === $context->telegramUserId
             && $this->chatId === $context->chatId;
     }

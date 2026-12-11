@@ -21,6 +21,7 @@ use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Identity\Domain\Entity\User;
@@ -102,7 +103,7 @@ final class CatalogFlowHandlerTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
         $handler = $this->createHandler($members, $states, $telegram, $translator);
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 4,
             'callback_query' => [
@@ -141,7 +142,7 @@ final class CatalogFlowHandlerTest extends TestCase
             CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $state = new UserInteractionState(123456, CatalogFlowUtils::FLOW_NAME, $step, [
             'type' => 'store',
             'operation' => 'create',
@@ -224,7 +225,7 @@ final class CatalogFlowHandlerTest extends TestCase
                 default => null,
             },
         );
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 3,
             'callback_query' => [
@@ -257,7 +258,7 @@ final class CatalogFlowHandlerTest extends TestCase
             CurrencyCode::fromString('USD'),
         );
         $user = new User(123456);
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $userId = UserId::generate();
         $store = Store::create($family->getId(), StoreName::fromString('Market'), $userId);
         $storeUuid = $store->getId()->toUuid();
@@ -359,7 +360,7 @@ final class CatalogFlowHandlerTest extends TestCase
             $stateRepository,
             $telegram,
         );
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
             'message' => ['message_id' => 9, 'chat' => ['id' => 111], 'text' => 'main_menu.stores'],
@@ -380,11 +381,10 @@ final class CatalogFlowHandlerTest extends TestCase
         $user = new User(123456);
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(static fn(string $key): string => $key);
-        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $handler = new MainMenuFlowHandler(
             $this->createMock(TelegramApiClientInterface::class),
             new MainMenuKeyboard($translator),
-            $members,
+            $this->createMock(MessageBusDispatcherInterface::class),
             $translator,
             new ExpenseDraftService(
                 $this->createMock(ExpenseDraftRepositoryInterface::class),
@@ -392,7 +392,7 @@ final class CatalogFlowHandlerTest extends TestCase
                 $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
             ),
         );
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
         $update = TelegramUpdate::fromArray([
             'update_id' => 2,
             'message' => ['message_id' => 10, 'chat' => ['id' => 111], 'text' => 'main_menu.stores'],

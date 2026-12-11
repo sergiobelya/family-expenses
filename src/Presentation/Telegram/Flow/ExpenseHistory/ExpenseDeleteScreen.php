@@ -46,13 +46,13 @@ final readonly class ExpenseDeleteScreen
             $context->language,
             IntlDateFormatter::MEDIUM,
             IntlDateFormatter::NONE,
-            (string) $family->getTimezone(),
+            $family->timezone,
             IntlDateFormatter::GREGORIAN,
         ))->format($details->purchaseDate);
         $date = $formattedDate === false ? $details->purchaseDate->format('Y-m-d') : $formattedDate;
 
         return $this->trans('expense.history.header', $context, [
-            '%{family_name}' => $this->escape((string) $family->getName()),
+            '%{family_name}' => $this->escape($family->name),
         ]) . "\n\n"
             . $this->trans('expense.history.details.store', $context, [
                 '%{store_name}' => $this->escape($details->storeName),

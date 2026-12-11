@@ -28,7 +28,7 @@ final readonly class ExpenseDraftCalendarPresenter
 
     private function selectedMonth(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): DateTimeImmutable
     {
-        $timezone = $context->activeFamily->getTimezone()->toDateTimeZone();
+        $timezone = new \DateTimeZone($context->activeFamily->timezone);
         $defaultMonth = ($session->draft->purchaseDate ?? new DateTimeImmutable('today', $timezone))
             ->setTimezone($timezone)
             ->modify('first day of this month');

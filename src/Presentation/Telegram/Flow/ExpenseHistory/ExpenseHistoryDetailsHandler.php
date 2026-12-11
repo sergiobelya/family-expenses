@@ -47,7 +47,7 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
             $this->stateRepository->save(
                 $context->telegramUserId,
                 ExpenseHistoryInteractionState::forSavedExpenseCard(
-                    $context->activeFamily->getId(),
+                    $context->activeFamily->familyId,
                     $context->chatId,
                     $cardMessageId,
                     ExpenseHistoryPageRenderer::PAGE_SIZE,
@@ -79,7 +79,7 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         if ($messageId === null) {
             return;
         }
-        if ($state !== null && $state->isForCard($context->activeFamily->getId(), $context->chatId, $messageId)) {
+        if ($state !== null && $state->isForCard($context->activeFamily->familyId, $context->chatId, $messageId)) {
             $this->restoreHistoryPage($context, $state, $messageId);
             return;
         }
@@ -128,7 +128,7 @@ final readonly class ExpenseHistoryDetailsHandler implements ExpenseHistoryDetai
         TelegramFamilyMemberContext $context,
     ): bool {
         return $state !== null
-            && $state->familyId->equals($context->activeFamily->getId())
+            && $state->familyId->equals($context->activeFamily->familyId)
             && $state->chatId === $context->chatId;
     }
 

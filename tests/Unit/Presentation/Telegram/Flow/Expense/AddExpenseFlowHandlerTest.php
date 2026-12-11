@@ -21,6 +21,7 @@ use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -264,7 +265,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $repository->method('find')->willReturn($draft->draft);
         $repository->expects(self::once())
             ->method('remove')
-            ->with($context->user->getId(), $context->activeFamily->getId());
+            ->with($context->user->getId(), $context->activeFamily->familyId);
         $repository->expects(self::never())->method('save');
 
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -295,7 +296,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $context = $this->createContext();
         $draft = ExpenseDraft::createNew(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             new \DateTimeImmutable(),
         );
         $categoryId = CategoryId::generate();
@@ -385,7 +386,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $attempt = ExpenseSaveAttempt::pending(
             ExpenseSaveAttemptId::generate(),
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $session->draft->idempotencyKey,
             new DateTimeImmutable(),
         );
@@ -436,7 +437,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $attempt = ExpenseSaveAttempt::pending(
             ExpenseSaveAttemptId::generate(),
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $session->draft->idempotencyKey,
             new DateTimeImmutable(),
         );
@@ -552,7 +553,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $attempt = ExpenseSaveAttempt::pending(
             ExpenseSaveAttemptId::generate(),
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $session->draft->idempotencyKey,
             new DateTimeImmutable(),
         );
@@ -563,7 +564,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $attemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
         $attemptRepository->expects(self::once())
             ->method('findByIdempotencyKey')
-            ->with($session->draft->idempotencyKey, $context->activeFamily->getId())
+            ->with($session->draft->idempotencyKey, $context->activeFamily->familyId)
             ->willReturn($attempt);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
         $interactionRepository->method('findInteractionState')->willReturn($session->interaction);
@@ -1080,7 +1081,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             CurrencyCode::fromString('PLN'),
         );
 
-        return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), $family);
+        return new TelegramFamilyMemberContext(new TelegramUserContext($user, 'en', 123456, 111), FamilySettingsView::fromFamily($family));
     }
 
     private function createTranslator(): TranslatorInterface

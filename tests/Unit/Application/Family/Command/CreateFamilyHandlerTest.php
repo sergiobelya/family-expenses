@@ -4,6 +4,7 @@ namespace App\Tests\Unit\Application\Family\Command;
 
 use App\Family\Application\Command\CreateFamilyCommand;
 use App\Family\Application\Command\CreateFamilyHandler;
+use App\Family\Application\Command\CreateFamilyResult;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
@@ -18,8 +19,14 @@ class CreateFamilyHandlerTest extends TestCase
     {
         $userId = new UserId(Uuid::v7());
 
+        $savedFamily = null;
         $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
-        $familyRepo->expects($this->once())->method('save')->with($this->isInstanceOf(Family::class));
+        $familyRepo->expects($this->once())
+            ->method('save')
+            ->with(self::isInstanceOf(Family::class))
+            ->willReturnCallback(static function (Family $family) use (&$savedFamily): void {
+                $savedFamily = $family;
+            });
 
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
         $memberRepo->expects($this->once())->method('save')->with($this->isInstanceOf(FamilyMember::class));
@@ -35,12 +42,15 @@ class CreateFamilyHandlerTest extends TestCase
             defaultExchangeRateProvider: 'nbp',
         );
 
-        $family = $handler($command);
+        $result = $handler($command);
 
-        $this->assertSame('Our Family', (string) $family->getName());
-        $this->assertSame('Europe/Kyiv', (string) $family->getTimezone());
-        $this->assertSame('UAH', (string) $family->getDefaultExpenseCurrency());
-        $this->assertSame('USD', (string) $family->getReportingCurrency());
-        $this->assertSame('NBP', $family->getDefaultExchangeRateProvider()?->id);
+        $this->assertInstanceOf(CreateFamilyResult::class, $result);
+        self::assertNotNull($savedFamily);
+        $this->assertTrue($savedFamily->getId()->equals($result->familyId));
+        $this->assertSame('Our Family', $result->familyName);
+        $this->assertSame('Europe/Kyiv', (string) $savedFamily->getTimezone());
+        $this->assertSame('UAH', (string) $savedFamily->getDefaultExpenseCurrency());
+        $this->assertSame('USD', (string) $savedFamily->getReportingCurrency());
+        $this->assertSame('NBP', $savedFamily->getDefaultExchangeRateProvider()?->id);
     }
 }

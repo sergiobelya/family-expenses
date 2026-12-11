@@ -52,7 +52,7 @@ final class CategoryNameInputHandler
             return;
         }
 
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $conflict = $this->findConflictingCategory($context, $name, $data);
         if ($conflict !== null) {
             $this->renderHardConflict(
@@ -119,7 +119,7 @@ final class CategoryNameInputHandler
 
         /** @var CategoryNameConflict|null $conflict */
         $conflict = $this->utils->runQuery(new FindCategoryNameConflictQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $name->getValue(),
             $categoryId,
@@ -167,7 +167,7 @@ final class CategoryNameInputHandler
         callable $renderList,
         callable $renderDetails,
     ): void {
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $value = (string) ($data['value'] ?? '');
         $id = isset($data['id']) ? $this->utils->parseUuid((string) $data['id']) : null;
         try {

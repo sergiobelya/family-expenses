@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -46,7 +47,7 @@ final class StoreNameInputHandlerTest extends TestCase
         $user = new User(123456);
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123456, 111),
-            $family,
+            FamilySettingsView::fromFamily($family),
         );
         $name = 'Apteka Galla';
         $storeId = Store::create($family->getId(), StoreName::fromString('Old name'), $user->getId())->getId();

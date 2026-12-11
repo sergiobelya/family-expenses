@@ -5,12 +5,15 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow;
 use App\Core\Application\Currency;
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Family\Application\Command\UpdateFamilySettingsCommand;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
+use App\Family\Application\Query\GetFamilySettingsQuery;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -117,10 +120,24 @@ final class FamilyCurrencySelectionTest extends TestCase
             return [];
         });
         $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
-        $messageBus->expects(self::exactly(2))
+        $messageBus->expects(self::exactly(4))
             ->method('dispatchQuery')
-            ->with(self::isInstanceOf(GetExpenseCurrenciesByLastPurchaseQuery::class))
-            ->willReturn([new Currency('CAD', 'Canadian dollar'), new Currency('EUR', 'Euro')]);
+            ->willReturnCallback(static fn(object $query): mixed => match (true) {
+                $query instanceof GetExpenseCurrenciesByLastPurchaseQuery => [
+                    new Currency('CAD', 'Canadian dollar'),
+                    new Currency('EUR', 'Euro'),
+                ],
+                $query instanceof GetFamilySettingsQuery => new FamilySettingsView(
+                    FamilyId::generate(),
+                    'Smiths',
+                    'UTC',
+                    'UAH',
+                    'USD',
+                    null,
+                    null,
+                ),
+                default => null,
+            });
         $commands = [];
         $messageBus->expects(self::exactly(2))
             ->method('dispatchCommand')
@@ -130,12 +147,15 @@ final class FamilyCurrencySelectionTest extends TestCase
             });
         $translator = $this->translator();
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('UAH'), new CurrencyCode('USD'));
-        $context = new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            FamilySettingsView::fromFamily($family),
+        );
         $step = new FamilySettingsCurrencyStep(
             $telegramClient,
             $messageBus,
             $translator,
-            new FamilySettingsRenderer($telegramClient, $translator),
+            new FamilySettingsRenderer($telegramClient, $messageBus, $translator),
             new FamilySettingsCurrencyOptions(new CurrencyCatalog(), $messageBus),
             new FamilyCurrencySelectorKeyboard($translator),
         );

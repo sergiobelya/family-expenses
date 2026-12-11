@@ -114,7 +114,7 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
         $this->render($context, $state->transitionTo(
             ExpenseHistoryView::FILTERS,
             $state->filters,
-            editingCurrency: $state->filters->currency ?? (string) $context->activeFamily->getReportingCurrency(),
+            editingCurrency: $state->filters->currency ?? $context->activeFamily->reportingCurrency,
         ));
     }
 
@@ -137,7 +137,7 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
     private function openAmountInput(TelegramFamilyMemberContext $context, ExpenseHistoryInteractionState $state): void
     {
         $filters = $this->editingFilters($state);
-        $currency = $filters->currency ?? $state->editingCurrency ?? (string) $context->activeFamily->getReportingCurrency();
+        $currency = $filters->currency ?? $state->editingCurrency ?? $context->activeFamily->reportingCurrency;
         $this->render($context, $state->transitionTo(ExpenseHistoryView::AMOUNT_INPUT, $filters, editingCurrency: $currency));
     }
 
@@ -264,7 +264,7 @@ final readonly class ExpenseHistoryFilterHandler implements ExpenseHistoryFilter
         $this->render($context, $state->transitionTo(
             ExpenseHistoryView::FILTERS,
             new ExpenseHistoryFilters(),
-            editingCurrency: (string) $context->activeFamily->getReportingCurrency(),
+            editingCurrency: $context->activeFamily->reportingCurrency,
         ));
     }
 

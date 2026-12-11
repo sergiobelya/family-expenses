@@ -17,7 +17,7 @@ final readonly class ExpenseConversionReviewStateStore
         $this->draftService->saveDraft(
             $session->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
         $this->interactionRepository->saveInteractionState($session->draft, $session->interaction);

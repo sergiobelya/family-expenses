@@ -68,7 +68,7 @@ final readonly class ExpenseHistoryFilterKeyboard
     ): ExpenseHistoryFilterKeyboardResult {
         /** @var list<Store> $stores */
         $stores = $this->messageBusDispatcher->dispatchQuery(new ListStoresQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
         usort($stores, static fn(Store $left, Store $right): int => strcasecmp(
@@ -102,7 +102,7 @@ final readonly class ExpenseHistoryFilterKeyboard
     ): ExpenseHistoryFilterKeyboardResult {
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
         usort($categories, static fn(Category $left, Category $right): int => strcasecmp(
@@ -136,7 +136,7 @@ final readonly class ExpenseHistoryFilterKeyboard
     ): ExpenseHistoryFilterKeyboardResult {
         /** @var list<Currency> $currencies */
         $currencies = $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $context->language,
         ));

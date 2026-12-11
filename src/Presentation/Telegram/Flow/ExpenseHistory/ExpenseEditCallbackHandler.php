@@ -10,6 +10,7 @@ use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\StoreId;
+use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -53,9 +54,9 @@ final readonly class ExpenseEditCallbackHandler
                 return;
             }
             if ($session->familySettingsChanged(
-                $context->activeFamily->getReportingCurrency(),
-                $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-                $context->activeFamily->getTimezone(),
+                CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+                $context->activeFamily->defaultExchangeRateProvider,
+                Timezone::fromString($context->activeFamily->timezone),
             )) {
                 $session = $this->conversionAction->prepare($context, $session);
                 $key = 'expense.history.edit.conversion_settings_changed';
@@ -234,7 +235,7 @@ final readonly class ExpenseEditCallbackHandler
         StoreId $storeId,
     ): void {
         $store = $this->messageBus->dispatchQuery(new GetStoreQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $storeId,
         ));
@@ -281,7 +282,7 @@ final readonly class ExpenseEditCallbackHandler
     private function findCategory(TelegramFamilyMemberContext $context, CategoryId $categoryId): ?Category
     {
         $categories = $this->messageBus->dispatchQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
         foreach ($categories as $category) {

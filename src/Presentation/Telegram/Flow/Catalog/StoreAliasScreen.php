@@ -43,7 +43,7 @@ final class StoreAliasScreen
         }
         /** @var StoreAlias[] $aliases */
         $aliases = $this->utils->runQuery(new ListStoreAliasesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             new StoreId($storeId),
         ));
@@ -70,7 +70,7 @@ final class StoreAliasScreen
     ): void {
         /** @var StoreAlias|null $alias */
         $alias = $this->utils->runQuery(new GetStoreAliasQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             new StoreId($storeId),
             new StoreAliasId($aliasId),
@@ -106,7 +106,7 @@ final class StoreAliasScreen
     ): void {
         /** @var StoreAlias|null $alias */
         $alias = $this->utils->runQuery(new GetStoreAliasQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             new StoreId($storeId),
             new StoreAliasId($aliasId),
@@ -159,7 +159,7 @@ final class StoreAliasScreen
             );
             return;
         }
-        $familyId = $context->activeFamily->getId();
+        $familyId = $context->activeFamily->familyId;
         $storeId = isset($data['store_id']) ? $this->utils->parseUuid((string) $data['store_id']) : null;
         if ($storeId === null || $this->getStore($context, new StoreId($storeId)) === null) {
             $this->storeScreen->renderList($context, 0, 'catalog.unavailable');
@@ -218,7 +218,7 @@ final class StoreAliasScreen
     {
         /** @var Store|null $store */
         $store = $this->utils->runQuery(new GetStoreQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $storeId,
         ));
@@ -233,7 +233,7 @@ final class StoreAliasScreen
     ): ?StoreNameConflict {
         /** @var StoreNameConflict|null $conflict */
         $conflict = $this->utils->runQuery(new FindStoreNameConflictQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $name->getValue(),
             excludeAliasId: $aliasId === null ? null : new StoreAliasId($aliasId),

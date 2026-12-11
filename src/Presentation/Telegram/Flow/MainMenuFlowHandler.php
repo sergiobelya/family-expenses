@@ -3,7 +3,8 @@
 namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
+use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Query\GetUserFamilyCountQuery;
 use App\Expense\Application\ExpenseDraftService;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -18,7 +19,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private MainMenuKeyboard $mainMenuKeyboard,
-        private FamilyMemberRepositoryInterface $familyMemberRepository,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private TranslatorInterface $translator,
         private ExpenseDraftService $expenseDraftService,
     ) {}
@@ -62,11 +63,11 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
 
         $activeFamily = $context->activeFamily;
 
-        $memberships = $this->familyMemberRepository->findByUserId($context->user->getId());
-        $hasMultipleFamilies = count($memberships) > 1;
+        $familyCount = $this->messageBusDispatcher->dispatchQuery(new GetUserFamilyCountQuery($context->user->getId()));
+        $hasMultipleFamilies = $familyCount > 1;
         $hasActiveDraft = $this->expenseDraftService->hasActiveDraft(
             $context->user->getId(),
-            $activeFamily->getId(),
+            $activeFamily->familyId,
         );
         $isFullMenuRequest = $update->callbackData === CallbackActions::NAV_MAIN_MENU
             || $update->text === $this->translator->trans('common.main_menu');
@@ -86,7 +87,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
         }
 
         $welcomeText = $this->translator->trans('main_menu.welcome_text', [
-            '%{family_name}' => htmlspecialchars($activeFamily->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            '%{family_name}' => htmlspecialchars($activeFamily->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         ]);
 
         $this->telegramClient->sendMessage(

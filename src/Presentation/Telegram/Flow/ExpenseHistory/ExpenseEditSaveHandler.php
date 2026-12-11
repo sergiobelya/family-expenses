@@ -3,6 +3,8 @@
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\Command\EditExpenseCommand;
@@ -52,15 +54,18 @@ final readonly class ExpenseEditSaveHandler
             $this->sessionPresenter->render($context, $state, $session->transition(ExpenseEditView::CATEGORIES, searchQuery: null));
             return;
         }
-        if (!$this->sessionValidator->canSaveConversion($session, $context->activeFamily->getReportingCurrency())) {
+        if (!$this->sessionValidator->canSaveConversion(
+            $session,
+            CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+        )) {
             $key = 'expense.history.edit.conversion_waiting';
             $this->answer($update, $context, $key, true);
             $this->sessionPresenter->render($context, $state, $session, error: $this->trans($context, $key));
             return;
         }
         $dateResult = $this->dateParser->parse(
-            $session->purchaseDate->setTimezone($context->activeFamily->getTimezone()->toDateTimeZone())->format('Y-m-d'),
-            $context->activeFamily->getTimezone()->toDateTimeZone(),
+            $session->purchaseDate->setTimezone(new \DateTimeZone($context->activeFamily->timezone))->format('Y-m-d'),
+            new \DateTimeZone($context->activeFamily->timezone),
         );
         if (isset($dateResult['error'])) {
             $key = 'expense.add.' . $dateResult['error'];
@@ -79,7 +84,7 @@ final readonly class ExpenseEditSaveHandler
         try {
             $this->messageBus->dispatchCommand(new EditExpenseCommand(
                 expenseId: $session->expenseId,
-                familyId: $context->activeFamily->getId(),
+                familyId: $context->activeFamily->familyId,
                 userId: $context->user->getId(),
                 storeId: $session->storeId,
                 amount: $session->amount,
@@ -87,9 +92,9 @@ final readonly class ExpenseEditSaveHandler
                 allocations: $allocations,
                 purchaseDate: $dateResult['date'],
                 expectedVersion: $session->expenseVersion,
-                reportingCurrency: $context->activeFamily->getReportingCurrency(),
-                expectedProvider: $context->activeFamily->getDefaultExchangeRateProvider()?->id,
-                expectedTimezone: $context->activeFamily->getTimezone(),
+                reportingCurrency: CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+                expectedProvider: $context->activeFamily->defaultExchangeRateProvider,
+                expectedTimezone: Timezone::fromString($context->activeFamily->timezone),
                 conversion: $session->saveWithoutConversion ? null : $session->conversionDraft?->selectedSnapshot(),
                 saveWithoutConversion: $session->saveWithoutConversion,
             ));
@@ -126,7 +131,7 @@ final readonly class ExpenseEditSaveHandler
             }
             $this->logger->error('Failed to save edited expense.', [
                 'expenseId' => (string) $session->expenseId,
-                'familyId' => (string) $context->activeFamily->getId(),
+                'familyId' => (string) $context->activeFamily->familyId,
                 'userId' => (string) $context->user->getId(),
                 'exception' => $exception,
             ]);

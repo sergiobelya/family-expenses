@@ -12,6 +12,7 @@ use App\Expense\Application\Query\ExpenseAllocationView;
 use App\Expense\Application\Query\ExpenseConversionView;
 use App\Expense\Application\Query\ExpenseDetails;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
@@ -177,7 +178,10 @@ final class ExpenseDetailsScreenTest extends TestCase
             CurrencyCode::fromString($reportingCurrency),
         );
 
-        return new TelegramFamilyMemberContext(new TelegramUserContext(new User(123456), 'en', 123456, 111), $family);
+        return new TelegramFamilyMemberContext(
+            new TelegramUserContext(new User(123456), 'en', 123456, 111),
+            FamilySettingsView::fromFamily($family),
+        );
     }
 
     private function translator(): TranslatorInterface

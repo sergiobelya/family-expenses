@@ -48,7 +48,7 @@ final readonly class ExpenseDraftCard
         }
 
         $draftSession->interaction->setCardMessage($renderedMessageId);
-        $this->draftService->saveDraft($draftSession->draft, $context->user->getId(), $context->activeFamily->getId());
+        $this->draftService->saveDraft($draftSession->draft, $context->user->getId(), $context->activeFamily->familyId);
         $draftSession->interaction->synchronizeWithDraft($draftSession->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
             $draftSession->draft,

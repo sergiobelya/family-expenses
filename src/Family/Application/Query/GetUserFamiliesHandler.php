@@ -17,7 +17,7 @@ readonly class GetUserFamiliesHandler
     ) {}
 
     /**
-     * @return Family[]
+     * @return FamilySettingsView[]
      */
     public function __invoke(GetUserFamiliesQuery $query): array
     {
@@ -28,6 +28,9 @@ readonly class GetUserFamiliesHandler
 
         $familyIds = array_map(fn(FamilyMember $member) => $member->getFamilyId(), $memberships);
 
-        return $this->familyRepository->findByIds($familyIds);
+        return array_map(
+            static fn(Family $family): FamilySettingsView => FamilySettingsView::fromFamily($family),
+            $this->familyRepository->findByIds($familyIds),
+        );
     }
 }

@@ -34,7 +34,7 @@ final readonly class ExpenseHistoryFilterStaleCallbackHandler
         }
         if (
             $state !== null
-            && $state->familyId->equals($context->activeFamily->getId())
+            && $state->familyId->equals($context->activeFamily->familyId)
             && ($state->chatId !== $context->chatId || $state->cardMessageId !== $messageId)
         ) {
             return;
@@ -62,7 +62,7 @@ final readonly class ExpenseHistoryFilterStaleCallbackHandler
         ExpenseHistoryInteractionState $state,
         TelegramFamilyMemberContext $context,
     ): bool {
-        return $state->familyId->equals($context->activeFamily->getId()) && $state->chatId === $context->chatId;
+        return $state->familyId->equals($context->activeFamily->familyId) && $state->chatId === $context->chatId;
     }
 
     private function answer(

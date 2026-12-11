@@ -7,6 +7,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Family\Domain\Entity\Family;
+use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -168,7 +169,7 @@ class TelegramUpdateRouterTest extends TestCase
         );
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext(new User(123456), 'en', 123456, 111),
-            $family,
+            FamilySettingsView::fromFamily($family),
         );
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
         $contextResolver->method('resolve')->willReturn($context);
@@ -242,7 +243,7 @@ class TelegramUpdateRouterTest extends TestCase
         $family = Family::create('Smith Family', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
         $context = new TelegramFamilyMemberContext(
             new TelegramUserContext($user, 'en', 123456, 111),
-            $family,
+            FamilySettingsView::fromFamily($family),
         );
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
         $contextResolver->method('resolve')->willReturn($context);

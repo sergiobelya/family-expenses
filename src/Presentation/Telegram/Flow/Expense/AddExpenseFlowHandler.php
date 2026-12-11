@@ -63,7 +63,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
             return false;
         }
 
-        $draft = $this->draftService->findDraft($context->user->getId(), $context->activeFamily->getId());
+        $draft = $this->draftService->findDraft($context->user->getId(), $context->activeFamily->familyId);
 
         return $draft !== null
             && in_array(
@@ -104,7 +104,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         if ($draft->isExpired()) {
             $this->draftService->removeDraft(
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $draft->persistenceRevision,
             );
             $this->screen->showExpired($context, null, null, null);
@@ -150,7 +150,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         $this->draftService->saveDraft(
             $session->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $session->interaction->synchronizeWithDraft($session->draft->updatedAt);
         $this->interactionStateRepository->saveInteractionState(
@@ -169,7 +169,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         $status = $this->draftService->getSaveAttemptStatus(
             $session->draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         if ($status === ExpenseSaveAttemptStatus::COMPLETED) {
             $session->draft->setStatus(ExpenseDraftStatus::SAVED);

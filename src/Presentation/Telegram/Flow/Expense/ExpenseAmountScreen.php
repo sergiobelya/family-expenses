@@ -36,7 +36,7 @@ final readonly class ExpenseAmountScreen
         ?string $notice = null,
     ): int {
         $draft = $session->draft;
-        $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        $currency = $draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
         $errorText ??= $errorKey === null ? null : $this->trans($errorKey, $context);
         if (
             $errorText === null
@@ -67,7 +67,7 @@ final readonly class ExpenseAmountScreen
         $buttons = [];
         /** @var list<Currency> $recentCurrencies */
         $recentCurrencies = $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $context->language,
         ));
@@ -130,7 +130,7 @@ final readonly class ExpenseAmountScreen
         $currencies = $isAllCurrencies
             ? $this->currencyCatalog->all($context->language)
             : $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $context->language,
             ));
@@ -293,7 +293,7 @@ final readonly class ExpenseAmountScreen
         if ($expenseDraft->storeId !== null) {
             /** @var ExpenseStore|null $store */
             $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $context->user->getId(),
                 $expenseDraft->storeId,
             ));

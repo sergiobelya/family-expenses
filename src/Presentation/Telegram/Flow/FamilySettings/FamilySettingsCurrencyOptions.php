@@ -39,7 +39,7 @@ final readonly class FamilySettingsCurrencyOptions
     {
         /** @var list<Currency> $recentCurrencies */
         $recentCurrencies = $this->messageBusDispatcher->dispatchQuery(new GetExpenseCurrenciesByLastPurchaseQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $context->language,
         ));

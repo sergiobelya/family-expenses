@@ -38,11 +38,11 @@ final readonly class ExpenseStoreReturn
 
         $draft = $this->draftService->findDraft(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $interaction = $this->interactionStateRepository->findInteractionState(
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         if (
             $draft === null
@@ -62,7 +62,7 @@ final readonly class ExpenseStoreReturn
         if ($draft->isExpired()) {
             $this->draftService->removeDraft(
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
                 $draft->persistenceRevision,
             );
             $this->draftScreen->showExpired($context, null, null, null);
@@ -76,7 +76,7 @@ final readonly class ExpenseStoreReturn
 
         /** @var Store|null $store */
         $store = $this->messageBusDispatcher->dispatchQuery(new GetStoreQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             StoreId::fromString($storeIdValue),
         ));
@@ -84,7 +84,7 @@ final readonly class ExpenseStoreReturn
             $this->draftService->resumeDraft(
                 $draft,
                 $context->user->getId(),
-                $context->activeFamily->getId(),
+                $context->activeFamily->familyId,
             );
             $interaction->setStep(ExpenseDraftStep::STORE);
             $this->draftCard->render(
@@ -99,7 +99,7 @@ final readonly class ExpenseStoreReturn
         $this->draftService->resumeDraft(
             $draft,
             $context->user->getId(),
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
         );
         $draft->setStore($store->getId(), $store->getDefaultCategoryId());
         $interaction->setStep(
@@ -114,7 +114,7 @@ final readonly class ExpenseStoreReturn
     {
         return $returnContext !== null
             && ($returnContext['user_id'] ?? null) === (string) $context->user->getId()
-            && ($returnContext['family_id'] ?? null) === (string) $context->activeFamily->getId()
+            && ($returnContext['family_id'] ?? null) === (string) $context->activeFamily->familyId
             && ($returnContext['telegram_user_id'] ?? null) === $context->telegramUserId
             && ($returnContext['chat_id'] ?? null) === $context->chatId
             && is_string($returnContext['draft_token'] ?? null)

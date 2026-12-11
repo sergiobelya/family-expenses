@@ -20,7 +20,7 @@ final readonly class ExpenseDraftSaveCommandDispatcher
     ): void {
         $data = $this->requiredDraftFields($session);
         $this->messageBus->dispatchCommand(new PrepareExpenseSaveAttemptCommand(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             userId: $context->user->getId(),
             storeId: $data->storeId,
             amount: $data->amount,
@@ -41,7 +41,7 @@ final readonly class ExpenseDraftSaveCommandDispatcher
     ): void {
         $data = $this->requiredDraftFields($session);
         $this->messageBus->dispatchCommand(new AddExpenseCommand(
-            familyId: $context->activeFamily->getId(),
+            familyId: $context->activeFamily->familyId,
             userId: $context->user->getId(),
             storeId: $data->storeId,
             amount: $data->amount,

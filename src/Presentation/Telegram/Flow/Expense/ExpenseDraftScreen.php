@@ -68,7 +68,7 @@ final readonly class ExpenseDraftScreen
     ): int {
         $draft = $session->draft;
         $store = $this->expenseStore($context, $draft);
-        $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        $currency = $draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
         $prompt = $this->translator->trans(
             'expense.amount.prompt',
             ['%{currency}' => $currency, '%{example_amount}' => '125.50'],
@@ -96,7 +96,7 @@ final readonly class ExpenseDraftScreen
         ?string $errorKey = null,
     ): int {
         $draft = $session->draft;
-        $currency = $draft->currency ?? (string) $context->activeFamily->getDefaultExpenseCurrency();
+        $currency = $draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
         $amount = $draft->amount === null
             ? ''
             : $this->amountFormatter->formatNumber($draft->amount, $currency, $context->language);
@@ -150,7 +150,7 @@ final readonly class ExpenseDraftScreen
     {
         /** @var list<Category> $categories */
         $categories = $this->messageBusDispatcher->dispatchQuery(new ListCategoriesQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
         $names = [];
@@ -289,7 +289,7 @@ final readonly class ExpenseDraftScreen
 
         /** @var ExpenseStore|null $store */
         $store = $this->messageBusDispatcher->dispatchQuery(new GetExpenseStoreQuery(
-            $context->activeFamily->getId(),
+            $context->activeFamily->familyId,
             $context->user->getId(),
             $draft->storeId,
         ));
