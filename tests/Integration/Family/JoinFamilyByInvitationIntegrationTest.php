@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Family;
+
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\Timezone;
+use App\Core\Domain\ValueObject\UserId;
+use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Family\Application\Command\JoinFamilyByInvitationCommand;
+use App\Family\Application\Command\JoinFamilyByInvitationResult;
+use App\Family\Domain\Entity\Family;
+use App\Family\Domain\Entity\FamilyMember;
+use App\Family\Domain\Entity\Invitation;
+use App\Family\Domain\Exception\InvitationLimitExceededException;
+use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
+use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
+use App\Tests\Integration\PostgreSql\PostgreSqlOperationContext;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use RuntimeException;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
+
+final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationTestCase
+{
+    private EntityManagerInterface $entityManager;
+
+    private Family $family;
+
+    private InvitationTokenGenerator $tokenGenerator;
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+        if (!$entityManager instanceof EntityManagerInterface) {
+            throw new RuntimeException('The configured manager is not a Doctrine ORM entity manager.');
+        }
+
+        $this->entityManager = $entityManager;
+        $this->tokenGenerator = new InvitationTokenGenerator();
+        $this->family = Family::create(
+            'Join Test Family',
+            new Timezone('UTC'),
+            new CurrencyCode('USD'),
+            new CurrencyCode('USD'),
+        );
+
+        $this->entityManager->persist($this->family);
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+    }
+
+    public function testAlreadyMemberDoesNotConsumeInvitationUse(): void
+    {
+        $token = 'already-member-token';
+        $invitation = $this->createInvitation($token, maxUses: 1);
+        $userId = UserId::generate();
+        $this->entityManager->persist(FamilyMember::join($this->family->getId(), $userId));
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $result = $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $userId));
+
+        self::assertInstanceOf(JoinFamilyByInvitationResult::class, $result);
+        self::assertTrue($result->alreadyMember);
+        self::assertSame(0, $this->invitationUseCount($invitation));
+    }
+
+    public function testConcurrentJoinBySameUserCreatesOneMembershipAndOneUse(): void
+    {
+        $token = 'same-user-concurrent-token';
+        $invitation = $this->createInvitation($token, maxUses: 1);
+        $userId = UserId::generate();
+        $results = $this->runConcurrentJoins($token, $userId, $userId);
+
+        sort($results);
+        self::assertSame(['already_member', 'joined'], $results);
+        self::assertSame(1, $this->invitationUseCount($invitation));
+        self::assertSame(1, $this->familyMemberCount($userId));
+    }
+
+    public function testConcurrentDifferentUsersCannotExceedInvitationUseLimit(): void
+    {
+        $token = 'use-limit-concurrent-token';
+        $invitation = $this->createInvitation($token, maxUses: 1);
+        $firstUserId = UserId::generate();
+        $secondUserId = UserId::generate();
+        $results = $this->runConcurrentJoins($token, $firstUserId, $secondUserId);
+
+        sort($results);
+        self::assertSame(['joined', 'limit'], $results);
+        self::assertSame(1, $this->invitationUseCount($invitation));
+        self::assertSame(1, $this->familyMemberCount($firstUserId) + $this->familyMemberCount($secondUserId));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function runConcurrentJoins(string $token, UserId $firstUserId, UserId $secondUserId): array
+    {
+        $this->installInvitationUseDelayTrigger();
+        $this->entityManager->getConnection()->close();
+
+        try {
+            $operations = new ConcurrentPostgreSqlOperations($this->database());
+            $first = $this->joinOperation($token, $firstUserId);
+            $second = $this->joinOperation($token, $secondUserId);
+            $results = $operations->run($first, $second);
+            $firstStatus = $results['first']['status'] ?? null;
+            $secondStatus = $results['second']['status'] ?? null;
+
+            if (!is_string($firstStatus) || !is_string($secondStatus)) {
+                throw new RuntimeException('The concurrent join operations returned invalid results.');
+            }
+
+            return [$firstStatus, $secondStatus];
+        } finally {
+            $this->dropInvitationUseDelayTrigger();
+        }
+    }
+
+    /**
+     * @return callable(Connection, PostgreSqlOperationContext): array{status: string}
+     */
+    private function joinOperation(string $token, UserId $userId): callable
+    {
+        return static function (Connection $connection, PostgreSqlOperationContext $context) use ($token, $userId): array {
+            $context->pauseAt('join-ready');
+            /** @var MessageBusDispatcherInterface $dispatcher */
+            $dispatcher = static::getContainer()->get(MessageBusDispatcherInterface::class);
+
+            try {
+                $result = $dispatcher->dispatchCommand(new JoinFamilyByInvitationCommand($token, $userId));
+            } catch (InvitationLimitExceededException) {
+                return ['status' => 'limit'];
+            } catch (HandlerFailedException $exception) {
+                foreach ($exception->getWrappedExceptions() as $wrappedException) {
+                    if ($wrappedException instanceof InvitationLimitExceededException) {
+                        return ['status' => 'limit'];
+                    }
+                }
+
+                throw $exception;
+            }
+
+            if (!$result instanceof JoinFamilyByInvitationResult) {
+                throw new RuntimeException('The join command returned an unexpected result.');
+            }
+
+            return ['status' => $result->alreadyMember ? 'already_member' : 'joined'];
+        };
+    }
+
+    private function createInvitation(string $token, int $maxUses): Invitation
+    {
+        $invitation = Invitation::create(
+            $this->family->getId(),
+            UserId::generate(),
+            $this->tokenGenerator->hashToken($token),
+            maxUses: $maxUses,
+        );
+
+        $this->entityManager->persist($invitation);
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        return $invitation;
+    }
+
+    private function invitationUseCount(Invitation $invitation): int
+    {
+        return (int) $this->database()->connection()->fetchOne(
+            'SELECT COUNT(*) FROM invitation_uses WHERE invitation_id = :invitationId',
+            ['invitationId' => (string) $invitation->getId()],
+        );
+    }
+
+    private function familyMemberCount(UserId $userId): int
+    {
+        return (int) $this->database()->connection()->fetchOne(
+            'SELECT COUNT(*) FROM family_members WHERE family_id = :familyId AND user_id = :userId',
+            [
+                'familyId' => (string) $this->family->getId(),
+                'userId' => (string) $userId,
+            ],
+        );
+    }
+
+    private function installInvitationUseDelayTrigger(): void
+    {
+        $connection = $this->database()->connection();
+        $connection->executeStatement(<<<'SQL'
+            CREATE FUNCTION pause_invitation_use_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM pg_sleep(0.25);
+                RETURN NEW;
+            END;
+            $$
+            SQL);
+        $connection->executeStatement(
+            'CREATE TRIGGER pause_invitation_use_insert BEFORE INSERT ON invitation_uses '
+            . 'FOR EACH ROW EXECUTE FUNCTION pause_invitation_use_insert()',
+        );
+    }
+
+    private function dropInvitationUseDelayTrigger(): void
+    {
+        $connection = $this->database()->connection();
+        $connection->executeStatement('DROP TRIGGER IF EXISTS pause_invitation_use_insert ON invitation_uses');
+        $connection->executeStatement('DROP FUNCTION IF EXISTS pause_invitation_use_insert()');
+    }
+
+    private function dispatcher(): MessageBusDispatcherInterface
+    {
+        /** @var MessageBusDispatcherInterface $dispatcher */
+        $dispatcher = static::getContainer()->get(MessageBusDispatcherInterface::class);
+
+        return $dispatcher;
+    }
+}

@@ -47,6 +47,8 @@ deptrac:
       - App\Family\Infrastructure\Security\InvitationTokenGenerator
     App\Family\Application\Command\JoinFamilyByInvitationHandler:
       - App\Family\Infrastructure\Security\InvitationTokenGenerator
+    App\Family\Application\Query\GetJoinInvitationPreviewHandler:
+      - App\Family\Infrastructure\Security\InvitationTokenGenerator
     App\Family\Application\Command\UpdateFamilySettingsHandler:
       - App\Currency\Domain\ValueObject\ExchangeRateProvider
     App\Family\Domain\Entity\Family:
@@ -196,11 +198,6 @@ deptrac:
     App\Presentation\Telegram\Flow\JoinFamilyFlowHandler:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
-      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
-      - App\Family\Domain\Repository\FamilyRepositoryInterface
-      - App\Family\Domain\Repository\InvitationRepositoryInterface
-      - App\Family\Domain\Repository\InvitationUseRepositoryInterface
-      - App\Family\Infrastructure\Security\InvitationTokenGenerator
     App\Presentation\Telegram\Flow\MainMenuFlowHandler:
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
       - App\Family\Domain\Repository\FamilyMemberRepositoryInterface

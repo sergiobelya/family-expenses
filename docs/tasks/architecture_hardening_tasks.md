@@ -92,7 +92,7 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test family selection, active-family persistence, and unauthorized selection. Remove the corresponding baseline entries.
   - Depends on: AH-10.
 
-- [ ] **AH-06b — Invitation and join flows behind Application** · Priority: P2 · Estimate: 300–450 lines
+- [x] **AH-06b — Invitation and join flows behind Application** · Priority: P2 · Estimate: 300–450 lines
   - Move invitation lookup, use-limit counting, and membership logic out of `JoinFamilyFlowHandler` into the existing join use case; keep transactional validation and use limits in the owning Application context.
   - Test already-member and concurrent-join behavior against real PostgreSQL, expired and exhausted invitations, and the Telegram flow. Remove the corresponding baseline entries.
   - Depends on: AH-10, AH-09.

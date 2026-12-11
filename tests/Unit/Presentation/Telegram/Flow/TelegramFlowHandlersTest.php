@@ -15,11 +15,11 @@ use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\Invitation;
+use App\Family\Application\Query\GetJoinInvitationPreviewQuery;
+use App\Family\Application\Query\JoinInvitationPreview;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -399,51 +399,35 @@ class TelegramFlowHandlersTest extends TestCase
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
         $telegramClient->expects($this->once())->method('sendMessage');
 
-        $invRepo = $this->createMock(InvitationRepositoryInterface::class);
-        $invUseRepo = $this->createMock(InvitationUseRepositoryInterface::class);
-        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
-        $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $tokenGenerator = new InvitationTokenGenerator();
         $translator = $this->createTranslator();
         $mainMenuKb = new MainMenuKeyboard($translator);
 
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
-        $invitation = Invitation::create(
-            $family->getId(),
-            UserId::generate(),
-            $tokenGenerator->hashToken('valid_tok'),
-            null,
-            1,
-        );
+        $user = new User(123456);
+        $token = 'valid_tok';
 
         $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
-        $messageBusDispatcher->method('dispatchCommand')->willReturn([
-            'family' => $family,
-            'already_member' => false,
-        ]);
-
-        $invRepo->method('findByTokenHash')->willReturn($invitation);
-        $familyRepo->method('findById')->with($family->getId())->willReturn($family);
-        $memberRepo->method('findByFamilyAndUser')->willReturn(null);
+        $messageBusDispatcher->expects(self::once())
+            ->method('dispatchQuery')
+            ->with(self::callback(
+                static fn(GetJoinInvitationPreviewQuery $query): bool => $query->token === $token
+                    && $query->userId->equals($user->getId()),
+            ))
+            ->willReturn(new JoinInvitationPreview($family->getId(), (string) $family->getName(), false));
+        $messageBusDispatcher->expects(self::never())->method('dispatchCommand');
 
         $handler = new JoinFamilyFlowHandler(
             $telegramClient,
             $messageBusDispatcher,
-            $invRepo,
-            $invUseRepo,
-            $familyRepo,
-            $memberRepo,
-            $tokenGenerator,
             $mainMenuKb,
             $translator,
         );
 
-        $user = new User(123456);
         $context = new TelegramUserContext($user, 'en', 123456, 111);
 
         $update = TelegramUpdate::fromArray([
             'update_id' => 1,
-            'message' => ['message_id' => 10, 'chat' => ['id' => 111], 'text' => '/start invite_valid_tok'],
+            'message' => ['message_id' => 10, 'chat' => ['id' => 111], 'text' => '/start invite_' . $token],
         ]);
 
         $this->assertTrue($handler->supports($update, $context));
