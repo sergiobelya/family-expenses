@@ -12,7 +12,7 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Query\ExpenseConversionView;
 use App\Expense\Application\Query\ExpenseHistoryFilters;

@@ -9,7 +9,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;

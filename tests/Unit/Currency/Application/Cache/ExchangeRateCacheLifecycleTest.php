@@ -11,7 +11,7 @@ use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\Entity\ExchangeRateLookupMiss;
 use App\Currency\Domain\Repository\ExchangeRateLookupMissRepositoryInterface;
 use App\Currency\Domain\Repository\ExchangeRateRepositoryInterface;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 

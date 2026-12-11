@@ -32,6 +32,7 @@ final readonly class CoreExceptionMapper implements ExceptionMapperInterface
             ErrorType::FAMILY_NAME_TOO_LONG => new TranslatableMessage('settings.name_too_long'),
             ErrorType::CATALOG_NAME_INVALID => new TranslatableMessage('catalog.invalid_name'),
             ErrorType::CURRENCY_CODE_UNSUPPORTED => new TranslatableMessage('settings.invalid_currency'),
+            ErrorType::EXCHANGE_RATE_VALUE_INVALID => new TranslatableMessage('expense.add.conversion.rate_invalid'),
             ErrorType::COUNTRY_CODE_INVALID => new TranslatableMessage('settings.invalid_country'),
             ErrorType::TIMEZONE_INVALID => new TranslatableMessage('settings.invalid_timezone'),
             ErrorType::MONEY_AMOUNT_INVALID_FORMAT => new TranslatableMessage('expense.amount.invalid_format'),

@@ -3,11 +3,11 @@
 namespace App\Currency\Infrastructure\Http;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\Exception\InvalidValueException;
 use App\Currency\Application\Exception\ExchangeRateProviderException;
 use App\Currency\Application\Exception\ExchangeRateProviderFailureReason;
 use App\Currency\Application\Provider\ExchangeRateQuote;
-use App\Currency\Domain\Exception\InvalidExchangeRateException;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 use DateTimeZone;
 use JsonException;
@@ -31,7 +31,7 @@ final readonly class FrankfurterRateResponseParser
 
         try {
             $rate = ExchangeRateValue::fromString($this->normalizeRate($rateToken));
-        } catch (InvalidExchangeRateException $exception) {
+        } catch (InvalidValueException $exception) {
             throw $this->invalidResponse($exception);
         }
 

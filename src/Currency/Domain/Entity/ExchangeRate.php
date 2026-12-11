@@ -3,11 +3,11 @@
 namespace App\Currency\Domain\Entity;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExchangeRateId;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Exception\ExchangeRateValidationError;
 use App\Currency\Domain\Exception\InvalidExchangeRateException;
-use App\Currency\Domain\ValueObject\ExchangeRateId;
 use App\Currency\Domain\ValueObject\ExchangeRateMethod;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
 
 final class ExchangeRate

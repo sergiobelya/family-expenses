@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
@@ -73,7 +74,7 @@ final readonly class ExpenseEditConversionAction
     public function useManualRate(
         TelegramFamilyMemberContext $context,
         ExpenseEditSession $session,
-        \App\Currency\Domain\ValueObject\ExchangeRateValue $rate,
+        ExchangeRateValue $rate,
     ): ?ExpenseEditSession {
         $conversion = $this->matchingConversion($context, $session);
         if ($conversion === null) {

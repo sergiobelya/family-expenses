@@ -54,7 +54,7 @@ Paginated history, expense details, and search are Expense Management queries. P
 
 ### Phase 3: Currency and Reporting
 
-Currency owns automatic rate retrieval, the provider abstraction, and the reusable public-rate cache. It consumes the family's configured provider from Family Management; provider selection remains a family setting and does not make Family Management depend on a rate service.
+Currency is a shared generic subdomain used by Expense Management and Reporting. It owns automatic rate retrieval, the provider abstraction, and the reusable public-rate cache. Shared exchange-rate identifiers and values belong in Core. Currency Domain depends only on Core; AH-12 moves the remaining Family-specific membership and rate-settings dependency out of Currency Application behind a Currency-owned port implemented at the module edge by an adapter over Family Management's Application API. Provider selection remains a family setting and does not make Family Management depend on a rate service.
 
 Expense Management owns saved `ExpenseConversion` records and applies them to expenses. Reporting owns report generation, currency-aware search orchestration, and ephemeral report sessions; it reads expenses and saved conversions but does not mutate them during reports or exports.
 

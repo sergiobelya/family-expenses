@@ -8,6 +8,7 @@ use App\Catalog\Domain\Entity\Category as CatalogCategory;
 use App\Catalog\Domain\Entity\Store as CatalogStore;
 use App\Catalog\Domain\ValueObject\StoreName;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\Timezone;
@@ -15,10 +16,16 @@ use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Entity\ExpenseAllocation;
 use App\Expense\Domain\Entity\ExpenseCategory;
+use App\Expense\Domain\Entity\ExpenseConversion;
 use App\Expense\Domain\Entity\ExpenseStore;
+use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DoctrineCategoryRepository;
 use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DoctrineExpenseRepository;
 use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DoctrineStoreRepository;
+use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository;
+use App\Currency\Domain\Entity\ExchangeRate;
+use App\Currency\Infrastructure\Persistence\Doctrine\ExchangeRateLookupLock;
+use App\Currency\Infrastructure\Persistence\Doctrine\Repository\DoctrineExchangeRateRepository;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
@@ -153,6 +160,68 @@ final class DoctrineExpenseRepositoryIntegrationTest extends PostgreSqlIntegrati
         self::assertTrue($this->firstFamilyId->equals($category->getFamilyId()));
     }
 
+    public function testPersistsAndReloadsConversionRateAndExchangeRateIdWithoutLoss(): void
+    {
+        [$store, $category] = $this->expenseReferences($this->firstFamilyId);
+        $expense = $this->expense(
+            $this->firstFamilyId,
+            $store,
+            $category,
+            '20.00',
+            $this->date('2020-02-03 14:15:16'),
+            CurrencyCode::fromString('EUR'),
+        );
+        $this->repository->save($expense);
+        $this->entityManager->flush();
+
+        $connection = $this->entityManager->getConnection();
+        $exchangeRate = (new DoctrineExchangeRateRepository(
+            $connection,
+            new ExchangeRateLookupLock($connection),
+        ))->save(ExchangeRate::create(
+            sourceCurrency: CurrencyCode::fromString('EUR'),
+            targetCurrency: CurrencyCode::fromString('USD'),
+            rate: ExchangeRateValue::fromString('1.123456789012345678'),
+            requestedRateDate: $this->date('2020-02-03'),
+            rateDate: $this->date('2020-02-03'),
+            publishedAt: null,
+            requestedProvider: 'ecb',
+            provider: 'ECB',
+            retrievedAt: $this->date('2020-02-04'),
+        ));
+        $conversionRepository = new DbalExpenseConversionRepository($connection, $this->entityManager);
+        $conversionRepository->saveNewVersion(ExpenseConversion::create(
+            familyId: $this->firstFamilyId,
+            expenseId: $expense->getId(),
+            sourceCurrency: CurrencyCode::fromString('EUR'),
+            targetCurrency: CurrencyCode::fromString('USD'),
+            exchangeRateId: $exchangeRate->getId(),
+            rateUsed: ExchangeRateValue::fromString('1.123456789012345678'),
+            rateDate: $this->date('2020-02-03'),
+            provider: 'ECB',
+            requestedProvider: 'ecb',
+            providerFallbackUsed: false,
+            rateType: ExpenseConversionRateType::AUTOMATIC,
+            convertedAmount: MoneyAmount::fromDecimal('22.47', CurrencyCode::fromString('USD')),
+            calculatedAt: $this->date('2020-02-04 12:00:00'),
+        ));
+        $this->entityManager->clear();
+
+        $restored = $conversionRepository->findLatestApplicable(
+            $this->firstFamilyId,
+            $expense->getId(),
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+        );
+
+        self::assertNotNull($restored);
+        self::assertSame('1.123456789012345678', (string) $restored->getRateUsed());
+        $restoredExchangeRateId = $restored->getExchangeRateId();
+        self::assertNotNull($restoredExchangeRateId);
+        self::assertTrue($exchangeRate->getId()->equals($restoredExchangeRateId));
+        self::assertSame('22.47', $restored->getConvertedAmount()->toDecimalString());
+    }
+
     public function testFindByFamilyIdReturnsActiveExpensesInDescendingPurchaseDateOrder(): void
     {
         [$store, $category] = $this->expenseReferences($this->firstFamilyId);
@@ -239,8 +308,9 @@ final class DoctrineExpenseRepositoryIntegrationTest extends PostgreSqlIntegrati
         ExpenseCategory $category,
         string $amount,
         DateTimeImmutable $purchaseDate,
+        ?CurrencyCode $currency = null,
     ): Expense {
-        $moneyAmount = MoneyAmount::fromDecimal($amount, CurrencyCode::fromString('USD'));
+        $moneyAmount = MoneyAmount::fromDecimal($amount, $currency ?? CurrencyCode::fromString('USD'));
 
         return Expense::create(
             familyId: $familyId,

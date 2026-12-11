@@ -3,7 +3,7 @@
 namespace App\Expense\Application\Query;
 
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
-use App\Currency\Domain\ValueObject\ExchangeRateId;
+use App\Core\Domain\ValueObject\ExchangeRateId;
 use DateTimeImmutable;
 
 final readonly class ExpenseConversionView

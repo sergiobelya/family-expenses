@@ -24,16 +24,6 @@ deptrac:
       - App\Family\Domain\Repository\FamilyRepositoryInterface
     App\Expense\Application\ExpenseConversionSnapshot:
       - App\Currency\Domain\Entity\ExchangeRate
-      - App\Currency\Domain\ValueObject\ExchangeRateId
-      - App\Currency\Domain\ValueObject\ExchangeRateValue
-    App\Expense\Application\Query\ExpenseConversionView:
-      - App\Currency\Domain\ValueObject\ExchangeRateId
-    App\Expense\Domain\Entity\ExpenseConversion:
-      - App\Currency\Domain\ValueObject\ExchangeRateId
-      - App\Currency\Domain\ValueObject\ExchangeRateValue
-    App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository:
-      - App\Currency\Domain\ValueObject\ExchangeRateId
-      - App\Currency\Domain\ValueObject\ExchangeRateValue
     App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftRepository:
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface

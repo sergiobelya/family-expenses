@@ -1,9 +1,8 @@
 <?php
 
-namespace App\Currency\Infrastructure\Persistence\Doctrine\Type;
+namespace App\Core\Infrastructure\Persistence\Doctrine\Type;
 
-use App\Core\Infrastructure\Persistence\Doctrine\Type\UuidValueObjectType;
-use App\Currency\Domain\ValueObject\ExchangeRateId;
+use App\Core\Domain\ValueObject\ExchangeRateId;
 
 final class ExchangeRateIdType extends UuidValueObjectType
 {

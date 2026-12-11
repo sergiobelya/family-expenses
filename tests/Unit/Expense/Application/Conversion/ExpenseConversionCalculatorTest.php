@@ -3,7 +3,7 @@
 namespace App\Tests\Unit\Expense\Application\Conversion;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use DateTimeImmutable;

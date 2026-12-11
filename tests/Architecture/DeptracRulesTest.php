@@ -42,6 +42,10 @@ final class DeptracRulesTest extends TestCase
             'App\\Presentation\\Fixture\\CatalogRepositoryConsumerFixture must not depend on App\\Catalog\\Domain\\Repository\\StoreCatalogRepositoryInterface',
             $report,
         );
+        self::assertStringContainsString(
+            'App\\Expense\\Domain\\Entity\\ExpenseCurrencyDomainConsumerFixture must not depend on App\\Currency\\Domain\\ValueObject\\ExchangeRateLookupMissId',
+            $report,
+        );
         self::assertStringNotContainsString(
             'App\\Expense\\Application\\CurrencyApiConsumerFixture must not depend on App\\Currency\\Application\\ReadModel\\ExchangeRateReadModel',
             $report,

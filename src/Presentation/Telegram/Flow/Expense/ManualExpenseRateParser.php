@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Currency\Domain\ValueObject\ExchangeRateValue;
+use App\Core\Domain\ValueObject\ExchangeRateValue;
 use InvalidArgumentException;
 
 final readonly class ManualExpenseRateParser
