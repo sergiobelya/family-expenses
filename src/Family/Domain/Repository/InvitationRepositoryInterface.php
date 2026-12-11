@@ -18,6 +18,11 @@ interface InvitationRepositoryInterface
     public function findByTokenHash(string $tokenHash): ?Invitation;
 
     /**
+     * Lock the invitation row for the duration of the caller's transaction.
+     */
+    public function findByTokenHashForUpdate(string $tokenHash): ?Invitation;
+
+    /**
      * @return Invitation[]
      */
     public function findByFamilyId(FamilyId $familyId): array;

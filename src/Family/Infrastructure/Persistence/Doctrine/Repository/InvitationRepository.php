@@ -6,6 +6,7 @@ use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\InvitationId;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 
@@ -35,6 +36,19 @@ final readonly class InvitationRepository implements InvitationRepositoryInterfa
     public function findByTokenHash(string $tokenHash): ?Invitation
     {
         return $this->repository->findOneBy(['tokenHash' => $tokenHash]);
+    }
+
+    #[\Override]
+    public function findByTokenHashForUpdate(string $tokenHash): ?Invitation
+    {
+        $invitation = $this->repository->createQueryBuilder('invitation')
+            ->where('invitation.tokenHash = :tokenHash')
+            ->setParameter('tokenHash', $tokenHash)
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
+
+        return $invitation instanceof Invitation ? $invitation : null;
     }
 
     /**

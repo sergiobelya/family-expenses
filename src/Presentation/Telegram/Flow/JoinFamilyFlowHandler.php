@@ -5,16 +5,14 @@ namespace App\Presentation\Telegram\Flow;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Family\Application\Command\JoinFamilyByInvitationCommand;
+use App\Family\Application\Command\JoinFamilyByInvitationResult;
+use App\Family\Application\Query\GetJoinInvitationPreviewQuery;
+use App\Family\Application\Query\JoinInvitationPreview;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Exception\InvitationExpiredException;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
 use App\Family\Domain\Exception\InvitationNotFoundException;
 use App\Family\Domain\Exception\InvitationRevokedException;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
-use App\Family\Domain\Repository\InvitationRepositoryInterface;
-use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramUserContext;
@@ -28,11 +26,6 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private InvitationRepositoryInterface $invitationRepository,
-        private InvitationUseRepositoryInterface $invitationUseRepository,
-        private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository,
-        private InvitationTokenGenerator $tokenGenerator,
         private MainMenuKeyboard $mainMenuKeyboard,
         private TranslatorInterface $translator,
     ) {}
@@ -63,15 +56,15 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             $plainToken = substr($callbackData, strlen(CallbackActions::FAMILY_JOIN_CONFIRM_PREFIX));
 
             try {
+                /** @var JoinFamilyByInvitationResult $result */
                 $result = $this->messageBusDispatcher->dispatchCommand(new JoinFamilyByInvitationCommand(
                     token: $plainToken,
                     userId: $context->user->getId(),
                 ));
-                $family = $result['family'];
 
-                $messageKey = $result['already_member'] ? 'family.join.already_member' : 'family.join.joined_success';
+                $messageKey = $result->alreadyMember ? 'family.join.already_member' : 'family.join.joined_success';
                 $msg = $this->translator->trans($messageKey, [
-                    '%{family_name}' => htmlspecialchars($family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                    '%{family_name}' => htmlspecialchars($result->familyName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                 ]);
 
                 $this->telegramClient->sendMessage(
@@ -90,52 +83,29 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
 
         if ($update->text !== null && preg_match('#^/start\s+invite_([a-zA-Z0-9_\-]+)$#', trim($update->text), $matches)) {
             $plainToken = $matches[1];
-            $tokenHash = $this->tokenGenerator->hashToken($plainToken);
-            $invitation = $this->invitationRepository->findByTokenHash($tokenHash);
-
-            if ($invitation === null || !$invitation->isActive()) {
-                $this->telegramClient->sendMessage(
-                    chatId: $context->chatId,
-                    text: $this->translator->trans('family.join.invalid_or_expired'),
-                );
-                return;
-            }
-
-            if ($invitation->getMaxUses() !== null) {
-                $usesCount = $this->invitationUseRepository->countByInvitationId(
-                    $invitation->getFamilyId(),
-                    $invitation->getId(),
-                );
-                if ($usesCount >= $invitation->getMaxUses()) {
-                    $this->telegramClient->sendMessage(
-                        chatId: $context->chatId,
-                        text: $this->translator->trans('family.join.invalid_or_expired'),
-                    );
-                    return;
-                }
-            }
-
-            $family = $this->familyRepository->findById($invitation->getFamilyId());
-            if ($family === null) {
-                $this->telegramClient->sendMessage(
-                    chatId: $context->chatId,
-                    text: $this->translator->trans('family.join.invalid_or_expired'),
-                );
-                return;
-            }
-
-            // Check if already a member
-            $member = $this->familyMemberRepository->findByFamilyAndUser(
-                $family->getId(),
-                $context->user->getId(),
+            /** @var JoinInvitationPreview|null $preview */
+            $preview = $this->messageBusDispatcher->dispatchQuery(
+                new GetJoinInvitationPreviewQuery($plainToken, $context->user->getId()),
             );
-            if ($member !== null && $member->isActive()) {
+
+            if ($preview === null) {
+                $this->telegramClient->sendMessage(
+                    chatId: $context->chatId,
+                    text: $this->translator->trans('family.join.invalid_or_expired'),
+                );
+                return;
+            }
+
+            if ($preview->alreadyMember) {
                 $alreadyMemberMsg = $this->translator->trans('family.join.already_member', [
-                    '%{family_name}' => htmlspecialchars($family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                    '%{family_name}' => htmlspecialchars($preview->familyName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                 ]);
 
                 $kb = (new InlineKeyboardBuilder())
-                    ->button($this->translator->trans('family.join.switch_to_family', ['%{family_name}' => (string) ($family->getName())]), CallbackActions::FAMILY_SELECT_PREFIX . $family->getId()->toRfc4122())
+                    ->button(
+                        $this->translator->trans('family.join.switch_to_family', ['%{family_name}' => $preview->familyName]),
+                        CallbackActions::FAMILY_SELECT_PREFIX . $preview->familyId->toRfc4122(),
+                    )
                     ->toArray();
 
                 $this->telegramClient->sendMessage(
@@ -147,7 +117,7 @@ final readonly class JoinFamilyFlowHandler implements UserContextFlowHandlerInte
             }
 
             $confirmMsg = $this->translator->trans('family.join.confirm_title', [
-                '%{family_name}' => htmlspecialchars($family->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                '%{family_name}' => htmlspecialchars($preview->familyName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             ]);
 
             $kb = (new InlineKeyboardBuilder())

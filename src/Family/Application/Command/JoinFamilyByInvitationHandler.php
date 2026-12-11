@@ -2,7 +2,6 @@
 
 namespace App\Family\Application\Command;
 
-use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Enum\FamilyMemberStatus;
 use App\Family\Domain\Entity\InvitationUse;
@@ -32,13 +31,10 @@ readonly class JoinFamilyByInvitationHandler
         private InvitationTokenGenerator $tokenGenerator,
     ) {}
 
-    /**
-     * @return array{family: Family, already_member: bool}
-     */
-    public function __invoke(JoinFamilyByInvitationCommand $command): array
+    public function __invoke(JoinFamilyByInvitationCommand $command): JoinFamilyByInvitationResult
     {
         $tokenHash = $this->tokenGenerator->hashToken($command->token);
-        $invitation = $this->invitationRepository->findByTokenHash($tokenHash);
+        $invitation = $this->invitationRepository->findByTokenHashForUpdate($tokenHash);
         if ($invitation === null) {
             throw InvitationNotFoundException::create();
         }
@@ -51,10 +47,7 @@ readonly class JoinFamilyByInvitationHandler
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
         if ($this->familyMemberRepository->isMember($family->getId(), $command->userId)) {
-            return [
-                'family' => $family,
-                'already_member' => true,
-            ];
+            return new JoinFamilyByInvitationResult($family->getId(), (string) $family->getName(), true);
         }
 
         if ($invitation->isRevoked()) {
@@ -97,9 +90,6 @@ readonly class JoinFamilyByInvitationHandler
             throw InvitationExpiredException::create();
         }
 
-        return [
-            'family' => $family,
-            'already_member' => false,
-        ];
+        return new JoinFamilyByInvitationResult($family->getId(), (string) $family->getName(), false);
     }
 }
