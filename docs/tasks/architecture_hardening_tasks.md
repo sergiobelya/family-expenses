@@ -108,10 +108,11 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test value-object invariants and conversion persistence/serialization. Remove the Expense Domain/Infrastructure baseline entries.
   - Depends on: AH-10.
 
-- [ ] **AH-08 — Add an Application-owned invitation token port** · Priority: P3 · Estimate: 100–250 lines
+- [x] **AH-08 — Add an Application-owned invitation token port** · Priority: P3 · Estimate: 100–250 lines
   - Define the token-generation contract in `Family/Application`; the Infrastructure generator implements it and Application handlers receive the port instead of the concrete class. Hashing is pure and deterministic, so keep it outside the random-generation port.
   - Update wiring and tests; preserve token hashing and validation behavior. `JoinFamilyFlowHandler` stops using the generator when AH-06b lands.
   - Remove the corresponding baseline entries.
+  - Done: Added the Application port, Infrastructure implementation, and separate deterministic hasher; existing token and hash behavior is preserved.
   - Depends on: AH-10.
 
 - [ ] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines

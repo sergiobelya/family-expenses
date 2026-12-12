@@ -1,8 +1,5 @@
 {
     "entries": [
-        {"rule":"application-boundary","source":"App\\Family\\Application\\Command\\CreateInvitationHandler","target":"App\\Family\\Infrastructure\\Security\\InvitationTokenGenerator","owner":"AH-08"},
-        {"rule":"application-boundary","source":"App\\Family\\Application\\Command\\JoinFamilyByInvitationHandler","target":"App\\Family\\Infrastructure\\Security\\InvitationTokenGenerator","owner":"AH-08"},
-        {"rule":"application-boundary","source":"App\\Family\\Application\\Query\\GetJoinInvitationPreviewHandler","target":"App\\Family\\Infrastructure\\Security\\InvitationTokenGenerator","owner":"AH-08"},
         {"rule":"context-dependency","source":"App\\Catalog\\Infrastructure\\Persistence\\Doctrine\\Repository\\DoctrineCatalogRepository","target":"App\\Family\\Domain\\Exception\\FamilyNotFoundException","owner":"deferred","reason":"Catalog persistence references a Family exception, and no Phase 1 task rehomes this cross-context error contract.","revisit":"AH-14 readiness review"},
         {"rule":"context-dependency","source":"App\\Currency\\Application\\RateResolution\\ExchangeRateResolutionService","target":"App\\Family\\Domain\\Entity\\Family","owner":"AH-12"},
         {"rule":"context-dependency","source":"App\\Currency\\Application\\RateResolution\\ExchangeRateResolutionService","target":"App\\Family\\Domain\\Exception\\FamilyNotFoundException","owner":"AH-12"},

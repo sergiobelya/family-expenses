@@ -3,10 +3,11 @@
 namespace App\Family\Application\Command;
 
 use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Family\Application\Security\InvitationTokenGeneratorInterface;
+use App\Family\Application\Security\InvitationTokenHasher;
 use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
 use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -17,7 +18,8 @@ readonly class CreateInvitationHandler
     public function __construct(
         private FamilyMemberRepositoryInterface $familyMemberRepository,
         private InvitationRepositoryInterface $invitationRepository,
-        private InvitationTokenGenerator $tokenGenerator,
+        private InvitationTokenGeneratorInterface $tokenGenerator,
+        private InvitationTokenHasher $tokenHasher,
     ) {}
 
     public function __invoke(CreateInvitationCommand $command): CreateInvitationResult
@@ -29,7 +31,7 @@ readonly class CreateInvitationHandler
         }
 
         $rawToken = $this->tokenGenerator->generateToken();
-        $tokenHash = $this->tokenGenerator->hashToken($rawToken);
+        $tokenHash = $this->tokenHasher->hash($rawToken);
 
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $hours = $command->expiresInHours ?? Invitation::DEFAULT_EXPIRATION_HOURS;
