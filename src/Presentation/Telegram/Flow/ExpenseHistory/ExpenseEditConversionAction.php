@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\Timezone;
+use App\Currency\Application\ReadModel\ExchangeRateReadModel;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
@@ -253,14 +254,15 @@ final readonly class ExpenseEditConversionAction
             return $session;
         }
 
-        if ($resolution->status === ExchangeRateResolutionStatus::RATE_FOUND && $resolution->rate !== null) {
+        $rate = ExchangeRateReadModel::fromResolution($resolution);
+        if ($resolution->status === ExchangeRateResolutionStatus::RATE_FOUND && $rate !== null) {
             $today = new \DateTimeImmutable('today', new \DateTimeZone($context->activeFamily->timezone));
             $snapshot = ExpenseConversionSnapshot::automatic(
-                rate: $resolution->rate,
+                rate: $rate,
                 requestedRateDate: $conversion->purchaseDate,
                 requestedProvider: $conversion->requestedProvider,
                 providerFallbackUsed: $resolution->providerFallbackUsed,
-                persistedRate: $resolution->rate->getRequestedRateDate()->format('Y-m-d') < $today->format('Y-m-d'),
+                persistedRate: $rate->requestedRateDate->format('Y-m-d') < $today->format('Y-m-d'),
             );
             $conversion->useAutomatic($snapshot, $session->revision);
         } elseif ($resolution->status === ExchangeRateResolutionStatus::UNAVAILABLE) {

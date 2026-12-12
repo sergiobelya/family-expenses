@@ -9,6 +9,7 @@ use App\Core\Domain\ValueObject\CommandExecutionId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
+use App\Currency\Application\ReadModel\ExchangeRateReadModel;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
@@ -552,7 +553,13 @@ final class ExpenseConversionReviewActionTest extends TestCase
             'nbp',
             $date,
         );
-        $snapshot = ExpenseConversionSnapshot::automatic($rate, $date, 'nbp', false, false);
+        $snapshot = ExpenseConversionSnapshot::automatic(
+            ExchangeRateReadModel::fromExchangeRate($rate),
+            $date,
+            'nbp',
+            false,
+            false,
+        );
         $session->draft->setConversionDraft(new ExpenseConversionDraft(
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('PLN'),

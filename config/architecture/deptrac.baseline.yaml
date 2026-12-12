@@ -22,8 +22,6 @@ deptrac:
       - App\Currency\Domain\ValueObject\ExchangeRateProvider
       - App\Family\Domain\Exception\FamilyNotFoundException
       - App\Family\Domain\Repository\FamilyRepositoryInterface
-    App\Expense\Application\ExpenseConversionSnapshot:
-      - App\Currency\Domain\Entity\ExchangeRate
     App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftRepository:
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface

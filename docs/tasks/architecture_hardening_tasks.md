@@ -115,9 +115,10 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Done: Added the Application port, Infrastructure implementation, and separate deterministic hasher; existing token and hash behavior is preserved.
   - Depends on: AH-10.
 
-- [ ] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines
+- [x] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines
   - Introduce the `Currency\Application\ReadModel\` namespace and replace `ExpenseConversionSnapshot`'s use of the `Currency\Domain\Entity\ExchangeRate` entity with a Currency-owned read DTO (identifier, value, rate date, method, provider) published from it.
   - Test snapshot creation from the DTO and unchanged conversion behavior. Remove the baseline entry.
+  - Done: Added `ExchangeRateReadModel`; Expense conversion snapshots and Telegram flows use the published DTO, while Currency keeps its entity for internal caching and outcomes.
   - Depends on: AH-07.
 
 - [ ] **AH-12 — Make Currency independent of Family** · Priority: P3 · Estimate: 300–600 lines
