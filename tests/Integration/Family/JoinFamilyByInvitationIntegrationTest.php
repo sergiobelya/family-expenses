@@ -14,7 +14,7 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Family\Application\Security\InvitationTokenHasher;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
 use App\Tests\Integration\PostgreSql\PostgreSqlOperationContext;
@@ -29,7 +29,7 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
 
     private Family $family;
 
-    private InvitationTokenGenerator $tokenGenerator;
+    private InvitationTokenHasher $tokenHasher;
 
     #[\Override]
     protected function setUp(): void
@@ -42,7 +42,7 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         }
 
         $this->entityManager = $entityManager;
-        $this->tokenGenerator = new InvitationTokenGenerator();
+        $this->tokenHasher = new InvitationTokenHasher();
         $this->family = Family::create(
             'Join Test Family',
             new Timezone('UTC'),
@@ -161,7 +161,7 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         $invitation = Invitation::create(
             $this->family->getId(),
             UserId::generate(),
-            $this->tokenGenerator->hashToken($token),
+            $this->tokenHasher->hash($token),
             maxUses: $maxUses,
         );
 

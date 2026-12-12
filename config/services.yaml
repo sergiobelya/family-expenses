@@ -84,6 +84,9 @@ services:
     App\Currency\Application\Provider\ExchangeRateProviderInterface:
         alias: App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider
 
+    App\Family\Application\Security\InvitationTokenGeneratorInterface:
+        alias: App\Family\Infrastructure\Security\InvitationTokenGenerator
+
     App\Currency\Infrastructure\Messenger\RetryAfterAwareExchangeRateRetryStrategy:
         arguments:
             $fallbackRetryStrategy: '@app.messenger.interactive_backoff'

@@ -14,7 +14,7 @@ use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Family\Application\Security\InvitationTokenHasher;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
@@ -22,21 +22,21 @@ final class GetJoinInvitationPreviewHandlerTest extends TestCase
 {
     public function testReturnsFamilyDetailsAndMembershipForAvailableInvitation(): void
     {
-        $tokenGenerator = new InvitationTokenGenerator();
+        $tokenHasher = new InvitationTokenHasher();
         $token = 'plain-token';
         $family = $this->family();
         $userId = UserId::generate();
         $invitation = Invitation::create(
             $family->getId(),
             UserId::generate(),
-            $tokenGenerator->hashToken($token),
+            $tokenHasher->hash($token),
             maxUses: 2,
         );
 
         $invitationRepository = $this->createMock(InvitationRepositoryInterface::class);
         $invitationRepository->expects(self::once())
             ->method('findByTokenHash')
-            ->with($tokenGenerator->hashToken($token))
+            ->with($tokenHasher->hash($token))
             ->willReturn($invitation);
         $invitationUseRepository = $this->createMock(InvitationUseRepositoryInterface::class);
         $invitationUseRepository->expects(self::once())
@@ -56,7 +56,7 @@ final class GetJoinInvitationPreviewHandlerTest extends TestCase
             $invitationUseRepository,
             $familyRepository,
             $familyMemberRepository,
-            $tokenGenerator,
+            $tokenHasher,
         );
 
         $preview = $handler(new GetJoinInvitationPreviewQuery($token, $userId));
@@ -69,14 +69,14 @@ final class GetJoinInvitationPreviewHandlerTest extends TestCase
 
     public function testExpiredInvitationDoesNotProducePreview(): void
     {
-        $tokenGenerator = new InvitationTokenGenerator();
+        $tokenHasher = new InvitationTokenHasher();
         $token = 'expired-token';
         $family = $this->family();
         $createdAt = new DateTimeImmutable('-2 days');
         $invitation = Invitation::create(
             $family->getId(),
             UserId::generate(),
-            $tokenGenerator->hashToken($token),
+            $tokenHasher->hash($token),
             expiresAt: $createdAt->modify('+1 hour'),
             now: $createdAt,
         );
@@ -88,7 +88,7 @@ final class GetJoinInvitationPreviewHandlerTest extends TestCase
             $this->createMock(InvitationUseRepositoryInterface::class),
             $this->createMock(FamilyRepositoryInterface::class),
             $this->createMock(FamilyMemberRepositoryInterface::class),
-            $tokenGenerator,
+            $tokenHasher,
         );
 
         self::assertNull($handler(new GetJoinInvitationPreviewQuery($token, UserId::generate())));
@@ -96,13 +96,13 @@ final class GetJoinInvitationPreviewHandlerTest extends TestCase
 
     public function testExhaustedInvitationDoesNotProducePreview(): void
     {
-        $tokenGenerator = new InvitationTokenGenerator();
+        $tokenHasher = new InvitationTokenHasher();
         $token = 'exhausted-token';
         $family = $this->family();
         $invitation = Invitation::create(
             $family->getId(),
             UserId::generate(),
-            $tokenGenerator->hashToken($token),
+            $tokenHasher->hash($token),
             maxUses: 1,
         );
         $invitationRepository = $this->createMock(InvitationRepositoryInterface::class);
@@ -120,7 +120,7 @@ final class GetJoinInvitationPreviewHandlerTest extends TestCase
             $invitationUseRepository,
             $familyRepository,
             $this->createMock(FamilyMemberRepositoryInterface::class),
-            $tokenGenerator,
+            $tokenHasher,
         );
 
         self::assertNull($handler(new GetJoinInvitationPreviewQuery($token, UserId::generate())));

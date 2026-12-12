@@ -33,12 +33,6 @@ deptrac:
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep
     App\Family\Application\Command\CreateFamilyHandler:
       - App\Currency\Domain\ValueObject\ExchangeRateProvider
-    App\Family\Application\Command\CreateInvitationHandler:
-      - App\Family\Infrastructure\Security\InvitationTokenGenerator
-    App\Family\Application\Command\JoinFamilyByInvitationHandler:
-      - App\Family\Infrastructure\Security\InvitationTokenGenerator
-    App\Family\Application\Query\GetJoinInvitationPreviewHandler:
-      - App\Family\Infrastructure\Security\InvitationTokenGenerator
     App\Family\Application\Command\UpdateFamilySettingsHandler:
       - App\Currency\Domain\ValueObject\ExchangeRateProvider
     App\Family\Domain\Entity\Family:

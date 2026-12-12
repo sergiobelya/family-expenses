@@ -13,6 +13,8 @@ use App\Family\Application\Command\RevokeInvitationCommand;
 use App\Family\Application\Command\RevokeInvitationHandler;
 use App\Family\Application\Command\UpdateFamilySettingsCommand;
 use App\Family\Application\Command\UpdateFamilySettingsHandler;
+use App\Family\Application\Security\InvitationTokenGeneratorInterface;
+use App\Family\Application\Security\InvitationTokenHasher;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\Invitation;
@@ -20,7 +22,6 @@ use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
 use PHPUnit\Framework\TestCase;
 
 class MoreFamilyCommandHandlersTest extends TestCase
@@ -29,6 +30,7 @@ class MoreFamilyCommandHandlersTest extends TestCase
     {
         $familyId = FamilyId::generate();
         $userId = UserId::generate();
+        $rawToken = 'generated-invitation-token';
 
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
         $memberRepo->expects($this->once())
@@ -36,16 +38,27 @@ class MoreFamilyCommandHandlersTest extends TestCase
             ->with($familyId, $userId)
             ->willReturn(true);
 
+        $storedInvitation = null;
         $invitationRepo = $this->createMock(InvitationRepositoryInterface::class);
-        $invitationRepo->expects($this->once())->method('save')->with($this->isInstanceOf(Invitation::class));
+        $invitationRepo->expects($this->once())
+            ->method('save')
+            ->with(self::callback(static function (Invitation $invitation) use (&$storedInvitation): bool {
+                $storedInvitation = $invitation;
 
-        $tokenGenerator = new InvitationTokenGenerator();
+                return true;
+            }));
 
-        $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator);
+        $tokenGenerator = $this->createMock(InvitationTokenGeneratorInterface::class);
+        $tokenGenerator->expects(self::once())->method('generateToken')->willReturn($rawToken);
+        $tokenHasher = new InvitationTokenHasher();
+
+        $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator, $tokenHasher);
         $result = $handler(new CreateInvitationCommand($familyId, $userId, maxUses: 3));
 
         $this->assertInstanceOf(CreateInvitationResult::class, $result);
-        $this->assertNotEmpty($result->rawToken);
+        $this->assertSame($rawToken, $result->rawToken);
+        $this->assertInstanceOf(Invitation::class, $storedInvitation);
+        $this->assertSame($tokenHasher->hash($rawToken), $storedInvitation->getTokenHash());
         $this->assertSame(3, $result->maxUses);
     }
 
@@ -58,9 +71,10 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $memberRepo->method('isMember')->willReturn(false);
 
         $invitationRepo = $this->createMock(InvitationRepositoryInterface::class);
-        $tokenGenerator = new InvitationTokenGenerator();
+        $tokenGenerator = $this->createMock(InvitationTokenGeneratorInterface::class);
+        $tokenGenerator->expects(self::never())->method('generateToken');
 
-        $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator);
+        $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator, new InvitationTokenHasher());
 
         $this->expectException(NotFamilyMemberException::class);
         $handler(new CreateInvitationCommand($familyId, $userId));
