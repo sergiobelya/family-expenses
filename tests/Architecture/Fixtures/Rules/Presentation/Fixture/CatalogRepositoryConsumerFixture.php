@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Presentation\Fixture;
+namespace App\Tests\Architecture\Fixtures\Rules\Presentation\Fixture;
 
-use App\Catalog\Domain\Repository\StoreCatalogRepositoryInterface;
+use App\Tests\Architecture\Fixtures\Rules\Catalog\Domain\Repository\StoreCatalogRepositoryInterface;
 
 final class CatalogRepositoryConsumerFixture
 {

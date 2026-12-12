@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Application;
+namespace App\Tests\Architecture\Fixtures\Rules\Expense\Application;
 
 use App\Currency\Application\RateResolution\ExchangeRateResolutionService;
 

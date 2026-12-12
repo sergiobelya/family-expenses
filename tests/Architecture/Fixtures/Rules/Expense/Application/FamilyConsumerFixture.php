@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Core\Domain\Fixture;
+namespace App\Tests\Architecture\Fixtures\Rules\Expense\Application;
 
 use App\Family\Domain\Entity\Family;
 
-final class CoreFamilyDomainConsumerFixture
+final class FamilyConsumerFixture
 {
     public function __construct(private Family $family) {}
 

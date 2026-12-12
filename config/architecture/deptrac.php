@@ -10,21 +10,31 @@ use Deptrac\Deptrac\Contract\Config\Ruleset;
 return static function (DeptracConfig $config): void {
     $projectRoot = dirname(__DIR__, 2);
     $contexts = ['Catalog', 'Currency', 'Expense', 'Family', 'Identity', 'Reporting'];
+    $fixtureNamespaceRoot = defined('DEPTRAC_FIXTURE_NAMESPACE_ROOT') ? constant('DEPTRAC_FIXTURE_NAMESPACE_ROOT') : null;
+    $classLike = static function (string $pattern) use ($fixtureNamespaceRoot): ClassLikeConfig {
+        if (!is_string($fixtureNamespaceRoot) || !str_starts_with($pattern, '^App\\')) {
+            return ClassLikeConfig::create($pattern);
+        }
+
+        $fixturePattern = '^' . $fixtureNamespaceRoot . '\\' . substr($pattern, strlen('^App\\'));
+
+        return ClassLikeConfig::create(sprintf('(?:%s|%s)', $pattern, $fixturePattern));
+    };
 
     $coreDomain = Layer::withName('CoreDomain')->collectors(
-        ClassLikeConfig::create('^App\\Core\\Domain\\'),
+        $classLike('^App\\Core\\Domain\\'),
     );
     $coreApplication = Layer::withName('CoreApplication')->collectors(
-        ClassLikeConfig::create('^App\\Core\\Application\\'),
+        $classLike('^App\\Core\\Application\\'),
     );
     $coreInfrastructure = Layer::withName('CoreInfrastructure')->collectors(
-        ClassLikeConfig::create('^App\\Core\\Infrastructure\\'),
+        $classLike('^App\\Core\\Infrastructure\\'),
     );
     $currencyApi = Layer::withName('CurrencyApplicationApi')->collectors(
-        ClassLikeConfig::create('^App\\Currency\\Application\\ReadModel\\'),
+        $classLike('^App\\Currency\\Application\\ReadModel\\'),
     );
     $familyApi = Layer::withName('FamilyApplicationApi')->collectors(
-        ClassLikeConfig::create('^App\\Family\\Application\\Api\\'),
+        $classLike('^App\\Family\\Application\\Api\\'),
     );
     $domainExternalAllowlist = Layer::withName('DomainExternalAllowlist')->collectors(
         ClassLikeConfig::create('^(?:Doctrine\\Common\\Collections\\(?:Collection|ArrayCollection)|Symfony\\Component\\Uid\\)'),
@@ -36,7 +46,7 @@ return static function (DeptracConfig $config): void {
         ClassLikeConfig::create('^(?!App\\)(?!Doctrine\\Common\\Collections\\(?:Collection|ArrayCollection)$)(?!Symfony\\Component\\Uid\\)(?=.*\\).+'),
     );
     $presentation = Layer::withName('Presentation')->collectors(
-        ClassLikeConfig::create('^App\\Presentation\\'),
+        $classLike('^App\\Presentation\\'),
     );
 
     $contextLayers = [];
@@ -60,16 +70,16 @@ return static function (DeptracConfig $config): void {
         }
         $contextLayers[$context] = [
             'domain' => Layer::withName($context . 'Domain')->collectors(
-                ClassLikeConfig::create('^App\\' . $context . '\\Domain\\(?!Repository\\)'),
+                $classLike('^App\\' . $context . '\\Domain\\(?!Repository\\)'),
             ),
             'repository' => Layer::withName($context . 'DomainRepositories')->collectors(
-                ClassLikeConfig::create('^App\\' . $context . '\\Domain\\Repository\\'),
+                $classLike('^App\\' . $context . '\\Domain\\Repository\\'),
             ),
             'application' => Layer::withName($context . 'Application')->collectors(
-                ClassLikeConfig::create($applicationPattern),
+                $classLike($applicationPattern),
             ),
             'infrastructure' => Layer::withName($context . 'Infrastructure')->collectors(
-                ClassLikeConfig::create('^App\\' . $context . '\\Infrastructure\\'),
+                $classLike('^App\\' . $context . '\\Infrastructure\\'),
             ),
         ];
         array_push($layers, ...array_values($contextLayers[$context]));

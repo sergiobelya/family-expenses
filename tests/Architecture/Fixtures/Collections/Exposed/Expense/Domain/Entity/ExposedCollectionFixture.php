@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Domain\Entity;
+namespace App\Tests\Architecture\Fixtures\Collections\Exposed\Expense\Domain\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;

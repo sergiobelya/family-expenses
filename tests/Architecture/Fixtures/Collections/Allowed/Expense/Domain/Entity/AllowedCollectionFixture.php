@@ -1,13 +1,14 @@
 <?php
 
-namespace App\Expense\Domain\Entity;
+namespace App\Tests\Architecture\Fixtures\Collections\Allowed\Expense\Domain\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 
-final class AllowedArrayCollectionFixture
+final class AllowedCollectionFixture
 {
-    /** @var ArrayCollection<int, object> */
-    private ArrayCollection $items;
+    /** @var Collection<int, object> */
+    private Collection $items;
 
     public function __construct()
     {

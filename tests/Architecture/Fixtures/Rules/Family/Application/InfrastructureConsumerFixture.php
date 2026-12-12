@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Family\Application;
+namespace App\Tests\Architecture\Fixtures\Rules\Family\Application;
 
-use App\Family\Infrastructure\Repository\FamilyRepository;
+use App\Tests\Architecture\Fixtures\Rules\Family\Infrastructure\Repository\FamilyRepository;
 
 final class InfrastructureConsumerFixture
 {

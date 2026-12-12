@@ -20,17 +20,17 @@ final class ArchitectureAnalyzerTest extends TestCase
         self::assertSame([
             [
                 'rule' => 'domain-collection-property',
-                'source' => 'App\\Expense\\Domain\\Entity\\UnmappedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Unmapped\\Expense\\Domain\\Entity\\UnmappedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\ArrayCollection',
             ],
             [
                 'rule' => 'domain-collection-property',
-                'source' => 'App\\Expense\\Domain\\Entity\\UnmappedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Unmapped\\Expense\\Domain\\Entity\\UnmappedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\Collection',
             ],
             [
                 'rule' => 'domain-collection-usage',
-                'source' => 'App\\Expense\\Domain\\Entity\\UnmappedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Unmapped\\Expense\\Domain\\Entity\\UnmappedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\ArrayCollection',
             ],
         ], $violations);
@@ -43,27 +43,27 @@ final class ArchitectureAnalyzerTest extends TestCase
         self::assertSame([
             [
                 'rule' => 'domain-collection-property',
-                'source' => 'App\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Exposed\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\ArrayCollection',
             ],
             [
                 'rule' => 'domain-collection-property',
-                'source' => 'App\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Exposed\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\Collection',
             ],
             [
                 'rule' => 'domain-collection-signature',
-                'source' => 'App\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Exposed\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\ArrayCollection',
             ],
             [
                 'rule' => 'domain-collection-signature',
-                'source' => 'App\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Exposed\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\Collection',
             ],
             [
                 'rule' => 'domain-collection-usage',
-                'source' => 'App\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
+                'source' => 'App\\Tests\\Architecture\\Fixtures\\Collections\\Exposed\\Expense\\Domain\\Entity\\ExposedCollectionFixture',
                 'target' => 'Doctrine\\Common\\Collections\\ArrayCollection',
             ],
         ], $violations);
@@ -81,6 +81,6 @@ final class ArchitectureAnalyzerTest extends TestCase
     {
         $directory = __DIR__ . '/Fixtures/' . $fixture;
 
-        return (new ArchitectureAnalyzer())->analyze($directory . '/src', $directory . '/mapping');
+        return (new ArchitectureAnalyzer())->analyze($directory, $directory . '/mapping');
     }
 }

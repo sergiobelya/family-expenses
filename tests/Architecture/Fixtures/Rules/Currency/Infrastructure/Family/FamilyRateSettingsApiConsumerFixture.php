@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Currency\Infrastructure\Family;
+namespace App\Tests\Architecture\Fixtures\Rules\Currency\Infrastructure\Family;
 
 use App\Family\Application\Api\GetFamilyRateSettingsQuery;
 use App\Family\Domain\Entity\Family;

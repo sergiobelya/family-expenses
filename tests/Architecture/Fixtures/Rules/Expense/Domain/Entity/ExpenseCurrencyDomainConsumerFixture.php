@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Domain\Entity;
+namespace App\Tests\Architecture\Fixtures\Rules\Expense\Domain\Entity;
 
 use App\Currency\Domain\ValueObject\ExchangeRateLookupMissId;
 
