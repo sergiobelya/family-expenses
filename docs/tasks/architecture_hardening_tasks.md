@@ -138,11 +138,12 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test full-input validation, collected errors, and command preparation; Domain and command handlers stay unchanged.
   - Depends on: AH-13a.
 
-- [ ] **AH-17 — Dispatch domain events after the outermost commit** · Priority: P2 · Estimate: 300–600 lines
+- [x] **AH-17 — Dispatch domain events after the outermost commit** · Priority: P2 · Estimate: 300–600 lines
   - First confirm the current behavior with PostgreSQL integration tests: (a) `postFlush()` runs while the join command's transaction is active; (b) after the join command completes and the EntityManager is cleared, reloading the user shows the new active family. If (b) fails, fix that persistence defect before continuing.
   - Commands use transactions opened by `SelectiveDoctrineTransactionMiddleware`; `OutboxEnvelopeHandler` and `DoctrineAsyncCommandQueue` open their own. Cover every outermost commit and rollback site in the implementation.
   - Declare the dispatch phase for each event handler and apply it to the existing `SwitchActiveFamilyOnMemberJoinedHandler`:
-    - In-transaction consistency handlers (such as the active-family switch) dispatch after a flush and before commit, then flush again until no events remain. Enforce a configured follow-up-flush depth limit; exceeding it fails and rolls back the command.
+    - Use `event.transactional.bus` only for handlers whose changes must be atomic with the originating command. They dispatch after a flush and before commit, then flush again until no events remain. Enforce a configured follow-up-flush depth limit; exceeding it fails and rolls back the command.
+    - The `MemberJoined` active-family switch is best-effort after commit: dispatch it on `event.bus` and execute the existing active-family command in its own transaction. If it fails, log the failure without rolling back the completed join; the user can select the family later.
     - `postFlush()` dispatches after-commit events immediately only when no transaction is active; otherwise, buffer them and dispatch only after the outermost commit (nesting level zero). Add `dispatchPending()` and `discardPending()`, called after every outermost commit and on every rollback respectively. Implement `ResetInterface` and clear the buffer on worker reset so failed flushes cannot leak events to later work. A listener failure after commit is logged and never reported as a command failure.
   - Test that an in-transaction handler's change commits with its command and rolls back with it; post-commit events are not dispatched before commit, after rollback, or after a failed flush; nested commands dispatch once after the outermost commit; listener failure leaves committed data intact; reset clears the buffer; and the follow-up-flush depth limit is enforced.
   - Depends on: AH-09. Schedule after AH-11, AH-12, AH-13a, and AH-13b; independent of AH-18.

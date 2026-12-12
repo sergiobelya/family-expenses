@@ -6,14 +6,18 @@ use App\Core\Infrastructure\Outbox\OutboxEnvelope;
 use App\Core\Infrastructure\Outbox\OutboxMessageKind;
 use App\Core\Infrastructure\Outbox\OutboxTransport;
 use App\Core\Infrastructure\Outbox\SelectiveDoctrineTransactionMiddleware;
+use App\Core\Infrastructure\Persistence\Doctrine\Listener\DomainEventsFlushListener;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\StackInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class SelectiveDoctrineTransactionMiddlewareTest extends TestCase
 {
@@ -63,6 +67,19 @@ final class SelectiveDoctrineTransactionMiddlewareTest extends TestCase
         $stack = $this->createMock(StackInterface::class);
         $stack->expects(self::once())->method('next')->willReturn($nextMiddleware);
 
-        (new SelectiveDoctrineTransactionMiddleware($managerRegistry))->handle($envelope, $stack);
+        (new SelectiveDoctrineTransactionMiddleware($managerRegistry, $this->createTransactionCoordinator()))
+            ->handle($envelope, $stack);
+    }
+
+    private function createTransactionCoordinator(): DomainEventTransactionCoordinator
+    {
+        return new DomainEventTransactionCoordinator(
+            new DomainEventsFlushListener(
+                $this->createMock(MessageBusInterface::class),
+                $this->createMock(MessageBusInterface::class),
+                new NullLogger(),
+            ),
+            10,
+        );
     }
 }

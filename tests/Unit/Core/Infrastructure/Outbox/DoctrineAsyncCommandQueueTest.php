@@ -16,8 +16,13 @@ use App\Core\Infrastructure\Persistence\Doctrine\Entity\OutboxMessage;
 use App\Core\Infrastructure\Persistence\Doctrine\Repository\OutboxRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use RuntimeException;
+use App\Core\Infrastructure\Persistence\Doctrine\Listener\DomainEventsFlushListener;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
 final class DoctrineAsyncCommandQueueTest extends TestCase
@@ -46,7 +51,13 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $connection->expects(self::once())->method('beginTransaction');
         $connection->expects(self::once())->method('commit');
 
-        $result = (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+        $result = (new DoctrineAsyncCommandQueue(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $executionStore,
+            $outboxRepository,
+            $this->createTransactionCoordinator(),
+        ))
             ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
 
         self::assertSame(CommandExecutionStatus::PENDING, $result->status);
@@ -66,7 +77,13 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $outboxRepository->expects(self::once())->method('flush');
         $connection = $this->createMock(Connection::class);
 
-        (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+        (new DoctrineAsyncCommandQueue(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $executionStore,
+            $outboxRepository,
+            $this->createTransactionCoordinator(),
+        ))
             ->enqueueReporting(new TestReportingMessage(), 'key-1');
     }
 
@@ -79,7 +96,13 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $outboxRepository->expects(self::never())->method('flush');
         $connection = $this->createMock(Connection::class);
 
-        (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+        (new DoctrineAsyncCommandQueue(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $executionStore,
+            $outboxRepository,
+            $this->createTransactionCoordinator(),
+        ))
             ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
     }
 
@@ -99,8 +122,26 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $connection->expects(self::never())->method('commit');
 
         $this->expectException(RuntimeException::class);
-        (new DoctrineAsyncCommandQueue($connection, $executionStore, $outboxRepository))
+        (new DoctrineAsyncCommandQueue(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $executionStore,
+            $outboxRepository,
+            $this->createTransactionCoordinator(),
+        ))
             ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+    }
+
+    private function createTransactionCoordinator(): DomainEventTransactionCoordinator
+    {
+        return new DomainEventTransactionCoordinator(
+            new DomainEventsFlushListener(
+                $this->createMock(MessageBusInterface::class),
+                $this->createMock(MessageBusInterface::class),
+                new NullLogger(),
+            ),
+            10,
+        );
     }
 
     private function createExecution(): CommandExecution
