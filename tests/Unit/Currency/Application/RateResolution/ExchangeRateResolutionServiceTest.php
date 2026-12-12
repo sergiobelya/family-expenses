@@ -19,14 +19,12 @@ use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionService;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionStatus;
 use App\Currency\Application\RateResolution\ExchangeRateResolver;
+use App\Currency\Application\RateResolution\FamilyRateSettings;
+use App\Currency\Application\RateResolution\FamilyRateSettingsProviderInterface;
 use App\Currency\Application\RateResolution\ResolveExchangeRateHandler;
 use App\Currency\Application\RateResolution\ResolveExchangeRateMessage;
 use App\Currency\Domain\Entity\ExchangeRate;
-use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
-use App\Family\Domain\Entity\Family;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -43,8 +41,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
     public function testRateResolutionHandlerMatchesStableCommandType(): void
     {
         $handler = new ResolveExchangeRateHandler(
-            $this->createMock(FamilyRepositoryInterface::class),
-            $this->createMock(FamilyMemberRepositoryInterface::class),
+            $this->createMock(FamilyRateSettingsProviderInterface::class),
             $this->resolver($this->createMock(ExchangeRateProviderInterface::class)),
         );
 
@@ -56,10 +53,11 @@ final class ExchangeRateResolutionServiceTest extends TestCase
     {
         $familyId = $this->familyId();
         $userId = $this->userId();
-        $families = $this->createMock(FamilyRepositoryInterface::class);
-        $families->expects(self::once())->method('findById')->with($familyId)->willReturn($this->family($familyId));
-        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $members->expects(self::once())->method('isMember')->with($familyId, $userId)->willReturn(true);
+        $familySettings = $this->createMock(FamilyRateSettingsProviderInterface::class);
+        $familySettings->expects(self::once())
+            ->method('findForUser')
+            ->with($familyId, $userId)
+            ->willReturn($this->settings());
         $provider = $this->createMock(ExchangeRateProviderInterface::class);
         $provider->expects(self::never())->method('fetchRate');
         $queue = $this->createMock(AsyncCommandQueueInterface::class);
@@ -78,8 +76,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
             )
             ->willReturn($this->pendingExecution('lookup-key-1'));
         $service = new ExchangeRateResolutionService(
-            $families,
-            $members,
+            $familySettings,
             $this->resolver($provider),
             $queue,
         );
@@ -94,15 +91,15 @@ final class ExchangeRateResolutionServiceTest extends TestCase
     {
         $familyId = $this->familyId();
         $userId = $this->userId();
-        $families = $this->createMock(FamilyRepositoryInterface::class);
-        $families->expects(self::never())->method('findById');
-        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $members->expects(self::once())->method('isMember')->with($familyId, $userId)->willReturn(false);
+        $familySettings = $this->createMock(FamilyRateSettingsProviderInterface::class);
+        $familySettings->expects(self::once())
+            ->method('findForUser')
+            ->with($familyId, $userId)
+            ->willThrowException(NotFamilyMemberException::forFamily((string) $familyId, (string) $userId));
         $queue = $this->createMock(AsyncCommandQueueInterface::class);
         $queue->expects(self::never())->method('enqueueInteractive');
         $service = new ExchangeRateResolutionService(
-            $families,
-            $members,
+            $familySettings,
             $this->resolver($this->createMock(ExchangeRateProviderInterface::class)),
             $queue,
         );
@@ -116,13 +113,11 @@ final class ExchangeRateResolutionServiceTest extends TestCase
     {
         $familyId = $this->familyId();
         $userId = $this->userId();
-        $families = $this->createMock(FamilyRepositoryInterface::class);
-        $families->expects(self::once())
-            ->method('findById')
-            ->with($familyId)
-            ->willReturn($this->family($familyId, reportingCurrency: 'EUR'));
-        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $members->expects(self::once())->method('isMember')->with($familyId, $userId)->willReturn(true);
+        $familySettings = $this->createMock(FamilyRateSettingsProviderInterface::class);
+        $familySettings->expects(self::once())
+            ->method('findForUser')
+            ->with($familyId, $userId)
+            ->willReturn($this->settings(reportingCurrency: 'EUR'));
         $provider = $this->createMock(ExchangeRateProviderInterface::class);
         $provider->expects(self::never())->method('fetchRate');
         $queue = $this->createMock(AsyncCommandQueueInterface::class);
@@ -142,8 +137,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
             ));
         }
         $service = new ExchangeRateResolutionService(
-            $families,
-            $members,
+            $familySettings,
             $this->resolver($provider, $exchangeRates),
             $queue,
         );
@@ -169,16 +163,14 @@ final class ExchangeRateResolutionServiceTest extends TestCase
         $familyId = $this->familyId();
         $userId = $this->userId();
         $message = $this->message($familyId, $userId);
-        $families = $this->createMock(FamilyRepositoryInterface::class);
-        $families->expects(self::exactly(2))
-            ->method('findById')
-            ->with($familyId)
-            ->willReturn($this->family($familyId, $provider, $reportingCurrency));
-        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $members->expects(self::exactly(2))->method('isMember')->with($familyId, $userId)->willReturn(true);
+        $familySettings = $this->createMock(FamilyRateSettingsProviderInterface::class);
+        $familySettings->expects(self::exactly(2))
+            ->method('findForUser')
+            ->with($familyId, $userId)
+            ->willReturn($this->settings($provider, $reportingCurrency));
         $provider = $this->createMock(ExchangeRateProviderInterface::class);
         $provider->expects(self::never())->method('fetchRate');
-        $handler = new ResolveExchangeRateHandler($families, $members, $this->resolver($provider));
+        $handler = new ResolveExchangeRateHandler($familySettings, $this->resolver($provider));
 
         $prepared = $handler->prepare($message->toPayload(), 'lookup-key-1');
         $outcome = $handler->commit($prepared, 'lookup-key-1');
@@ -199,11 +191,21 @@ final class ExchangeRateResolutionServiceTest extends TestCase
         $familyId = $this->familyId();
         $userId = $this->userId();
         $message = $this->message($familyId, $userId);
-        $family = $this->family($familyId);
-        $families = $this->createMock(FamilyRepositoryInterface::class);
-        $families->expects(self::once())->method('findById')->with($familyId)->willReturn($family);
-        $members = $this->createMock(FamilyMemberRepositoryInterface::class);
-        $members->expects(self::exactly(2))->method('isMember')->with($familyId, $userId)->willReturnOnConsecutiveCalls(true, false);
+        $settings = $this->settings();
+        $familySettings = $this->createMock(FamilyRateSettingsProviderInterface::class);
+        $familySettings->expects(self::exactly(2))
+            ->method('findForUser')
+            ->with($familyId, $userId)
+            ->willReturnCallback(static function () use ($familyId, $userId, $settings): FamilyRateSettings {
+                static $firstCall = true;
+                if ($firstCall) {
+                    $firstCall = false;
+
+                    return $settings;
+                }
+
+                throw NotFamilyMemberException::forFamily((string) $familyId, (string) $userId);
+            });
         $provider = $this->createMock(ExchangeRateProviderInterface::class);
         $provider->expects(self::once())
             ->method('fetchRate')
@@ -214,7 +216,7 @@ final class ExchangeRateResolutionServiceTest extends TestCase
                 new DateTimeImmutable('2026-12-07'),
                 'NBP',
             ));
-        $handler = new ResolveExchangeRateHandler($families, $members, $this->resolver($provider));
+        $handler = new ResolveExchangeRateHandler($familySettings, $this->resolver($provider));
 
         $prepared = $handler->prepare($message->toPayload(), 'lookup-key-1');
         $outcome = $handler->commit($prepared, 'lookup-key-1');
@@ -270,18 +272,14 @@ final class ExchangeRateResolutionServiceTest extends TestCase
         );
     }
 
-    private function family(
-        FamilyId $familyId,
+    private function settings(
         string $provider = 'NBP',
         string $reportingCurrency = 'USD',
-    ): Family {
-        return Family::create(
-            name: 'Test family',
-            timezone: Timezone::fromString('Europe/Warsaw'),
-            defaultExpenseCurrency: CurrencyCode::fromString('PLN'),
+    ): FamilyRateSettings {
+        return new FamilyRateSettings(
             reportingCurrency: CurrencyCode::fromString($reportingCurrency),
-            defaultExchangeRateProvider: ExchangeRateProvider::fromString($provider),
-            id: $familyId,
+            timezone: Timezone::fromString('Europe/Warsaw'),
+            providerId: $provider,
         );
     }
 

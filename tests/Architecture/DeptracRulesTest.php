@@ -50,5 +50,13 @@ final class DeptracRulesTest extends TestCase
             'App\\Expense\\Application\\CurrencyApiConsumerFixture must not depend on App\\Currency\\Application\\ReadModel\\ExchangeRateReadModel',
             $report,
         );
+        self::assertStringContainsString(
+            'App\\Currency\\Infrastructure\\Family\\FamilyRateSettingsApiConsumerFixture must not depend on App\\Family\\Domain\\Entity\\Family',
+            $report,
+        );
+        self::assertStringNotContainsString(
+            'App\\Currency\\Infrastructure\\Family\\FamilyRateSettingsApiConsumerFixture must not depend on App\\Family\\Application\\Api\\GetFamilyRateSettingsQuery',
+            $report,
+        );
     }
 }

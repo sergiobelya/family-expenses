@@ -39,6 +39,7 @@ services:
             - '../src/**/Domain/Exception/'
             - '../src/**/Application/Command/*Command.php'
             - '../src/**/Application/Query/*Query.php'
+            - '../src/**/Application/Api/'
             - '../src/Core/Application/Currency.php'
             - '../src/Core/Infrastructure/Outbox/OutboxEnvelope.php'
             - '../src/Core/Infrastructure/Persistence/Doctrine/Entity/'
@@ -74,6 +75,9 @@ services:
 
     App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface:
         alias: App\Currency\Application\RateResolution\ExchangeRateResolutionService
+
+    App\Currency\Application\RateResolution\FamilyRateSettingsProviderInterface:
+        alias: App\Currency\Infrastructure\Family\FamilyApplicationRateSettingsProvider
 
     App\Currency\Application\Cache\ExchangeRateCacheLifecycle:
         arguments:

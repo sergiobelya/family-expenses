@@ -8,6 +8,9 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Currency\Domain\ValueObject\ExchangeRateProvider;
+use App\Family\Application\Api\FamilyRateSettingsView;
+use App\Family\Application\Api\GetFamilyRateSettingsQuery;
 use App\Family\Application\Query\FamilyInvitationStatus;
 use App\Family\Application\Query\FamilyInvitationView;
 use App\Family\Application\Query\FamilyMemberView;
@@ -19,6 +22,7 @@ use App\Family\Application\Query\GetFamilyInvitationsHandler;
 use App\Family\Application\Query\GetFamilyInvitationsQuery;
 use App\Family\Application\Query\GetFamilyMembersHandler;
 use App\Family\Application\Query\GetFamilyMembersQuery;
+use App\Family\Application\Query\GetFamilyRateSettingsHandler;
 use App\Family\Application\Query\GetFamilySettingsHandler;
 use App\Family\Application\Query\GetFamilySettingsQuery;
 use App\Family\Application\Query\GetUserFamiliesHandler;
@@ -134,6 +138,43 @@ class FamilyQueryHandlersTest extends TestCase
         $this->expectException(NotFamilyMemberException::class);
         (new GetFamilySettingsHandler($familyRepo, $memberRepo))(
             new GetFamilySettingsQuery($family->getId(), $userId),
+        );
+    }
+
+    public function testGetFamilyRateSettingsReturnsOnlyTheCurrencySettings(): void
+    {
+        $family = Family::create(
+            name: 'Smiths',
+            timezone: Timezone::fromString('Europe/Warsaw'),
+            defaultExpenseCurrency: CurrencyCode::fromString('PLN'),
+            reportingCurrency: CurrencyCode::fromString('USD'),
+            defaultExchangeRateProvider: ExchangeRateProvider::fromString('NBP'),
+        );
+        $userId = UserId::generate();
+        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepo->expects(self::once())->method('findById')->with($family->getId())->willReturn($family);
+        $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $memberRepo->expects(self::once())->method('isMember')->with($family->getId(), $userId)->willReturn(true);
+
+        $result = (new GetFamilyRateSettingsHandler($familyRepo, $memberRepo))(
+            new GetFamilyRateSettingsQuery($family->getId(), $userId),
+        );
+
+        self::assertEquals(new FamilyRateSettingsView('USD', 'Europe/Warsaw', 'NBP'), $result);
+    }
+
+    public function testGetFamilyRateSettingsRejectsNonMemberBeforeReadingFamily(): void
+    {
+        $familyId = FamilyId::generate();
+        $userId = UserId::generate();
+        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepo->expects(self::never())->method('findById');
+        $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $memberRepo->expects(self::once())->method('isMember')->with($familyId, $userId)->willReturn(false);
+
+        $this->expectException(NotFamilyMemberException::class);
+        (new GetFamilyRateSettingsHandler($familyRepo, $memberRepo))(
+            new GetFamilyRateSettingsQuery($familyId, $userId),
         );
     }
 

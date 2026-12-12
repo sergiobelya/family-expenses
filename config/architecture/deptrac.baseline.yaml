@@ -6,15 +6,6 @@ deptrac:
       - Money\Currency
     App\Core\Domain\ValueObject\MoneyAmount:
       - Money\Money
-    App\Currency\Application\RateResolution\ExchangeRateResolutionService:
-      - App\Family\Domain\Entity\Family
-      - App\Family\Domain\Exception\FamilyNotFoundException
-      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
-      - App\Family\Domain\Repository\FamilyRepositoryInterface
-    App\Currency\Application\RateResolution\ResolveExchangeRateHandler:
-      - App\Family\Domain\Entity\Family
-      - App\Family\Domain\Repository\FamilyMemberRepositoryInterface
-      - App\Family\Domain\Repository\FamilyRepositoryInterface
     App\Expense\Application\Command\AddExpenseHandler:
       - App\Family\Domain\Exception\FamilyNotFoundException
       - App\Family\Domain\Repository\FamilyRepositoryInterface

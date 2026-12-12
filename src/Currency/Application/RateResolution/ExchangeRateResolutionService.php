@@ -5,17 +5,12 @@ namespace App\Currency\Application\RateResolution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\Message\AsyncCommandQueueInterface;
 use App\Core\Domain\Exception\NotFamilyMemberException;
-use App\Family\Domain\Entity\Family;
-use App\Family\Domain\Exception\FamilyNotFoundException;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use LogicException;
 
 final readonly class ExchangeRateResolutionService implements ExchangeRateResolutionRequestInterface
 {
     public function __construct(
-        private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository,
+        private FamilyRateSettingsProviderInterface $familyRateSettingsProvider,
         private ExchangeRateResolver $resolver,
         private AsyncCommandQueueInterface $commandQueue,
     ) {}
@@ -24,17 +19,17 @@ final readonly class ExchangeRateResolutionService implements ExchangeRateResolu
     public function request(ExchangeRateLookupRequest $request): ExchangeRateResolution
     {
         $family = $this->authorizedFamily($request);
-        if (!$request->targetCurrency->equals($family->getReportingCurrency())) {
+        if (!$request->targetCurrency->equals($family->reportingCurrency)) {
             return ExchangeRateResolution::settingsChanged($request->requestedRateDate);
         }
 
-        $requestedProvider = $family->getDefaultExchangeRateProvider()?->id;
+        $requestedProvider = $family->providerId;
         $resolution = $this->resolver->resolve(
             $request->sourceCurrency,
             $request->targetCurrency,
             $request->requestedRateDate,
             $requestedProvider,
-            $family->getTimezone(),
+            $family->timezone,
             false,
         );
         if ($resolution->status !== ExchangeRateResolutionStatus::CACHE_MISS) {
@@ -44,22 +39,18 @@ final readonly class ExchangeRateResolutionService implements ExchangeRateResolu
         return $this->enqueue($request, $family, $requestedProvider);
     }
 
-    private function authorizedFamily(ExchangeRateLookupRequest $request): Family
+    private function authorizedFamily(ExchangeRateLookupRequest $request): FamilyRateSettings
     {
-        if (!$this->familyMemberRepository->isMember($request->familyId, $request->requestedByUserId)) {
-            throw NotFamilyMemberException::forFamily(
+        return $this->familyRateSettingsProvider->findForUser($request->familyId, $request->requestedByUserId)
+            ?? throw NotFamilyMemberException::forFamily(
                 (string) $request->familyId,
                 (string) $request->requestedByUserId,
             );
-        }
-
-        return $this->familyRepository->findById($request->familyId)
-            ?? throw FamilyNotFoundException::withId((string) $request->familyId);
     }
 
     private function enqueue(
         ExchangeRateLookupRequest $request,
-        Family $family,
+        FamilyRateSettings $family,
         ?string $requestedProvider,
     ): ExchangeRateResolution {
         $message = new ResolveExchangeRateMessage(
@@ -69,7 +60,7 @@ final readonly class ExchangeRateResolutionService implements ExchangeRateResolu
             $request->targetCurrency,
             $request->requestedRateDate,
             $requestedProvider,
-            $family->getTimezone(),
+            $family->timezone,
         );
         $execution = $this->commandQueue->enqueueInteractive($message, $request->idempotencyKey);
 

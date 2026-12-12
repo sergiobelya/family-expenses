@@ -23,6 +23,9 @@ return static function (DeptracConfig $config): void {
     $currencyApi = Layer::withName('CurrencyApplicationApi')->collectors(
         ClassLikeConfig::create('^App\\Currency\\Application\\ReadModel\\'),
     );
+    $familyApi = Layer::withName('FamilyApplicationApi')->collectors(
+        ClassLikeConfig::create('^App\\Family\\Application\\Api\\'),
+    );
     $domainExternalAllowlist = Layer::withName('DomainExternalAllowlist')->collectors(
         ClassLikeConfig::create('^(?:Doctrine\\Common\\Collections\\(?:Collection|ArrayCollection)|Symfony\\Component\\Uid\\)'),
     );
@@ -42,12 +45,19 @@ return static function (DeptracConfig $config): void {
         $coreApplication,
         $coreInfrastructure,
         $currencyApi,
+        $familyApi,
         $domainExternalAllowlist,
         $phpRuntime,
         $external,
         $presentation,
     ];
     foreach ($contexts as $context) {
+        $applicationPattern = '^App\\' . $context . '\\Application\\';
+        if ($context === 'Currency') {
+            $applicationPattern = '^App\\Currency\\Application\\(?!ReadModel\\)';
+        } elseif ($context === 'Family') {
+            $applicationPattern = '^App\\Family\\Application\\(?!Api\\)';
+        }
         $contextLayers[$context] = [
             'domain' => Layer::withName($context . 'Domain')->collectors(
                 ClassLikeConfig::create('^App\\' . $context . '\\Domain\\(?!Repository\\)'),
@@ -56,9 +66,7 @@ return static function (DeptracConfig $config): void {
                 ClassLikeConfig::create('^App\\' . $context . '\\Domain\\Repository\\'),
             ),
             'application' => Layer::withName($context . 'Application')->collectors(
-                ClassLikeConfig::create($context === 'Currency'
-                    ? '^App\\Currency\\Application\\(?!ReadModel\\)'
-                    : '^App\\' . $context . '\\Application\\'),
+                ClassLikeConfig::create($applicationPattern),
             ),
             'infrastructure' => Layer::withName($context . 'Infrastructure')->collectors(
                 ClassLikeConfig::create('^App\\' . $context . '\\Infrastructure\\'),
@@ -93,6 +101,11 @@ return static function (DeptracConfig $config): void {
             $domainExternalAllowlist,
             $phpRuntime,
             $external,
+        ),
+        Ruleset::forLayer($familyApi)->accesses(
+            $familyApi,
+            $coreDomain,
+            $phpRuntime,
         ),
     ];
 
@@ -130,6 +143,9 @@ return static function (DeptracConfig $config): void {
         if (in_array($context, ['Expense', 'Reporting'], true)) {
             $applicationAccess[] = $currencyApi;
         }
+        if ($context === 'Family') {
+            $applicationAccess[] = $familyApi;
+        }
         $rulesets[] = Ruleset::forLayer($application)->accesses(...$applicationAccess);
 
         $infrastructureAccess = [
@@ -144,6 +160,12 @@ return static function (DeptracConfig $config): void {
             $phpRuntime,
             $external,
         ];
+        if ($context === 'Family') {
+            $infrastructureAccess[] = $familyApi;
+        }
+        if ($context === 'Currency') {
+            $infrastructureAccess[] = $familyApi;
+        }
         if (in_array($context, ['Expense', 'Reporting'], true)) {
             $infrastructureAccess[] = $currencyApi;
         }
@@ -155,6 +177,7 @@ return static function (DeptracConfig $config): void {
         $coreApplication,
         $coreDomain,
         $currencyApi,
+        $familyApi,
         $domainExternalAllowlist,
         $phpRuntime,
         $external,

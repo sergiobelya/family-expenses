@@ -121,10 +121,11 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Done: Added `ExchangeRateReadModel`; Expense conversion snapshots and Telegram flows use the published DTO, while Currency keeps its entity for internal caching and outcomes.
   - Depends on: AH-07.
 
-- [ ] **AH-12 — Make Currency independent of Family** · Priority: P3 · Estimate: 300–600 lines
+- [x] **AH-12 — Make Currency independent of Family** · Priority: P3 · Estimate: 300–600 lines
   - Currency Application currently imports `Family\Domain` entities and repositories for membership authorization and the family's configured provider, and revalidates them before commit (`ExchangeRateResolutionService`, `ResolveExchangeRateHandler`). Keep that behavior, but define a Currency-owned port for "membership and rate settings of a family" and implement it in an adapter at the module edge that calls Family's Application API.
   - Currency Domain and Application then depend only on Core, so Expense and Reporting can both use the module.
   - Test authorization, settings revalidation before commit, and unchanged resolution behavior with a port test double; remove the Currency baseline entries.
+  - Done: Added a Currency-owned family-settings port and DTO, backed by a narrow Family Application API adapter; initial authorization and worker revalidation are preserved without Family imports in Currency Domain/Application.
   - Depends on: AH-07, AH-10.
 
 - [ ] **AH-13a — Extract reusable expense-save rules from Telegram flows** · Priority: P3 · Estimate: 300–600 lines
