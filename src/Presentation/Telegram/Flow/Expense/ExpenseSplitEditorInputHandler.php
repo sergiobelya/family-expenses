@@ -51,7 +51,7 @@ final readonly class ExpenseSplitEditorInputHandler
         ExpenseDraftSession $draftSession,
         string $rawAmount,
     ): ExpenseDraftSession {
-        $currency = $this->calculator->currency($context, $draftSession);
+        $currency = $this->calculator->currency($context, $draftSession->draft);
         try {
             $amount = $this->amountParser->parse($rawAmount, $currency)->toDecimalString();
         } catch (InvalidValueException $exception) {

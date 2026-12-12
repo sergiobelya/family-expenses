@@ -30,11 +30,11 @@ final readonly class ExpenseSplitEditorCallbackHandler
         if (!array_key_exists($categoryId->toRfc4122(), $this->draftScreen->categoryNames($context))) {
             return $this->renderError($context, $draftSession, 'expense.add.category.unavailable_generic');
         }
-        $existingRow = $this->calculator->rowIndexForCategory($draftSession, $categoryId);
+        $existingRow = $this->calculator->rowIndexForCategory($draftSession->draft, $categoryId);
         if ($existingRow !== null) {
             return $this->editAllocation($context, $draftSession, $categoryId, $existingRow);
         }
-        if (!$this->allocationValidation->canAddRow($draftSession)) {
+        if (!$this->allocationValidation->canAddRow($draftSession->draft)) {
             return $this->renderError($context, $draftSession, 'expense.add.split.error.limit');
         }
         $row = count($draftSession->draft->categoryAllocations);
@@ -103,7 +103,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
-        $errorKey = $this->allocationValidation->errorKey($context, $draftSession);
+        $errorKey = $this->allocationValidation->errorKey($context, $draftSession->draft);
         if ($errorKey !== null) {
             $this->answer($update, $errorKey, $context);
             $this->screen->renderEditor($context, $draftSession, $draftSession->interaction->cardMessageId, $errorKey);
@@ -121,7 +121,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
         ExpenseDraftSession $draftSession,
         bool $useRemaining,
     ): ExpenseDraftSession {
-        if (!$this->allocationValidation->canAddRow($draftSession)) {
+        if (!$this->allocationValidation->canAddRow($draftSession->draft)) {
             $this->screen->renderEditor($context, $draftSession, $draftSession->interaction->cardMessageId);
             return $draftSession;
         }
@@ -181,7 +181,7 @@ final readonly class ExpenseSplitEditorCallbackHandler
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
     ): ExpenseDraftSession {
-        $totals = $this->calculator->totals($context, $draftSession);
+        $totals = $this->calculator->totals($context, $draftSession->draft);
         if (bccomp($totals->remaining, '0', $totals->precision) <= 0) {
             $this->screen->render($context, $draftSession, $draftSession->interaction->cardMessageId, 'expense.add.split.error.remaining');
             return $draftSession;

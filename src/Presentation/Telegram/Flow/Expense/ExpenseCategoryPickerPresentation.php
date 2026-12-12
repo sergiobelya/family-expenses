@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Catalog\Domain\Entity\Category;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -31,12 +32,12 @@ final readonly class ExpenseCategoryPickerPresentation
         }
         $default = $this->keyboard->defaultCategory($draftSession, $categories);
         if ($default === null) {
-            return $this->amountPrompt($context, $draftSession, 'expense.add.category.prompt');
+            return $this->amountPrompt($context, $draftSession->draft, 'expense.add.category.prompt');
         }
 
         return $this->trans($context, 'expense.add.category.prompt_default', [
-            '%{amount}' => $this->amount($context, $draftSession),
-            '%{currency}' => $this->currency($context, $draftSession),
+            '%{amount}' => $this->amount($context, $draftSession->draft),
+            '%{currency}' => $this->currency($context, $draftSession->draft),
             '%{store_name}' => $this->escape((string) $this->draftScreen->expenseStoreName($context, $draftSession)),
             '%{category_name}' => $this->escape((string) $default->getName()),
         ]);
@@ -100,25 +101,25 @@ final readonly class ExpenseCategoryPickerPresentation
 
     private function amountPrompt(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession,
+        ExpenseDraft $draft,
         string $key,
     ): string {
         return $this->trans($context, $key, [
-            '%{amount}' => $this->amount($context, $draftSession),
-            '%{currency}' => $this->currency($context, $draftSession),
+            '%{amount}' => $this->amount($context, $draft),
+            '%{currency}' => $this->currency($context, $draft),
         ]);
     }
 
-    private function amount(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string
+    private function amount(TelegramFamilyMemberContext $context, ExpenseDraft $draft): string
     {
-        return $session->draft->amount === null
+        return $draft->amount === null
             ? ''
-            : $this->amountFormatter->formatNumber($session->draft->amount, $this->currency($context, $session), $context->language);
+            : $this->amountFormatter->formatNumber($draft->amount, $this->currency($context, $draft), $context->language);
     }
 
-    private function currency(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string
+    private function currency(TelegramFamilyMemberContext $context, ExpenseDraft $draft): string
     {
-        return $session->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
+        return $draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
     }
 
 

@@ -128,10 +128,11 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Done: Added a Currency-owned family-settings port and DTO, backed by a narrow Family Application API adapter; initial authorization and worker revalidation are preserved without Family imports in Currency Domain/Application.
   - Depends on: AH-07, AH-10.
 
-- [ ] **AH-13a — Extract reusable expense-save rules from Telegram flows** · Priority: P3 · Estimate: 300–600 lines
+- [x] **AH-13a — Extract reusable expense-save rules from Telegram flows** · Priority: P3 · Estimate: 300–600 lines
   - The multi-step wizard, interaction state, callback data, keyboards, and texts stay in Presentation. Inventory the rules a web form or API would also need and move them to Application: idempotency-key derivation (`ExpenseConversionReviewAction`, `ExpenseEditConversionAction`, `ExpenseDraftSaveAction`), conversion-required decisions, and allocation rules. Short callback tokens may remain in Presentation.
   - For Presentation helpers and rules that read only `$session->draft`, pass `\App\Expense\Application\Draft\ExpenseDraft` directly instead of `ExpenseDraftSession`. Move reusable business rules to Application where appropriate; keep helpers that read or mutate Telegram interaction state, persist the session, or coordinate the wizard in Presentation.
   - Test the extracted rules without Telegram stubs; existing flow behavior must not change.
+  - Done: Added Application-owned lookup-key generation, save decisions, and allocation validation; draft-only helpers now accept `ExpenseDraft`, while Telegram interaction state remains in Presentation.
   - Depends on: AH-10, AH-11.
 
 - [ ] **AH-13b — Whole-input expense validation and command preparation** · Priority: P3 · Estimate: 300–600 lines

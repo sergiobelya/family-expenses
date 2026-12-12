@@ -48,7 +48,7 @@ final readonly class ExpenseDraftSaveAction
         ExpenseDraftSession $session,
         ?bool $saveWithoutConversion = null,
     ): void {
-        $choice = $this->saveChoiceSelector->select($context, $session, $saveWithoutConversion);
+        $choice = $this->saveChoiceSelector->select($context, $session->draft, $saveWithoutConversion);
         if ($choice === null) {
             $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
             return;
@@ -73,9 +73,9 @@ final readonly class ExpenseDraftSaveAction
     ): void {
         $attemptPrepared = false;
         try {
-            $this->saveCommandDispatcher->prepare($context, $session, $choice);
+            $this->saveCommandDispatcher->prepare($context, $session->draft, $choice);
             $attemptPrepared = true;
-            $this->saveCommandDispatcher->dispatch($context, $session, $choice);
+            $this->saveCommandDispatcher->dispatch($context, $session->draft, $choice);
             $this->completeSuccessfulSave($context, $session);
         } catch (Throwable $exception) {
             $this->handleSaveFailure($context, $session, $attemptPrepared, $exception);

@@ -18,9 +18,11 @@ use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftSavePolicy;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
@@ -315,6 +317,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             new MoneyAmountFormatter(),
             null,
             new ExpenseConversionCalculator(),
+            new ExpenseDraftSavePolicy(),
         );
 
         $presentation = $presenter->review($context, $session);
@@ -618,6 +621,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
                 $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class),
             ),
             $logger ?? $this->createMock(LoggerInterface::class),
+            new ExpenseConversionLookupKeyGenerator(),
         );
     }
 
@@ -643,6 +647,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             new MoneyAmountFormatter(),
             null,
             new ExpenseConversionCalculator(),
+            new ExpenseDraftSavePolicy(),
         );
 
         $presenter->ratePrompt($context, $session);

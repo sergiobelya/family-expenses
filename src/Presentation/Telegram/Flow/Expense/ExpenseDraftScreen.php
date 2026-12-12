@@ -8,6 +8,7 @@ use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Draft\ExpenseDraft;
+use App\Expense\Application\Draft\ExpenseDraftSavePolicy;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
@@ -27,7 +28,7 @@ final readonly class ExpenseDraftScreen
         private TranslatorInterface $translator,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private MoneyAmountFormatter $amountFormatter,
-        private ?ExpenseConversionReviewAction $conversionReviewAction = null,
+        ?ExpenseConversionReviewAction $conversionReviewAction = null,
         ?ExpenseConversionCalculator $conversionCalculator = null,
     ) {
         $this->reviewPresenter = new ExpenseConversionReviewPresenter(
@@ -36,6 +37,7 @@ final readonly class ExpenseDraftScreen
             $amountFormatter,
             $conversionReviewAction,
             $conversionCalculator ?? new ExpenseConversionCalculator(),
+            new ExpenseDraftSavePolicy(),
         );
         $this->calendarPresenter = new ExpenseDraftCalendarPresenter($callbackData, $translator);
     }

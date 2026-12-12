@@ -4,7 +4,9 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
+use App\Expense\Application\Draft\ExpenseDraftSavePolicy;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
@@ -20,6 +22,7 @@ final readonly class ExpenseConversionReviewPresenter
         private MoneyAmountFormatter $amountFormatter,
         private ?ExpenseConversionReviewAction $conversionReviewAction,
         private ExpenseConversionCalculator $conversionCalculator,
+        private ExpenseDraftSavePolicy $savePolicy,
     ) {}
 
     public function review(
@@ -31,7 +34,7 @@ final readonly class ExpenseConversionReviewPresenter
         }
 
         $prompt = $this->trans('expense.add.review.prompt', $context);
-        $conversionText = $this->conversionText($context, $session);
+        $conversionText = $this->conversionText($context, $session->draft);
         if ($conversionText !== '') {
             $prompt .= "\n" . $conversionText;
         }
@@ -82,13 +85,19 @@ final readonly class ExpenseConversionReviewPresenter
     private function conversionButtons(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): array
     {
         $conversion = $session->draft->conversionDraft;
-        $needsConversion = $this->needsConversion($context, $session);
+        $needsConversion = $this->savePolicy->requiresConversion(
+            $session->draft,
+            CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+        );
         $canConfirm = !$needsConversion || ($conversion?->lookupStatus === ExpenseConversionLookupStatus::AVAILABLE
             && $conversion->selectedSnapshot() !== null);
         $buttons = $canConfirm
             ? [$this->button($context, $session, 'expense.add.review.confirm', CallbackActions::EXPENSE_CONFIRM)]
             : [];
-        if ($this->canSkipConversion($needsConversion, $conversion?->lookupStatus)) {
+        if ($this->savePolicy->canSaveWithoutConversion(
+            $session->draft,
+            CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+        )) {
             $buttons[] = $this->button(
                 $context,
                 $session,
@@ -111,43 +120,33 @@ final readonly class ExpenseConversionReviewPresenter
         return $buttons;
     }
 
-    private function canSkipConversion(bool $needsConversion, ?ExpenseConversionLookupStatus $status): bool
+    private function conversionText(TelegramFamilyMemberContext $context, ExpenseDraft $draft): string
     {
-        return $needsConversion && in_array(
-            $status,
-            [ExpenseConversionLookupStatus::UNAVAILABLE, ExpenseConversionLookupStatus::TECHNICAL_FAILURE],
-            true,
-        );
-    }
-
-    private function needsConversion(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): bool
-    {
-        $currency = $session->draft->currency;
-        return $currency !== null
-            && $context->activeFamily->reportingCurrency !== CurrencyCode::fromString($currency)->value;
-    }
-
-    private function conversionText(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string
-    {
-        $draft = $session->draft;
-        if ($draft->currency === null || $draft->amount === null || !$this->needsConversion($context, $session)) {
+        if (
+            $draft->currency === null
+            || $draft->amount === null
+            || !$this->savePolicy->requiresConversion(
+                $draft,
+                CurrencyCode::fromString($context->activeFamily->reportingCurrency),
+            )
+        ) {
             return '';
         }
         if ($draft->saveWithoutConversion) {
             return $this->trans('expense.add.review.conversion_saved_without', $context);
         }
 
-        return $this->conversionStatusText($context, $session);
+        return $this->conversionStatusText($context, $draft);
     }
 
-    private function conversionStatusText(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): string
+    private function conversionStatusText(TelegramFamilyMemberContext $context, ExpenseDraft $draft): string
     {
-        $conversion = $session->draft->conversionDraft;
+        $conversion = $draft->conversionDraft;
         if ($conversion === null || $conversion->lookupStatus === ExpenseConversionLookupStatus::NOT_REQUESTED) {
             return $this->trans('expense.add.review.conversion_loading', $context);
         }
         if ($conversion->lookupStatus === ExpenseConversionLookupStatus::LOOKING_UP) {
-            return $this->pendingText($context, $session, $conversion->selectedSnapshot());
+            return $this->pendingText($context, $draft, $conversion->selectedSnapshot());
         }
 
         if ($conversion->lookupStatus === ExpenseConversionLookupStatus::UNAVAILABLE) {
@@ -160,12 +159,12 @@ final readonly class ExpenseConversionReviewPresenter
             return $this->trans('expense.add.review.reporting_currency_changed', $context);
         }
 
-        return $this->snapshotText($context, $session, $conversion->selectedSnapshot());
+        return $this->snapshotText($context, $draft, $conversion->selectedSnapshot());
     }
 
     private function pendingText(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $session,
+        ExpenseDraft $draft,
         ?ExpenseConversionSnapshot $snapshot,
     ): string {
         $loading = $this->trans('expense.add.review.conversion_loading', $context);
@@ -173,19 +172,18 @@ final readonly class ExpenseConversionReviewPresenter
             return $loading;
         }
 
-        return $this->snapshotText($context, $session, $snapshot) . "\n" . $loading;
+        return $this->snapshotText($context, $draft, $snapshot) . "\n" . $loading;
     }
 
     private function snapshotText(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $session,
+        ExpenseDraft $draft,
         ?ExpenseConversionSnapshot $snapshot,
     ): string {
         if ($snapshot === null) {
             return $this->trans('expense.add.review.conversion_none', $context);
         }
 
-        $draft = $session->draft;
         if ($draft->currency === null || $draft->amount === null) {
             return '';
         }

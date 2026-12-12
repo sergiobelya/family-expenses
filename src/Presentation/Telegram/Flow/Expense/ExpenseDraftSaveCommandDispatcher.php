@@ -6,6 +6,7 @@ use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\Command\PrepareExpenseSaveAttemptCommand;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
@@ -15,10 +16,10 @@ final readonly class ExpenseDraftSaveCommandDispatcher
 
     public function prepare(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $session,
+        ExpenseDraft $draft,
         ExpenseDraftSaveChoice $choice,
     ): void {
-        $data = $this->requiredDraftFields($session);
+        $data = $this->requiredDraftFields($draft);
         $this->messageBus->dispatchCommand(new PrepareExpenseSaveAttemptCommand(
             familyId: $context->activeFamily->familyId,
             userId: $context->user->getId(),
@@ -27,7 +28,7 @@ final readonly class ExpenseDraftSaveCommandDispatcher
             currency: $data->currency,
             allocations: $this->allocations($data->categoryAllocations),
             purchaseDate: $data->purchaseDate,
-            idempotencyKey: $session->draft->idempotencyKey,
+            idempotencyKey: $draft->idempotencyKey,
             conversion: $choice->conversion,
             saveWithoutConversion: $choice->saveWithoutConversion,
             conversionRequestedProvider: $choice->requestedProvider,
@@ -36,10 +37,10 @@ final readonly class ExpenseDraftSaveCommandDispatcher
 
     public function dispatch(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $session,
+        ExpenseDraft $draft,
         ExpenseDraftSaveChoice $choice,
     ): void {
-        $data = $this->requiredDraftFields($session);
+        $data = $this->requiredDraftFields($draft);
         $this->messageBus->dispatchCommand(new AddExpenseCommand(
             familyId: $context->activeFamily->familyId,
             userId: $context->user->getId(),
@@ -48,16 +49,15 @@ final readonly class ExpenseDraftSaveCommandDispatcher
             currency: $data->currency,
             allocations: $this->allocations($data->categoryAllocations),
             purchaseDate: $data->purchaseDate,
-            idempotencyKey: $session->draft->idempotencyKey,
+            idempotencyKey: $draft->idempotencyKey,
             conversion: $choice->conversion,
             saveWithoutConversion: $choice->saveWithoutConversion,
             conversionRequestedProvider: $choice->requestedProvider,
         ));
     }
 
-    private function requiredDraftFields(ExpenseDraftSession $session): ExpenseDraftSaveData
+    private function requiredDraftFields(ExpenseDraft $draft): ExpenseDraftSaveData
     {
-        $draft = $session->draft;
         if ($draft->storeId === null || $draft->amount === null || $draft->currency === null || $draft->purchaseDate === null) {
             throw new \LogicException('An incomplete expense draft cannot be dispatched for saving.');
         }
