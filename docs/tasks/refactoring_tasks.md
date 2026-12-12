@@ -20,7 +20,9 @@
 
 ### Pending
 
-- **Void command handlers and event-based outcomes** — Inventory command handlers that return result DTOs and the callers that consume them, then change Command Handlers to return `void`. Query handlers remain result-bearing, as required by logical CQRS. Replace caller dependencies on command return values with an explicit notification contract: synchronous event handling for outcomes needed immediately, or the existing transactional outbox/queue for genuinely asynchronous work. Define post-commit delivery and failure behavior, correlation to the initiating interaction, and how callers receive the outcome. Handle one-time sensitive values such as an invitation's raw token without persisting them in an outbox payload or exposing them in logs; preserve the ability to deliver them to the authorized user. Add tests for successful outcomes, delivery failures, and queued retries where applicable.
+- **Dispatch domain events after the outermost commit** — tracked as AH-17 in the [Architecture Hardening Tasks](architecture_hardening_tasks.md); that entry is the single specification and scheduling source.
+
+- **Void command handlers** — tracked as AH-18 in the [Architecture Hardening Tasks](architecture_hardening_tasks.md); that entry is the single specification and scheduling source.
 
 - **Callback data** – Refactor \App\Presentation\Telegram\Flow\Expense\ExpenseDraftCallbackData to use objects instead of arrays for better type safety and IDE autocomplete. Consider using a `CallbackData` value object with named properties for each callback parameter.
 

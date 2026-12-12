@@ -138,6 +138,28 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test full-input validation, collected errors, and command preparation; Domain and command handlers stay unchanged.
   - Depends on: AH-13a.
 
+- [ ] **AH-17 — Dispatch domain events after the outermost commit** · Priority: P2 · Estimate: 300–600 lines
+  - First confirm the current behavior with PostgreSQL integration tests: (a) `postFlush()` runs while the join command's transaction is active; (b) after the join command completes and the EntityManager is cleared, reloading the user shows the new active family. If (b) fails, fix that persistence defect before continuing.
+  - Commands use transactions opened by `SelectiveDoctrineTransactionMiddleware`; `OutboxEnvelopeHandler` and `DoctrineAsyncCommandQueue` open their own. Cover every outermost commit and rollback site in the implementation.
+  - Declare the dispatch phase for each event handler and apply it to the existing `SwitchActiveFamilyOnMemberJoinedHandler`:
+    - In-transaction consistency handlers (such as the active-family switch) dispatch after a flush and before commit, then flush again until no events remain. Enforce a configured follow-up-flush depth limit; exceeding it fails and rolls back the command.
+    - `postFlush()` dispatches after-commit events immediately only when no transaction is active; otherwise, buffer them and dispatch only after the outermost commit (nesting level zero). Add `dispatchPending()` and `discardPending()`, called after every outermost commit and on every rollback respectively. Implement `ResetInterface` and clear the buffer on worker reset so failed flushes cannot leak events to later work. A listener failure after commit is logged and never reported as a command failure.
+  - Test that an in-transaction handler's change commits with its command and rolls back with it; post-commit events are not dispatched before commit, after rollback, or after a failed flush; nested commands dispatch once after the outermost commit; listener failure leaves committed data intact; reset clears the buffer; and the follow-up-flush depth limit is enforced.
+  - Depends on: AH-09. Schedule after AH-11, AH-12, AH-13a, and AH-13b; independent of AH-18.
+
+- [ ] **AH-18 — Make command handlers return `void`** · Priority: P2 · Estimate: 600–900 lines
+  - Inventory command handlers and callers before migration, then make command handlers return `void`; query handlers remain result-bearing in line with logical CQRS. Create commands accept aggregate identifiers from callers, which read any needed result through an Application query returning a DTO for that known identifier. Commands and handlers must not import Telegram or Presentation types.
+  - Allow only this explicitly approved one-time-secret exception: `CreateInvitationHandler` / `CreateInvitationResult`. A result is permitted only when the handler creates a secret that cannot be recomputed or read by a query and the user must receive it; any additional exception requires an explicit decision. The exception contract is:
+    - Keep the regular `dispatchCommand()` resultless. Add a separate synchronous result-returning path that only `CreateInvitationStep` uses.
+    - Keep `rawToken` private behind a controlled accessor; redact it from `__debugInfo()` and `__serialize()`, expose no public property, and do not implement `JsonSerializable`, so `json_encode()` cannot reveal it. Generation and hashing stay in the Application use case; persist only the token hash.
+    - Route the `CreateInvitation` command synchronously only. Exclude it from asynchronous delivery with an architecture rule and a route test: the async path stores handler outcomes in `command_executions`, while synchronous middleware must not persist the result.
+    - Ensure the raw token never appears in logs, audit records, outbox rows, queue messages, `command_executions`, or exception messages.
+  - Accept the bounded failure risk that a process can fail after commit but before displaying the link: the invitation remains active until its expiry (48 hours in the Telegram flow), appears in the invitation list, and can be revoked.
+  - Make `JoinFamilyByInvitation` resultless; expected failures remain domain exceptions. Capture the family identifier and preview data before dispatch, then query current membership and family data after it. Do not rely on `GetJoinInvitationPreviewQuery` after the command, because consuming the last use may exhaust the invitation and make the preview unavailable.
+  - Add architecture checks and shrinking-baseline entries owned by AH-18, plus unit tests for each migrated handler and tests for the invitation exception (accessor and redaction, `json_encode()`, synchronous-only routing, and absence of the token from persisted outcomes, logs, audit records, outbox rows, queue messages, and exception messages).
+  - Migrate one context at a time, inventorying each context's handlers and callers first: Catalog, then Family and Identity, then Expense last because AH-13a and AH-13b reshape its save rules and command preparation.
+  - Depends on: AH-10, AH-11, AH-12, AH-13a, and AH-13b. Independent of AH-17.
+
 ## Phase 2 — Deferred until a trigger
 
 Start these tasks when any of the following occurs:
@@ -249,6 +271,7 @@ Phase 1:
 2. AH-08 and AH-07 in parallel; AH-11 and AH-12 after AH-07.
 3. AH-05, then AH-06a–c (parallel where possible).
 4. AH-13a, then AH-13b.
+5. AH-17 and AH-18 in parallel after AH-11, AH-12, AH-13a, and AH-13b.
 
 Phase 2, when a trigger occurs:
 
