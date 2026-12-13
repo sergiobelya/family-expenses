@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Currency\Application\ReadModel;
+namespace App\Currency\Application\Api;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateId;

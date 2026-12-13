@@ -17,7 +17,7 @@ use InvalidArgumentException;
 use LogicException;
 use Psr\Clock\ClockInterface;
 
-final readonly class ExchangeRateResolver
+final readonly class ExchangeRateResolver implements ExchangeRateResolverInterface
 {
     public function __construct(
         private ExchangeRateCacheLifecycle $cacheLifecycle,
@@ -26,6 +26,7 @@ final readonly class ExchangeRateResolver
         private ClockInterface $clock,
     ) {}
 
+    #[\Override]
     public function resolve(
         CurrencyCode $sourceCurrency,
         CurrencyCode $targetCurrency,

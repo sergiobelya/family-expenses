@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Tests\Unit\Currency\Application\ReadModel;
+namespace App\Tests\Unit\Currency\Application\Api;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateId;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
-use App\Currency\Application\ReadModel\ExchangeRateReadModel;
+use App\Currency\Application\Api\ExchangeRateReadModel;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateMethod;

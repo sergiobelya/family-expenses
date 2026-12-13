@@ -31,7 +31,7 @@ return static function (DeptracConfig $config): void {
         $classLike('^App\\Core\\Infrastructure\\'),
     );
     $currencyApi = Layer::withName('CurrencyApplicationApi')->collectors(
-        $classLike('^App\\Currency\\Application\\ReadModel\\'),
+        $classLike('^App\\Currency\\Application\\Api\\'),
     );
     $familyApi = Layer::withName('FamilyApplicationApi')->collectors(
         $classLike('^App\\Family\\Application\\Api\\'),
@@ -64,7 +64,7 @@ return static function (DeptracConfig $config): void {
     foreach ($contexts as $context) {
         $applicationPattern = '^App\\' . $context . '\\Application\\';
         if ($context === 'Currency') {
-            $applicationPattern = '^App\\Currency\\Application\\(?!ReadModel\\)';
+            $applicationPattern = '^App\\Currency\\Application\\(?!Api\\)';
         } elseif ($context === 'Family') {
             $applicationPattern = '^App\\Family\\Application\\(?!Api\\)';
         }
@@ -175,9 +175,13 @@ return static function (DeptracConfig $config): void {
         }
         if ($context === 'Currency') {
             $infrastructureAccess[] = $familyApi;
+            $infrastructureAccess[] = $currencyApi;
         }
         if (in_array($context, ['Expense', 'Reporting'], true)) {
             $infrastructureAccess[] = $currencyApi;
+        }
+        if ($context === 'Reporting') {
+            $infrastructureAccess[] = $familyApi;
         }
         $rulesets[] = Ruleset::forLayer($infrastructure)->accesses(...$infrastructureAccess);
     }

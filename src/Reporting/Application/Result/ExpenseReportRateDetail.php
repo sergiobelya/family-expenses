@@ -15,7 +15,7 @@ final readonly class ExpenseReportRateDetail
         public CurrencyCode $sourceCurrency,
         public CurrencyCode $targetCurrency,
         public string $rateUsed,
-        public DateTimeImmutable $rateDate,
+        public ?DateTimeImmutable $rateDate,
         public ?string $provider,
         public ?string $requestedProvider,
         public bool $providerFallbackUsed,
