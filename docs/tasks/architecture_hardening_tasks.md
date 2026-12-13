@@ -135,10 +135,11 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Done: Added Application-owned lookup-key generation, save decisions, and allocation validation; draft-only helpers now accept `ExpenseDraft`, while Telegram interaction state remains in Presentation.
   - Depends on: AH-10, AH-11.
 
-- [ ] **AH-13b — Whole-input expense validation and command preparation** · Priority: P3 · Estimate: 300–600 lines
+- [x] **AH-13b — Whole-input expense validation and command preparation** · Priority: P3 · Estimate: 300–600 lines
   - Add a stateless Application service that validates a complete expense input at once, returns all problems, and prepares the command. Telegram uses it for final validation; a future web or API delivery can call it directly. Reuse the existing value-object rules instead of duplicating them.
   - Relation to existing work: this implements the Expense part of the **API collecting validator** item in the Pending list of [`refactoring_tasks.md`](refactoring_tasks.md). That item stays external and unscheduled for other forms; on completion, update its entry to say Expense input is done.
   - Test full-input validation, collected errors, and command preparation; Domain and command handlers stay unchanged.
+  - Done: Added a stateless Application validator that collects currency, amount, allocation-count, and allocation problems and prepares `AddExpenseCommand`; Telegram validates before saving and dispatches that prepared command.
   - Depends on: AH-13a.
 
 - [x] **AH-17 — Dispatch domain events after the outermost commit** · Priority: P2 · Estimate: 300–600 lines

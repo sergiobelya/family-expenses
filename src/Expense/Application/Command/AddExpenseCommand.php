@@ -11,7 +11,7 @@ use DateTimeImmutable;
 final readonly class AddExpenseCommand
 {
     /**
-     * @param AllocationItem[] $allocations
+     * @param list<AllocationItem> $allocations
      */
     public function __construct(
         public FamilyId $familyId,

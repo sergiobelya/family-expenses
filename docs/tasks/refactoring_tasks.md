@@ -28,7 +28,7 @@
 
 - **Split Telegram/Flow/Expense directory** — Move related classes into subdirectories: `Store`, `Amount`, `Categories`.
 
-- **API collecting validator** — When REST API delivery needs all field errors at once (API forms), implement a collecting validator that returns a result with a list of problems, built on the same value object rules and Application validators. Each delivery mechanism maps errors itself: Telegram to translation keys, API to stable error codes (`ErrorType`). `ErrorType` is the shared contract; translation keys are not part of the domain.
+- **API collecting validator** — The Expense input slice (whole-input validation and command preparation) is implemented in AH-13b. The broader item remains unscheduled for other forms: if REST API delivery needs all field errors at once, extend the collecting validation approach using the same value-object rules and Application validators. Each delivery mechanism maps errors itself: Telegram to translation keys, API to stable error codes (`ErrorType`). `ErrorType` is the shared contract; translation keys are not part of the domain.
 
 - **Telegram HTML escaping** — Replace direct `htmlspecialchars()` calls in `Presentation/Telegram` with a dedicated escape method or class.
 
