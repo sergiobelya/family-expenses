@@ -101,6 +101,21 @@ deptrac:
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
     App\Presentation\Telegram\Flow\Expense\ExpenseStoreSelectionStep:
       - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportFlowHandler:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateRequirementsFinder:
+      - App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface
+    App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportInteractionState:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+    App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportMonthPicker:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceFlow:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
+    App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSettingsFlow:
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
+      - App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository
     App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface:
       - App\Core\Infrastructure\Persistence\Redis\UserInteractionState
     App\Presentation\Telegram\Flow\FamilyCreationWizardHandler:

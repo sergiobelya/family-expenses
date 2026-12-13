@@ -49,9 +49,10 @@ Report content, currency conversion, and export rules are defined in the linked 
 
 Show `📊 Reports · 👪 {family_name}` and the family's current reporting currency. The default period is the current calendar month in the family's time zone.
 
-**Report settings:** `This month` · `Month` · `Month range` · `Exact dates` · `Time grouping` · `Group by category` · `Group by store` · `📈 Review rate choices` when conversion choices are needed, otherwise `📈 Generate report` · `⬅️ Main menu`.
+**Report settings:** `This month` · `Month` · `Month range` · `Exact dates` · `Time grouping` · `Group by category` · `Group by store` · `📈 Review rate choices` when conversion choices are needed, otherwise `📊 Generate report` · `⬅️ Main menu`.
 
-- `Month` opens a month/year picker. `Month range` selects inclusive start and end months. `Exact dates` selects inclusive start and end dates; typed input uses the unambiguous formats in [Add expense UI](add_expense.md#63-purchase-date). Expense purchase-date limits do not restrict report periods.
+- Mark `This month` as selected when the configured period is exactly the current calendar month in the family's time zone.
+- `Month` opens an inline month/year picker. `Month range` uses the picker to select inclusive start and end months in sequence; Back returns from the end-month picker to start-month selection. `Exact dates` accepts an inclusive typed range in `YYYY-MM-DD` or `DD.MM.YYYY` format (or `DD.MM` in the current year). Dates use the family's time zone; expense purchase-date limits do not restrict report periods.
 - `Time grouping` offers `Entire selected period`, `By month`, `By week`, and `By day`. Default to `By day` for periods up to one calendar month and `By month` for longer periods. Weeks run Monday through Sunday; first and last buckets may be partial at the selected-period boundaries. Aggregation follows Business Requirements §8.1.
 - `Group by category` and `Group by store` are independent optional toggles, both off by default. Row aggregation follows Business Requirements §8.1.
 - Reject a start date or month after its end. Do not change the family's reporting currency from this flow; its value is configured in Settings.
@@ -62,11 +63,11 @@ Show `📊 Reports · 👪 {family_name}` and the family's current reporting cur
 
 Show only currency pairs that need a report-time conversion because at least one included expense has no applicable saved conversion. Do not ask about pairs where all expenses already have an applicable conversion or use the reporting currency as their original currency.
 
-For each pair, show `{source} → {target}`, the number of expenses requiring a rate, and pair-specific actions: `Use automatic historical rates` (selected by default) or `Enter manual rate`. A manual rate applies to all expenses in that pair without an applicable saved conversion, including those with an available historical provider rate.
+For each pair, show `{source} → {target}`, the number of expenses requiring a rate, and pair-specific actions: `🔄 Use automatic historical rates` (selected by default) or `✍️ Enter manual rate`. A manual rate applies to all expenses in that pair without an applicable saved conversion, including those with an available historical provider rate.
 
-**Controls:** `📊 Generate report` · `✅ Use automatic rates for all pairs`.
+**Controls:** `✅ Use automatic rates for all pairs` · `📊 Generate report`.
 
-- `Generate report` uses the selected rate choice for each pair.
+- `Generate report` is the final action after rate choices and uses the selected rate choice for each pair.
 - `Use automatic rates for all pairs` selects automatic rates for every pair, regardless of manual choices, and stays on RP-02; it does not start generation.
 - After `Generate report` is pressed, show `Checking rates…` while automatic rates are being retrieved; present technical lookup failures separately from confirmed rate unavailability (NFR §3). After the required rates are resolved, show `Generating report…` while the report worker builds the result.
 - Explain the manual rate's override scope before the user enters it. After confirming a rate, return to the pair list; the user can review or change each pair's choice before generating the report.
@@ -74,9 +75,9 @@ For each pair, show `{source} → {target}`, the number of expenses requiring a 
 
 ### RP-03 — Enter report-only manual rate
 
-Prompt: `💱 Send the rate: how many {target} for 1 {source}?` Show the pair and override-all scope above the prompt.
+Prompt: `💱 Send the rate: how many {target} for 1 {source}?` Show the pair and override-all scope above the prompt. After entering a value, show a confirmation before applying it to the report session.
 
-**Controls:** `✅ Use this rate` · `⬅️ Back` · `✖️ Cancel`.
+**Controls:** `✅ Use this rate` · `✏️ Edit rate` · `⬅️ Back to rate choices` · `✖️ Cancel` (returns to the main menu without changing the saved choice).
 
 - Validate the positive decimal using [Add expense manual-rate rules](add_expense.md#65-manual-exchange-rate).
 - After confirmation, return to RP-02 with the pair marked `Report-only manual rate` and the entered value. The user may edit it before generating the report.

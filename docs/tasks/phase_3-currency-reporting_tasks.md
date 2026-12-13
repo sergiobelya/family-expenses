@@ -107,10 +107,12 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Verify repeated taps do not duplicate work and that generation remains asynchronous even when every rate is cached.
   - Depends on: P3-00, P3-04a, P3-09.
 
-- [ ] **P3-11 — Report settings and rate-choice UI** · Estimate: 600–900 lines
+- [x] **P3-11 — Report settings and rate-choice UI** · Estimate: 600–900 lines
   - Implement RP-01–RP-03: period/grouping settings, pair-specific choices, report-only manual rates, automatic-rate selection, and explicit final `Generate report` confirmation.
   - Preserve settings and choices across back navigation, provider changes, rate failures, and retry; a provider change must not discard or replace report-only manual rates. Localize new strings in supported languages.
   - Test that manual rates survive provider changes and that reviewing or changing choices alone never starts report generation.
+  - Implemented: family-scoped report settings with timezone-aware month/date selection, calendar month/year picker, grouping defaults and overrides, pair-specific automatic/manual choices, manual-rate confirmation, and explicit generation dispatch. Report-only choices remain in the session across settings changes; localized for `en`, `uk`, `pl`, and `ru`.
+  - Covered picker parsing/navigation and active-period feedback, prompt callback acknowledgement, pair requirements and authorization, session serialization and manual-choice preservation, callback bounds, final-action ordering, and the separation between review and generation.
   - Depends on: P3-10.
 
 - [ ] **P3-12 — Report result and pagination UI** · Estimate: 400–800 lines
