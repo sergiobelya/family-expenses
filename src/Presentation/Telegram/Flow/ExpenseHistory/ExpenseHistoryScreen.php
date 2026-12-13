@@ -6,7 +6,7 @@ use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
-use App\Expense\Application\Query\ExpenseHistoryItem;
+use App\Expense\Application\Result\ExpenseHistoryItem;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;

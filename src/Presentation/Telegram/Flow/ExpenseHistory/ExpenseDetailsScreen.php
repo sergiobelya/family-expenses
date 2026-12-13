@@ -2,8 +2,8 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
-use App\Expense\Application\Query\ExpenseDetails;
-use App\Expense\Application\Query\ExpenseConversionView;
+use App\Expense\Application\Result\ExpenseConversionView;
+use App\Expense\Application\Result\ExpenseDetails;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Presentation\Telegram\CallbackActions;

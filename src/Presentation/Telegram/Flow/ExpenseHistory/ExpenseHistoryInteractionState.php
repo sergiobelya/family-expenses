@@ -7,7 +7,7 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
-use App\Expense\Application\Query\ExpenseHistoryItem;
+use App\Expense\Application\Result\ExpenseHistoryItem;
 
 final readonly class ExpenseHistoryInteractionState
 {

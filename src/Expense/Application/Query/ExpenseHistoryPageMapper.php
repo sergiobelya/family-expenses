@@ -3,6 +3,7 @@
 namespace App\Expense\Application\Query;
 
 use App\Core\Application\Pagination\PaginationPage;
+use App\Expense\Application\Result\ExpenseHistoryItem;
 use App\Expense\Domain\Entity\Expense;
 
 final readonly class ExpenseHistoryPageMapper
