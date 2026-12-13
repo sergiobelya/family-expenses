@@ -89,6 +89,7 @@ final readonly class ExpenseReportSessionService
         ReportTimeGrouping $timeGrouping,
         bool $groupByStore,
         bool $groupByCategory,
+        ?bool $timeGroupingExplicit = null,
     ): ExpenseReportSession {
         $session = $this->requireSession($sessionId, $familyId, $requestedByUserId, $privateChatId);
         if ($session->revision !== $expectedRevision) {
@@ -100,6 +101,7 @@ final readonly class ExpenseReportSessionService
             $timeGrouping,
             $groupByStore,
             $groupByCategory,
+            $timeGroupingExplicit ?? $session->timeGroupingExplicit,
             $this->clock->now(),
         );
         $this->saveOrConflict($updated, $session);
@@ -120,6 +122,30 @@ final readonly class ExpenseReportSessionService
             throw ExpenseReportSessionConflictException::changed();
         }
         $updated = $session->withRateChoice($choice, $this->clock->now());
+        $this->saveOrConflict($updated, $session);
+
+        return $updated;
+    }
+
+    /**
+     * @param list<ExpenseReportRateChoice> $choices
+     */
+    public function setRateChoices(
+        string $sessionId,
+        FamilyId $familyId,
+        UserId $requestedByUserId,
+        int $privateChatId,
+        int $expectedRevision,
+        array $choices,
+    ): ExpenseReportSession {
+        $session = $this->requireSession($sessionId, $familyId, $requestedByUserId, $privateChatId);
+        if ($session->revision !== $expectedRevision) {
+            throw ExpenseReportSessionConflictException::changed();
+        }
+        if ($choices === []) {
+            return $session;
+        }
+        $updated = $session->withRateChoices($choices, $this->clock->now());
         $this->saveOrConflict($updated, $session);
 
         return $updated;

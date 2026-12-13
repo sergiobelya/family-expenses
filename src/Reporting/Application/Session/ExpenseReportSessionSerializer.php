@@ -46,6 +46,7 @@ final readonly class ExpenseReportSessionSerializer
             'time_grouping' => $session->timeGrouping->value,
             'group_by_store' => $session->groupByStore,
             'group_by_category' => $session->groupByCategory,
+            'time_grouping_explicit' => $session->timeGroupingExplicit,
             'revision' => $session->revision,
             'rate_choices' => array_map(static fn(ExpenseReportRateChoice $choice): array => $choice->toArray(), $session->rateChoices),
             'generation_key' => $session->generationKey,
@@ -69,6 +70,7 @@ final readonly class ExpenseReportSessionSerializer
             || !is_int($payload['private_chat_id'] ?? null)
             || !is_bool($payload['group_by_store'] ?? null)
             || !is_bool($payload['group_by_category'] ?? null)
+            || (array_key_exists('time_grouping_explicit', $payload) && !is_bool($payload['time_grouping_explicit']))
             || !is_int($payload['revision'] ?? null)
             || !is_int($payload['generation_attempt'] ?? null)
             || ($generationKey !== null && !is_string($generationKey))
@@ -104,6 +106,7 @@ final readonly class ExpenseReportSessionSerializer
             $payload['generation_attempt'],
             $result === null ? null : $this->aggregateSerializer->deserialize($result),
             self::timestamp(self::requiredString($payload, 'expires_at')),
+            $payload['time_grouping_explicit'] ?? false,
         );
     }
 

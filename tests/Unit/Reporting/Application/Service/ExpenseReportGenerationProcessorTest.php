@@ -88,7 +88,7 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         self::assertSame(ReportRateBasis::SAVED, $outcome->aggregate->rateDetails[0]->basis);
     }
 
-    public function testAppliesManualRateOnlyToTheReportAndDoesNotResolveAutomaticRate(): void
+    public function testManualRateSurvivesSettingAndProviderChangesAndOverridesAutomaticRates(): void
     {
         $expense = $this->expense();
         $this->readRepository->method('findExpenses')->willReturn([$expense]);
@@ -96,8 +96,16 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
 
         $session = $this->session([
             ExpenseReportRateChoice::manual($this->eur, $this->pln, ExchangeRateValue::fromString('4')),
-        ]);
-        $outcome = $this->processor->generate($session, 'ECB', $this->timezone);
+        ])->withSettings(
+            new DateTimeImmutable('2026-01-01', new DateTimeZone('UTC')),
+            new DateTimeImmutable('2026-12-31', new DateTimeZone('UTC')),
+            ReportTimeGrouping::MONTH,
+            false,
+            false,
+            false,
+            new DateTimeImmutable('2026-12-13T12:00:00+00:00'),
+        );
+        $outcome = $this->processor->generate($session, 'NBP', $this->timezone);
 
         self::assertSame(ExpenseReportGenerationStatus::GENERATED, $outcome->status);
         self::assertNotNull($outcome->aggregate);

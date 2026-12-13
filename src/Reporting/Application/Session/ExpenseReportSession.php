@@ -33,6 +33,7 @@ final readonly class ExpenseReportSession
         public int $generationAttempt,
         public ?ExpenseReportAggregate $result,
         public DateTimeImmutable $expiresAt,
+        public bool $timeGroupingExplicit = false,
     ) {
         if (
             trim($id) === ''
@@ -78,6 +79,7 @@ final readonly class ExpenseReportSession
         ReportTimeGrouping $timeGrouping,
         bool $groupByStore,
         bool $groupByCategory,
+        bool $timeGroupingExplicit,
         DateTimeImmutable $now,
     ): self {
         return new self(
@@ -88,7 +90,7 @@ final readonly class ExpenseReportSession
             $this->reportingCurrency,
             self::dateOnly($periodStart),
             self::dateOnly($periodEnd),
-            $timeGrouping,
+            $timeGroupingExplicit ? $timeGrouping : self::defaultTimeGrouping($periodStart, $periodEnd),
             $groupByStore,
             $groupByCategory,
             $this->revision + 1,
@@ -97,27 +99,32 @@ final readonly class ExpenseReportSession
             0,
             null,
             $now->modify('+24 hours'),
+            $timeGroupingExplicit,
         );
     }
 
     public function withRateChoice(ExpenseReportRateChoice $choice, DateTimeImmutable $now): self
     {
-        if (!$choice->targetCurrency->equals($this->reportingCurrency)) {
-            throw new InvalidArgumentException('Report rate choice must use the session reporting currency.');
-        }
-        $choices = [];
-        $replaced = false;
+        return $this->withRateChoices([$choice], $now);
+    }
+
+    /**
+     * @param list<ExpenseReportRateChoice> $rateChoices
+     */
+    public function withRateChoices(array $rateChoices, DateTimeImmutable $now): self
+    {
+        $choicesByKey = [];
         foreach ($this->rateChoices as $existing) {
-            if ($existing->key() === $choice->key()) {
-                $choices[] = $choice;
-                $replaced = true;
-                continue;
+            $choicesByKey[$existing->key()] = $existing;
+        }
+        foreach ($rateChoices as $choice) {
+            if (!$choice->targetCurrency->equals($this->reportingCurrency)) {
+                throw new InvalidArgumentException('Report rate choice must use the session reporting currency.');
             }
-            $choices[] = $existing;
+            $choicesByKey[$choice->key()] = $choice;
         }
-        if (!$replaced) {
-            $choices[] = $choice;
-        }
+
+        $choices = array_values($choicesByKey);
 
         return new self(
             $this->id,
@@ -136,6 +143,7 @@ final readonly class ExpenseReportSession
             0,
             null,
             $now->modify('+24 hours'),
+            $this->timeGroupingExplicit,
         );
     }
 
@@ -158,6 +166,7 @@ final readonly class ExpenseReportSession
             $attempt,
             null,
             $this->expiresAt,
+            $this->timeGroupingExplicit,
         );
     }
 
@@ -180,7 +189,24 @@ final readonly class ExpenseReportSession
             $this->generationAttempt,
             $result,
             $this->expiresAt,
+            $this->timeGroupingExplicit,
         );
+    }
+
+    private static function defaultTimeGrouping(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): ReportTimeGrouping
+    {
+        $start = self::dateOnly($periodStart);
+        $end = self::dateOnly($periodEnd);
+        $nextMonth = $start->modify('first day of next month');
+        $oneMonthBoundary = $nextMonth->setDate(
+            (int) $nextMonth->format('Y'),
+            (int) $nextMonth->format('n'),
+            min((int) $start->format('j'), (int) $nextMonth->format('t')),
+        );
+
+        return $end <= $oneMonthBoundary
+            ? ReportTimeGrouping::DAY
+            : ReportTimeGrouping::MONTH;
     }
 
     private static function dateOnly(DateTimeImmutable $date): DateTimeImmutable
