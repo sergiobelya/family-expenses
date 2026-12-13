@@ -10,6 +10,8 @@ framework:
             query.bus: ~
             event.bus:
                 default_middleware: allow_no_handlers
+            event.transactional.bus:
+                default_middleware: allow_no_handlers
 
         transports:
             domain-events:

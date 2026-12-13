@@ -15,6 +15,7 @@ use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
@@ -1014,6 +1015,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
             $rateResolution,
             new ExpenseConversionReviewStateStore($draftService, $interactionRepository),
             $this->createMock(\Psr\Log\LoggerInterface::class),
+            new ExpenseConversionLookupKeyGenerator(),
         );
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegram, $translator, new MoneyAmountFormatter()),

@@ -6,7 +6,7 @@ use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Family\Application\Security\InvitationTokenHasher;
 use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -19,12 +19,12 @@ final readonly class GetJoinInvitationPreviewHandler
         private InvitationUseRepositoryInterface $invitationUseRepository,
         private FamilyRepositoryInterface $familyRepository,
         private FamilyMemberRepositoryInterface $familyMemberRepository,
-        private InvitationTokenGenerator $tokenGenerator,
+        private InvitationTokenHasher $tokenHasher,
     ) {}
 
     public function __invoke(GetJoinInvitationPreviewQuery $query): ?JoinInvitationPreview
     {
-        $tokenHash = $this->tokenGenerator->hashToken($query->token);
+        $tokenHash = $this->tokenHasher->hash($query->token);
         $invitation = $this->invitationRepository->findByTokenHash($tokenHash);
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 

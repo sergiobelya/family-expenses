@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
+use App\Expense\Application\Validation\ExpenseDraftAllocationValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
@@ -272,7 +273,7 @@ final class ExpenseCategoryNavigationTest extends TestCase
             new ExpenseSplitAllocationValidation(
                 $draftScreen,
                 $calculator,
-                new ExpenseAllocationValidator(),
+                new ExpenseDraftAllocationValidator(new ExpenseAllocationValidator()),
                 new ExpenseAllocationCountValidator(),
                 new CoreExceptionMapper(),
             ),

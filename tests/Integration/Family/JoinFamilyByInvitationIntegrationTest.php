@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Family;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Command\JoinFamilyByInvitationCommand;
 use App\Family\Application\Command\JoinFamilyByInvitationResult;
@@ -14,12 +15,16 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Family\Application\Security\InvitationTokenHasher;
+use App\Identity\Domain\Entity\User;
+use App\Identity\Domain\Repository\UserRepositoryInterface;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
 use App\Tests\Integration\PostgreSql\PostgreSqlOperationContext;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Events;
 use RuntimeException;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 
@@ -29,7 +34,7 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
 
     private Family $family;
 
-    private InvitationTokenGenerator $tokenGenerator;
+    private InvitationTokenHasher $tokenHasher;
 
     #[\Override]
     protected function setUp(): void
@@ -42,7 +47,7 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         }
 
         $this->entityManager = $entityManager;
-        $this->tokenGenerator = new InvitationTokenGenerator();
+        $this->tokenHasher = new InvitationTokenHasher();
         $this->family = Family::create(
             'Join Test Family',
             new Timezone('UTC'),
@@ -53,6 +58,78 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         $this->entityManager->persist($this->family);
         $this->entityManager->flush();
         $this->entityManager->clear();
+    }
+
+    public function testPostFlushRunsWhileJoinTransactionIsActive(): void
+    {
+        $token = 'post-flush-transaction-token';
+        $this->createInvitation($token, maxUses: 1);
+        $userId = $this->createUser();
+        $connection = $this->entityManager->getConnection();
+        $observer = new class ($connection) {
+            /** @var list<bool> */
+            public array $transactionStates = [];
+
+            public function __construct(private readonly Connection $connection) {}
+
+            public function postFlush(PostFlushEventArgs $args): void
+            {
+                $this->transactionStates[] = $this->connection->isTransactionActive();
+            }
+        };
+        $eventManager = $this->entityManager->getEventManager();
+        $eventManager->addEventListener([Events::postFlush], $observer);
+
+        try {
+            $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $userId));
+        } finally {
+            $eventManager->removeEventListener([Events::postFlush], $observer);
+        }
+
+        self::assertNotEmpty($observer->transactionStates);
+        self::assertNotContains(false, $observer->transactionStates);
+    }
+
+    public function testAfterCommitActiveFamilySwitchPersistsBeforeJoinCommandReturns(): void
+    {
+        $token = 'persist-active-family-token';
+        $this->createInvitation($token, maxUses: 1);
+        $userId = $this->createUser();
+
+        $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $userId));
+        $this->entityManager->clear();
+
+        /** @var UserRepositoryInterface $userRepository */
+        $userRepository = static::getContainer()->get(UserRepositoryInterface::class);
+        $reloadedUser = $userRepository->findById($userId);
+
+        self::assertNotNull($reloadedUser);
+        $activeFamilyId = $reloadedUser->getActiveFamilyId();
+        self::assertNotNull($activeFamilyId);
+        self::assertTrue($this->family->getId()->equals($activeFamilyId));
+    }
+
+    public function testAfterCommitActiveFamilySwitchIsNotDispatchedWhenJoinRollsBack(): void
+    {
+        $token = 'rollback-active-family-token';
+        $this->createInvitation($token, maxUses: 1);
+        $userId = $this->createUser();
+        $connection = $this->entityManager->getConnection();
+        /** @var DomainEventTransactionCoordinator $transactionCoordinator */
+        $transactionCoordinator = static::getContainer()->get(DomainEventTransactionCoordinator::class);
+        $transactionCoordinator->beginTransaction($connection);
+
+        $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $userId));
+        self::assertTrue($connection->isTransactionActive());
+        $transactionCoordinator->rollBack($connection);
+        $this->entityManager->clear();
+
+        /** @var UserRepositoryInterface $userRepository */
+        $userRepository = static::getContainer()->get(UserRepositoryInterface::class);
+        $reloadedUser = $userRepository->findById($userId);
+
+        self::assertNotNull($reloadedUser);
+        self::assertNull($reloadedUser->getActiveFamilyId());
     }
 
     public function testAlreadyMemberDoesNotConsumeInvitationUse(): void
@@ -161,7 +238,7 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         $invitation = Invitation::create(
             $this->family->getId(),
             UserId::generate(),
-            $this->tokenGenerator->hashToken($token),
+            $this->tokenHasher->hash($token),
             maxUses: $maxUses,
         );
 
@@ -170,6 +247,16 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         $this->entityManager->clear();
 
         return $invitation;
+    }
+
+    private function createUser(): UserId
+    {
+        $userId = UserId::generate();
+        $this->entityManager->persist(User::create(random_int(100_000_000, 900_000_000), id: $userId));
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        return $userId;
     }
 
     private function invitationUseCount(Invitation $invitation): int

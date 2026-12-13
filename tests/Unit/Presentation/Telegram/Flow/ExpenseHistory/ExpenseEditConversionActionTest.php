@@ -13,6 +13,7 @@ use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
+use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
@@ -44,7 +45,7 @@ final class ExpenseEditConversionActionTest extends TestCase
         $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
         $request->expects(self::never())->method('request');
 
-        $prepared = (new ExpenseEditConversionAction($request, new NullLogger()))->prepare($context, $session);
+        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
         $conversionDraft = $prepared->conversionDraft;
         self::assertNotNull($conversionDraft);
 
@@ -68,7 +69,7 @@ final class ExpenseEditConversionActionTest extends TestCase
             ->method('request')
             ->willReturnCallback(static fn(ExchangeRateLookupRequest $lookup): ExchangeRateResolution
                 => ExchangeRateResolution::unavailable($lookup->requestedRateDate));
-        $action = new ExpenseEditConversionAction($request, new NullLogger());
+        $action = new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
 
         $currencyChanged = $action->prepare($context, $this->session($date, $savedRate)->withCurrency('USD'));
         $dateChanged = $action->prepare(
@@ -93,7 +94,7 @@ final class ExpenseEditConversionActionTest extends TestCase
         $date = new DateTimeImmutable('2026-03-10T00:00:00+00:00');
         $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
         $request->method('request')->willReturn(ExchangeRateResolution::unavailable($date));
-        $action = new ExpenseEditConversionAction($request, new NullLogger());
+        $action = new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
         $prepared = $action->prepare($context, $this->session($date));
 
         $selected = $action->useManualRate($context, $prepared, ExchangeRateValue::fromString('4.1'));
@@ -121,7 +122,7 @@ final class ExpenseEditConversionActionTest extends TestCase
 
                 return ExchangeRateResolution::unavailable($request->requestedRateDate);
             });
-        $action = new ExpenseEditConversionAction($rateRequest, new NullLogger());
+        $action = new ExpenseEditConversionAction($rateRequest, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
 
         $failed = $action->prepare($context, $this->session($date));
         $failedStatus = $failed->conversionDraft?->lookupStatus;
@@ -145,7 +146,7 @@ final class ExpenseEditConversionActionTest extends TestCase
         $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
         $request->expects(self::never())->method('request');
 
-        $prepared = (new ExpenseEditConversionAction($request, new NullLogger()))->prepare($context, $session);
+        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
 
         self::assertSame($session->revision + 1, $prepared->revision);
         self::assertSame('PLN', $prepared->reportingCurrencySnapshot);
@@ -174,7 +175,7 @@ final class ExpenseEditConversionActionTest extends TestCase
             ->willReturnCallback(static fn(ExchangeRateLookupRequest $lookup): ExchangeRateResolution
                 => ExchangeRateResolution::unavailable($lookup->requestedRateDate));
 
-        $prepared = (new ExpenseEditConversionAction($request, new NullLogger()))->prepare($context, $session);
+        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
         $preparedDraft = $prepared->conversionDraft;
         self::assertNotNull($preparedDraft);
 

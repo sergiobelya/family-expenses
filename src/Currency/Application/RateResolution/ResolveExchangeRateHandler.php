@@ -3,16 +3,13 @@
 namespace App\Currency\Application\RateResolution;
 
 use App\Core\Application\Message\AsyncCommandHandlerInterface;
-use App\Family\Domain\Entity\Family;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Core\Domain\Exception\NotFamilyMemberException;
 use InvalidArgumentException;
 
 final readonly class ResolveExchangeRateHandler implements AsyncCommandHandlerInterface
 {
     public function __construct(
-        private FamilyRepositoryInterface $familyRepository,
-        private FamilyMemberRepositoryInterface $familyMemberRepository,
+        private FamilyRateSettingsProviderInterface $familyRateSettingsProvider,
         private ExchangeRateResolver $resolver,
     ) {}
 
@@ -80,24 +77,24 @@ final readonly class ResolveExchangeRateHandler implements AsyncCommandHandlerIn
 
     private function currentContextStatus(ResolveExchangeRateMessage $message): ?ExchangeRateResolutionStatus
     {
-        if (!$this->familyMemberRepository->isMember($message->familyId, $message->requestedByUserId)) {
+        try {
+            $settings = $this->familyRateSettingsProvider->findForUser($message->familyId, $message->requestedByUserId);
+        } catch (NotFamilyMemberException) {
+            return ExchangeRateResolutionStatus::ACCESS_REVOKED;
+        }
+        if ($settings === null) {
             return ExchangeRateResolutionStatus::ACCESS_REVOKED;
         }
 
-        $family = $this->familyRepository->findById($message->familyId);
-        if ($family === null) {
-            return ExchangeRateResolutionStatus::ACCESS_REVOKED;
-        }
-
-        return $this->settingsMatch($family, $message)
+        return $this->settingsMatch($settings, $message)
             ? null
             : ExchangeRateResolutionStatus::SETTINGS_CHANGED;
     }
 
-    private function settingsMatch(Family $family, ResolveExchangeRateMessage $message): bool
+    private function settingsMatch(FamilyRateSettings $settings, ResolveExchangeRateMessage $message): bool
     {
-        return $family->getDefaultExchangeRateProvider()?->id === $message->requestedProvider
-            && $family->getTimezone()->equals($message->familyTimezone)
-            && $family->getReportingCurrency()->equals($message->targetCurrency);
+        return $settings->providerId === $message->requestedProvider
+            && $settings->timezone->equals($message->familyTimezone)
+            && $settings->reportingCurrency->equals($message->targetCurrency);
     }
 }

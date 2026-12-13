@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationTotals;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -15,20 +16,20 @@ final readonly class ExpenseSplitCalculator
 
     public function totals(
         TelegramFamilyMemberContext $context,
-        ExpenseDraftSession $draftSession,
+        ExpenseDraft $draft,
         ?int $excludedRow = null,
     ): ExpenseAllocationTotals {
         return $this->totalsCalculator->calculate(
-            $draftSession->draft->amount,
-            $this->currency($context, $draftSession),
-            $draftSession->draft->categoryAllocations,
+            $draft->amount,
+            $this->currency($context, $draft),
+            $draft->categoryAllocations,
             $excludedRow,
         );
     }
 
-    public function rowIndexForCategory(ExpenseDraftSession $draftSession, CategoryId $categoryId): ?int
+    public function rowIndexForCategory(ExpenseDraft $draft, CategoryId $categoryId): ?int
     {
-        foreach ($draftSession->draft->categoryAllocations as $index => $allocation) {
+        foreach ($draft->categoryAllocations as $index => $allocation) {
             if ($allocation->categoryId->equals($categoryId)) {
                 return $index;
             }
@@ -47,8 +48,8 @@ final readonly class ExpenseSplitCalculator
         return ctype_digit($index) ? (int) $index : null;
     }
 
-    public function currency(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): string
+    public function currency(TelegramFamilyMemberContext $context, ExpenseDraft $draft): string
     {
-        return $draftSession->draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
+        return $draft->currency ?? $context->activeFamily->defaultExpenseCurrency;
     }
 }

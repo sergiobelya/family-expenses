@@ -5,7 +5,7 @@ namespace App\Expense\Application;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateId;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
-use App\Currency\Domain\Entity\ExchangeRate;
+use App\Currency\Application\ReadModel\ExchangeRateReadModel;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -42,20 +42,20 @@ final readonly class ExpenseConversionSnapshot
     }
 
     public static function automatic(
-        ExchangeRate $rate,
+        ExchangeRateReadModel $rate,
         DateTimeImmutable $requestedRateDate,
         ?string $requestedProvider,
         bool $providerFallbackUsed,
         bool $persistedRate,
     ): self {
         return new self(
-            sourceCurrency: $rate->getSourceCurrency(),
-            targetCurrency: $rate->getTargetCurrency(),
-            rateUsed: $rate->getRate(),
+            sourceCurrency: $rate->sourceCurrency,
+            targetCurrency: $rate->targetCurrency,
+            rateUsed: $rate->value,
             requestedRateDate: $requestedRateDate,
-            rateDate: $rate->getRateDate(),
-            exchangeRateId: $persistedRate ? $rate->getId() : null,
-            provider: $rate->getProvider(),
+            rateDate: $rate->rateDate,
+            exchangeRateId: $persistedRate ? $rate->id : null,
+            provider: $rate->provider,
             requestedProvider: $requestedProvider,
             providerFallbackUsed: $providerFallbackUsed,
             rateType: ExpenseConversionRateType::AUTOMATIC,

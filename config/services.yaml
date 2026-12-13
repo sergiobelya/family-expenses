@@ -7,6 +7,7 @@ parameters:
     app.currency.rate_cache.recent_ttl_seconds: 86400
     app.currency.rate_cache.monthly_ttl_seconds: 604800
     app.currency.rate_cache.recent_miss_ttl_seconds: 86400
+    app.domain_event.max_follow_up_flushes: 10
     app.messenger.interactive_retry_after_maximum_milliseconds: 300000
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
@@ -38,6 +39,7 @@ services:
             - '../src/**/Domain/Exception/'
             - '../src/**/Application/Command/*Command.php'
             - '../src/**/Application/Query/*Query.php'
+            - '../src/**/Application/Api/'
             - '../src/Core/Application/Currency.php'
             - '../src/Core/Infrastructure/Outbox/OutboxEnvelope.php'
             - '../src/Core/Infrastructure/Persistence/Doctrine/Entity/'
@@ -74,6 +76,9 @@ services:
     App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface:
         alias: App\Currency\Application\RateResolution\ExchangeRateResolutionService
 
+    App\Currency\Application\RateResolution\FamilyRateSettingsProviderInterface:
+        alias: App\Currency\Infrastructure\Family\FamilyApplicationRateSettingsProvider
+
     App\Currency\Application\Cache\ExchangeRateCacheLifecycle:
         arguments:
             $currentDateTtlSeconds: '%app.currency.rate_cache.current_date_ttl_seconds%'
@@ -83,6 +88,9 @@ services:
 
     App\Currency\Application\Provider\ExchangeRateProviderInterface:
         alias: App\Currency\Infrastructure\Http\FrankfurterExchangeRateProvider
+
+    App\Family\Application\Security\InvitationTokenGeneratorInterface:
+        alias: App\Family\Infrastructure\Security\InvitationTokenGenerator
 
     App\Currency\Infrastructure\Messenger\RetryAfterAwareExchangeRateRetryStrategy:
         arguments:

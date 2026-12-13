@@ -5,7 +5,7 @@ namespace App\Tests\Unit\Expense\Application;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateId;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
-use App\Currency\Domain\Entity\ExchangeRate;
+use App\Currency\Application\ReadModel\ExchangeRateReadModel;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
@@ -18,17 +18,15 @@ final class ExpenseConversionSnapshotTest extends TestCase
     public function testSerializesAndRestoresRateAndExchangeRateIdWithoutLoss(): void
     {
         $exchangeRateId = ExchangeRateId::fromString('019ba2a3-4f13-7b6e-9fd9-aee42d90a6d1');
-        $rate = ExchangeRate::create(
+        $rate = new ExchangeRateReadModel(
+            id: $exchangeRateId,
             sourceCurrency: CurrencyCode::fromString('EUR'),
             targetCurrency: CurrencyCode::fromString('USD'),
-            rate: ExchangeRateValue::fromString('1.123456789012345678901234567890123456789'),
+            value: ExchangeRateValue::fromString('1.123456789012345678901234567890123456789'),
             requestedRateDate: new DateTimeImmutable('2026-12-05'),
             rateDate: new DateTimeImmutable('2026-12-04'),
-            publishedAt: null,
-            requestedProvider: 'nbp',
+            method: 'direct',
             provider: 'NBP',
-            retrievedAt: new DateTimeImmutable('2026-12-06T12:00:00+00:00'),
-            id: $exchangeRateId,
         );
         $snapshot = ExpenseConversionSnapshot::automatic(
             rate: $rate,

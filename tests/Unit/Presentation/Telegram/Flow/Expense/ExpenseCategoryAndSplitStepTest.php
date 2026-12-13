@@ -10,6 +10,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
+use App\Expense\Application\Validation\ExpenseDraftAllocationValidator;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Allocation\ExpenseAllocationTotalsCalculator;
 use App\Expense\Domain\Allocation\ExpenseAllocationValidator;
@@ -227,7 +228,7 @@ final class ExpenseCategoryAndSplitStepTest extends TestCase
             new ExpenseSplitAllocationValidation(
                 $draftScreen,
                 $calculator,
-                new ExpenseAllocationValidator(),
+                new ExpenseDraftAllocationValidator(new ExpenseAllocationValidator()),
                 new ExpenseAllocationCountValidator(),
                 new CoreExceptionMapper(),
             ),

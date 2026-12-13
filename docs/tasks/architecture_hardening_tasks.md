@@ -108,34 +108,62 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Test value-object invariants and conversion persistence/serialization. Remove the Expense Domain/Infrastructure baseline entries.
   - Depends on: AH-10.
 
-- [ ] **AH-08 — Add an Application-owned invitation token port** · Priority: P3 · Estimate: 100–250 lines
+- [x] **AH-08 — Add an Application-owned invitation token port** · Priority: P3 · Estimate: 100–250 lines
   - Define the token-generation contract in `Family/Application`; the Infrastructure generator implements it and Application handlers receive the port instead of the concrete class. Hashing is pure and deterministic, so keep it outside the random-generation port.
   - Update wiring and tests; preserve token hashing and validation behavior. `JoinFamilyFlowHandler` stops using the generator when AH-06b lands.
   - Remove the corresponding baseline entries.
+  - Done: Added the Application port, Infrastructure implementation, and separate deterministic hasher; existing token and hash behavior is preserved.
   - Depends on: AH-10.
 
-- [ ] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines
+- [x] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines
   - Introduce the `Currency\Application\ReadModel\` namespace and replace `ExpenseConversionSnapshot`'s use of the `Currency\Domain\Entity\ExchangeRate` entity with a Currency-owned read DTO (identifier, value, rate date, method, provider) published from it.
   - Test snapshot creation from the DTO and unchanged conversion behavior. Remove the baseline entry.
+  - Done: Added `ExchangeRateReadModel`; Expense conversion snapshots and Telegram flows use the published DTO, while Currency keeps its entity for internal caching and outcomes.
   - Depends on: AH-07.
 
-- [ ] **AH-12 — Make Currency independent of Family** · Priority: P3 · Estimate: 300–600 lines
+- [x] **AH-12 — Make Currency independent of Family** · Priority: P3 · Estimate: 300–600 lines
   - Currency Application currently imports `Family\Domain` entities and repositories for membership authorization and the family's configured provider, and revalidates them before commit (`ExchangeRateResolutionService`, `ResolveExchangeRateHandler`). Keep that behavior, but define a Currency-owned port for "membership and rate settings of a family" and implement it in an adapter at the module edge that calls Family's Application API.
   - Currency Domain and Application then depend only on Core, so Expense and Reporting can both use the module.
   - Test authorization, settings revalidation before commit, and unchanged resolution behavior with a port test double; remove the Currency baseline entries.
+  - Done: Added a Currency-owned family-settings port and DTO, backed by a narrow Family Application API adapter; initial authorization and worker revalidation are preserved without Family imports in Currency Domain/Application.
   - Depends on: AH-07, AH-10.
 
-- [ ] **AH-13a — Extract reusable expense-save rules from Telegram flows** · Priority: P3 · Estimate: 300–600 lines
+- [x] **AH-13a — Extract reusable expense-save rules from Telegram flows** · Priority: P3 · Estimate: 300–600 lines
   - The multi-step wizard, interaction state, callback data, keyboards, and texts stay in Presentation. Inventory the rules a web form or API would also need and move them to Application: idempotency-key derivation (`ExpenseConversionReviewAction`, `ExpenseEditConversionAction`, `ExpenseDraftSaveAction`), conversion-required decisions, and allocation rules. Short callback tokens may remain in Presentation.
   - For Presentation helpers and rules that read only `$session->draft`, pass `\App\Expense\Application\Draft\ExpenseDraft` directly instead of `ExpenseDraftSession`. Move reusable business rules to Application where appropriate; keep helpers that read or mutate Telegram interaction state, persist the session, or coordinate the wizard in Presentation.
   - Test the extracted rules without Telegram stubs; existing flow behavior must not change.
+  - Done: Added Application-owned lookup-key generation, save decisions, and allocation validation; draft-only helpers now accept `ExpenseDraft`, while Telegram interaction state remains in Presentation.
   - Depends on: AH-10, AH-11.
 
-- [ ] **AH-13b — Whole-input expense validation and command preparation** · Priority: P3 · Estimate: 300–600 lines
+- [x] **AH-13b — Whole-input expense validation and command preparation** · Priority: P3 · Estimate: 300–600 lines
   - Add a stateless Application service that validates a complete expense input at once, returns all problems, and prepares the command. Telegram uses it for final validation; a future web or API delivery can call it directly. Reuse the existing value-object rules instead of duplicating them.
   - Relation to existing work: this implements the Expense part of the **API collecting validator** item in the Pending list of [`refactoring_tasks.md`](refactoring_tasks.md). That item stays external and unscheduled for other forms; on completion, update its entry to say Expense input is done.
   - Test full-input validation, collected errors, and command preparation; Domain and command handlers stay unchanged.
+  - Done: Added a stateless Application validator that collects currency, amount, allocation-count, and allocation problems and prepares `AddExpenseCommand`; Telegram validates before saving and dispatches that prepared command.
   - Depends on: AH-13a.
+
+- [x] **AH-17 — Dispatch domain events after the outermost commit** · Priority: P2 · Estimate: 300–600 lines
+  - First confirm the current behavior with PostgreSQL integration tests: (a) `postFlush()` runs while the join command's transaction is active; (b) after the join command completes and the EntityManager is cleared, reloading the user shows the new active family. If (b) fails, fix that persistence defect before continuing.
+  - Commands use transactions opened by `SelectiveDoctrineTransactionMiddleware`; `OutboxEnvelopeHandler` and `DoctrineAsyncCommandQueue` open their own. Cover every outermost commit and rollback site in the implementation.
+  - Declare the dispatch phase for each event handler and apply it to the existing `SwitchActiveFamilyOnMemberJoinedHandler`:
+    - Use `event.transactional.bus` only for handlers whose changes must be atomic with the originating command. They dispatch after a flush and before commit, then flush again until no events remain. Enforce a configured follow-up-flush depth limit; exceeding it fails and rolls back the command.
+    - The `MemberJoined` active-family switch is best-effort after commit: dispatch it on `event.bus` and execute the existing active-family command in its own transaction. If it fails, log the failure without rolling back the completed join; the user can select the family later.
+    - `postFlush()` dispatches after-commit events immediately only when no transaction is active; otherwise, buffer them and dispatch only after the outermost commit (nesting level zero). Add `dispatchPending()` and `discardPending()`, called after every outermost commit and on every rollback respectively. Implement `ResetInterface` and clear the buffer on worker reset so failed flushes cannot leak events to later work. A listener failure after commit is logged and never reported as a command failure.
+  - Test that an in-transaction handler's change commits with its command and rolls back with it; post-commit events are not dispatched before commit, after rollback, or after a failed flush; nested commands dispatch once after the outermost commit; listener failure leaves committed data intact; reset clears the buffer; and the follow-up-flush depth limit is enforced.
+  - Depends on: AH-09. Schedule after AH-11, AH-12, AH-13a, and AH-13b; independent of AH-18.
+
+- [ ] **AH-18 — Make command handlers return `void`** · Priority: P2 · Estimate: 600–900 lines
+  - Inventory command handlers and callers before migration, then make command handlers return `void`; query handlers remain result-bearing in line with logical CQRS. Create commands accept aggregate identifiers from callers, which read any needed result through an Application query returning a DTO for that known identifier. Commands and handlers must not import Telegram or Presentation types.
+  - Allow only this explicitly approved one-time-secret exception: `CreateInvitationHandler` / `CreateInvitationResult`. A result is permitted only when the handler creates a secret that cannot be recomputed or read by a query and the user must receive it; any additional exception requires an explicit decision. The exception contract is:
+    - Keep the regular `dispatchCommand()` resultless. Add a separate synchronous result-returning path that only `CreateInvitationStep` uses.
+    - Keep `rawToken` private behind a controlled accessor; redact it from `__debugInfo()` and `__serialize()`, expose no public property, and do not implement `JsonSerializable`, so `json_encode()` cannot reveal it. Generation and hashing stay in the Application use case; persist only the token hash.
+    - Route the `CreateInvitation` command synchronously only. Exclude it from asynchronous delivery with an architecture rule and a route test: the async path stores handler outcomes in `command_executions`, while synchronous middleware must not persist the result.
+    - Ensure the raw token never appears in logs, audit records, outbox rows, queue messages, `command_executions`, or exception messages.
+  - Accept the bounded failure risk that a process can fail after commit but before displaying the link: the invitation remains active until its expiry (48 hours in the Telegram flow), appears in the invitation list, and can be revoked.
+  - Make `JoinFamilyByInvitation` resultless; expected failures remain domain exceptions. Capture the family identifier and preview data before dispatch, then query current membership and family data after it. Do not rely on `GetJoinInvitationPreviewQuery` after the command, because consuming the last use may exhaust the invitation and make the preview unavailable.
+  - Add architecture checks and shrinking-baseline entries owned by AH-18, plus unit tests for each migrated handler and tests for the invitation exception (accessor and redaction, `json_encode()`, synchronous-only routing, and absence of the token from persisted outcomes, logs, audit records, outbox rows, queue messages, and exception messages).
+  - Migrate one context at a time, inventorying each context's handlers and callers first: Catalog, then Family and Identity, then Expense last because AH-13a and AH-13b reshape its save rules and command preparation.
+  - Depends on: AH-10, AH-11, AH-12, AH-13a, and AH-13b. Independent of AH-17.
 
 ## Phase 2 — Deferred until a trigger
 
@@ -248,6 +276,7 @@ Phase 1:
 2. AH-08 and AH-07 in parallel; AH-11 and AH-12 after AH-07.
 3. AH-05, then AH-06a–c (parallel where possible).
 4. AH-13a, then AH-13b.
+5. AH-17 and AH-18 in parallel after AH-11, AH-12, AH-13a, and AH-13b.
 
 Phase 2, when a trigger occurs:
 

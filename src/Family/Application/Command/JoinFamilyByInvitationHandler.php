@@ -14,7 +14,7 @@ use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Family\Application\Security\InvitationTokenHasher;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -28,12 +28,12 @@ readonly class JoinFamilyByInvitationHandler
         private FamilyMemberRepositoryInterface $familyMemberRepository,
         private InvitationRepositoryInterface $invitationRepository,
         private InvitationUseRepositoryInterface $invitationUseRepository,
-        private InvitationTokenGenerator $tokenGenerator,
+        private InvitationTokenHasher $tokenHasher,
     ) {}
 
     public function __invoke(JoinFamilyByInvitationCommand $command): JoinFamilyByInvitationResult
     {
-        $tokenHash = $this->tokenGenerator->hashToken($command->token);
+        $tokenHash = $this->tokenHasher->hash($command->token);
         $invitation = $this->invitationRepository->findByTokenHashForUpdate($tokenHash);
         if ($invitation === null) {
             throw InvitationNotFoundException::create();

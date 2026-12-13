@@ -9,6 +9,7 @@ use App\Core\Domain\ValueObject\CommandExecutionId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
+use App\Currency\Application\ReadModel\ExchangeRateReadModel;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
@@ -17,9 +18,11 @@ use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
+use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
+use App\Expense\Application\Draft\ExpenseDraftSavePolicy;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
@@ -314,6 +317,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             new MoneyAmountFormatter(),
             null,
             new ExpenseConversionCalculator(),
+            new ExpenseDraftSavePolicy(),
         );
 
         $presentation = $presenter->review($context, $session);
@@ -552,7 +556,13 @@ final class ExpenseConversionReviewActionTest extends TestCase
             'nbp',
             $date,
         );
-        $snapshot = ExpenseConversionSnapshot::automatic($rate, $date, 'nbp', false, false);
+        $snapshot = ExpenseConversionSnapshot::automatic(
+            ExchangeRateReadModel::fromExchangeRate($rate),
+            $date,
+            'nbp',
+            false,
+            false,
+        );
         $session->draft->setConversionDraft(new ExpenseConversionDraft(
             CurrencyCode::fromString('EUR'),
             CurrencyCode::fromString('PLN'),
@@ -611,6 +621,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
                 $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class),
             ),
             $logger ?? $this->createMock(LoggerInterface::class),
+            new ExpenseConversionLookupKeyGenerator(),
         );
     }
 
@@ -636,6 +647,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             new MoneyAmountFormatter(),
             null,
             new ExpenseConversionCalculator(),
+            new ExpenseDraftSavePolicy(),
         );
 
         $presenter->ratePrompt($context, $session);

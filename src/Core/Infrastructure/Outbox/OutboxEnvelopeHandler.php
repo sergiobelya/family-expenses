@@ -4,6 +4,7 @@ namespace App\Core\Infrastructure\Outbox;
 
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Core\Application\Message\AsyncCommandHandlerInterface;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -22,6 +23,7 @@ final readonly class OutboxEnvelopeHandler
         private CommandExecutionLockInterface $commandExecutionLock,
         private CommandExecutionStoreInterface $executionStore,
         private EntityManagerInterface $entityManager,
+        private DomainEventTransactionCoordinator $domainEventTransactionCoordinator,
         #[AutowireIterator('app.outbox_event_consumer')]
         private iterable $consumers,
         #[AutowireIterator('app.async_command_handler')]
@@ -101,23 +103,23 @@ final readonly class OutboxEnvelopeHandler
             $handler = $handlers[0];
             $preparedData = $handler->prepare($envelope->payload, $idempotencyKey);
             $connection = $this->entityManager->getConnection();
-            $connection->beginTransaction();
+            $this->domainEventTransactionCoordinator->beginTransaction($connection);
 
             try {
                 if (!$this->inboxStore->claim($envelope)) {
-                    $connection->commit();
+                    $this->domainEventTransactionCoordinator->commit($connection);
 
                     return;
                 }
 
+                $dispatchedEventCount = $this->domainEventTransactionCoordinator->getDispatchedEventCount();
                 $outcome = $handler->commit($preparedData, $idempotencyKey);
                 $this->executionStore->succeed($idempotencyKey, $outcome);
                 $this->entityManager->flush();
-                $connection->commit();
+                $this->domainEventTransactionCoordinator->flushAfterInTransactionEvents($this->entityManager, $dispatchedEventCount);
+                $this->domainEventTransactionCoordinator->commit($connection);
             } catch (Throwable $exception) {
-                if ($connection->isTransactionActive()) {
-                    $connection->rollBack();
-                }
+                $this->domainEventTransactionCoordinator->rollBack($connection);
 
                 throw $exception;
             }

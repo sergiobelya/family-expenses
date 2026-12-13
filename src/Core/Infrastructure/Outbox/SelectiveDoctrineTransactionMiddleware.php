@@ -2,6 +2,7 @@
 
 namespace App\Core\Infrastructure\Outbox;
 
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Messenger\Envelope;
@@ -16,6 +17,7 @@ final readonly class SelectiveDoctrineTransactionMiddleware implements Middlewar
 {
     public function __construct(
         private ManagerRegistry $managerRegistry,
+        private DomainEventTransactionCoordinator $domainEventTransactionCoordinator,
         private ?string $entityManagerName = null,
     ) {}
 
@@ -46,13 +48,15 @@ final readonly class SelectiveDoctrineTransactionMiddleware implements Middlewar
         StackInterface $stack,
     ): Envelope {
         $connection = $entityManager->getConnection();
-        $connection->beginTransaction();
+        $this->domainEventTransactionCoordinator->beginTransaction($connection);
         $success = false;
 
         try {
+            $dispatchedEventCount = $this->domainEventTransactionCoordinator->getDispatchedEventCount();
             $envelope = $stack->next()->handle($envelope, $stack);
             $entityManager->flush();
-            $connection->commit();
+            $this->domainEventTransactionCoordinator->flushAfterInTransactionEvents($entityManager, $dispatchedEventCount);
+            $this->domainEventTransactionCoordinator->commit($connection);
             $success = true;
 
             return $envelope;
@@ -62,8 +66,8 @@ final readonly class SelectiveDoctrineTransactionMiddleware implements Middlewar
                 $exception->getWrappedExceptions(),
             );
         } finally {
-            if (!$success && $connection->isTransactionActive()) {
-                $connection->rollBack();
+            if (!$success) {
+                $this->domainEventTransactionCoordinator->rollBack($connection);
             }
         }
     }

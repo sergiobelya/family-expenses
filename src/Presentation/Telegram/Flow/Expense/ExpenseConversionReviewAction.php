@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
+use App\Currency\Application\ReadModel\ExchangeRateReadModel;
 use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
@@ -11,7 +12,9 @@ use App\Currency\Application\RateResolution\ExchangeRateResolutionStatus;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
+use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
+use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use Psr\Log\LoggerInterface;
@@ -23,6 +26,7 @@ final readonly class ExpenseConversionReviewAction
         private ExchangeRateResolutionRequestInterface $rateResolution,
         private ExpenseConversionReviewStateStore $stateStore,
         private LoggerInterface $logger,
+        private ExpenseConversionLookupKeyGenerator $lookupKeyGenerator,
     ) {}
 
     public function prepare(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
@@ -32,7 +36,7 @@ final readonly class ExpenseConversionReviewAction
             return;
         }
 
-        $lookupKey = $this->lookupIdempotencyKey($session, $conversion);
+        $lookupKey = $this->lookupKeyGenerator->forDraft($session->draft, $conversion);
         $this->beginLookupIfRequired($context, $session, $conversion, $lookupKey);
         $this->requestLookup($context, $session, $conversion, $lookupKey);
     }
@@ -165,27 +169,6 @@ final readonly class ExpenseConversionReviewAction
             && $conversion->requestedTimezone?->value === $context->activeFamily->timezone;
     }
 
-    private function lookupIdempotencyKey(ExpenseDraftSession $session, ExpenseConversionDraft $conversion): string
-    {
-        if (
-            $conversion->lookupStatus === ExpenseConversionLookupStatus::LOOKING_UP
-            && $conversion->lookupIdempotencyKey !== null
-            && $conversion->draftRevision === $session->draft->revision
-        ) {
-            return $conversion->lookupIdempotencyKey;
-        }
-
-        return hash('sha256', implode(':', [
-            $session->draft->idempotencyKey,
-            (string) $session->draft->revision,
-            (string) $conversion->sourceCurrency,
-            (string) $conversion->targetCurrency,
-            $conversion->purchaseDate->format('Y-m-d'),
-            $conversion->requestedProvider ?? 'blended',
-            (string) $conversion->requestedTimezone,
-            (string) $conversion->lookupAttempt,
-        ]));
-    }
 
     private function beginLookupIfRequired(
         TelegramFamilyMemberContext $context,
@@ -254,15 +237,15 @@ final readonly class ExpenseConversionReviewAction
             return false;
         }
 
-        if ($resolution->status === ExchangeRateResolutionStatus::RATE_FOUND && $resolution->rate !== null) {
-            $rate = $resolution->rate;
+        $rate = ExchangeRateReadModel::fromResolution($resolution);
+        if ($resolution->status === ExchangeRateResolutionStatus::RATE_FOUND && $rate !== null) {
             $today = new \DateTimeImmutable('today', new \DateTimeZone($context->activeFamily->timezone));
             $snapshot = ExpenseConversionSnapshot::automatic(
                 rate: $rate,
                 requestedRateDate: $conversion->purchaseDate,
                 requestedProvider: $conversion->requestedProvider,
                 providerFallbackUsed: $resolution->providerFallbackUsed,
-                persistedRate: $rate->getRequestedRateDate()->format('Y-m-d') < $today->format('Y-m-d'),
+                persistedRate: $rate->requestedRateDate->format('Y-m-d') < $today->format('Y-m-d'),
             );
             $conversion->useAutomatic($snapshot, $session->draft->revision);
         } elseif ($resolution->status === ExchangeRateResolutionStatus::UNAVAILABLE) {

@@ -35,19 +35,27 @@ final class DeptracRulesTest extends TestCase
 
         self::assertNotSame(0, $status, $report);
         self::assertStringContainsString(
-            'App\\Family\\Application\\InfrastructureConsumerFixture must not depend on App\\Family\\Infrastructure\\Repository\\FamilyRepository',
+            'App\\Tests\\Architecture\\Fixtures\\Rules\\Family\\Application\\InfrastructureConsumerFixture must not depend on App\\Tests\\Architecture\\Fixtures\\Rules\\Family\\Infrastructure\\Repository\\FamilyRepository',
             $report,
         );
         self::assertStringContainsString(
-            'App\\Presentation\\Fixture\\CatalogRepositoryConsumerFixture must not depend on App\\Catalog\\Domain\\Repository\\StoreCatalogRepositoryInterface',
+            'App\\Tests\\Architecture\\Fixtures\\Rules\\Presentation\\Fixture\\CatalogRepositoryConsumerFixture must not depend on App\\Tests\\Architecture\\Fixtures\\Rules\\Catalog\\Domain\\Repository\\StoreCatalogRepositoryInterface',
             $report,
         );
         self::assertStringContainsString(
-            'App\\Expense\\Domain\\Entity\\ExpenseCurrencyDomainConsumerFixture must not depend on App\\Currency\\Domain\\ValueObject\\ExchangeRateLookupMissId',
+            'App\\Tests\\Architecture\\Fixtures\\Rules\\Expense\\Domain\\Entity\\ExpenseCurrencyDomainConsumerFixture must not depend on App\\Currency\\Domain\\ValueObject\\ExchangeRateLookupMissId',
             $report,
         );
         self::assertStringNotContainsString(
-            'App\\Expense\\Application\\CurrencyApiConsumerFixture must not depend on App\\Currency\\Application\\ReadModel\\ExchangeRateReadModel',
+            'App\\Tests\\Architecture\\Fixtures\\Rules\\Expense\\Application\\CurrencyApiConsumerFixture must not depend on App\\Currency\\Application\\ReadModel\\ExchangeRateReadModel',
+            $report,
+        );
+        self::assertStringContainsString(
+            'App\\Tests\\Architecture\\Fixtures\\Rules\\Currency\\Infrastructure\\Family\\FamilyRateSettingsApiConsumerFixture must not depend on App\\Family\\Domain\\Entity\\Family',
+            $report,
+        );
+        self::assertStringNotContainsString(
+            'App\\Tests\\Architecture\\Fixtures\\Rules\\Currency\\Infrastructure\\Family\\FamilyRateSettingsApiConsumerFixture must not depend on App\\Family\\Application\\Api\\GetFamilyRateSettingsQuery',
             $report,
         );
     }

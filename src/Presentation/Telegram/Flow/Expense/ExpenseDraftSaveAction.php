@@ -5,21 +5,19 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\Exception\NotFamilyMemberException;
-use App\Core\Domain\ValueObject\CurrencyCode;
-use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\FailExpenseSaveAttemptCommand;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseDraftService;
+use App\Expense\Application\Validation\ExpenseInput;
+use App\Expense\Application\Validation\ExpenseInputValidator;
 use App\Expense\Domain\Exception\CategoryNotFoundException;
 use App\Expense\Domain\Exception\ExpenseConversionValidationError;
 use App\Expense\Domain\Exception\InvalidExpenseConversionException;
 use App\Expense\Domain\Exception\StoreNotFoundException;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
-use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
@@ -36,6 +34,7 @@ final readonly class ExpenseDraftSaveAction
         private ExpenseDraftService $draftService,
         private ExpenseDraftSaveChoiceSelector $saveChoiceSelector,
         private ExpenseDraftSaveCommandDispatcher $saveCommandDispatcher,
+        private ExpenseInputValidator $inputValidator,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionRepository,
         private MessageBusDispatcherInterface $messageBus,
         private CoreExceptionMapper $exceptionMapper,
@@ -48,14 +47,54 @@ final readonly class ExpenseDraftSaveAction
         ExpenseDraftSession $session,
         ?bool $saveWithoutConversion = null,
     ): void {
-        $choice = $this->saveChoiceSelector->select($context, $session, $saveWithoutConversion);
+        $choice = $this->saveChoiceSelector->select($context, $session->draft, $saveWithoutConversion);
         if ($choice === null) {
             $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
             return;
         }
+
+        $validation = $this->inputValidator->validate($this->input($context, $session, $choice));
+        if (!$validation->isValid()) {
+            $problem = $validation->problems[0] ?? throw new \LogicException('An invalid expense input must contain a problem.');
+            $this->handleInvalidValue(
+                $context,
+                $session,
+                false,
+                new InvalidValueException($problem->errorType, $problem->properties),
+            );
+            return;
+        }
+
+        $command = $validation->command;
+        if ($command === null) {
+            throw new \LogicException('A valid expense input must have a prepared command.');
+        }
+
         $session->draft->setSaveWithoutConversion($choice->saveWithoutConversion);
         $this->persistSavingState($context, $session);
-        $this->dispatchSave($context, $session, $choice);
+        $this->dispatchSave($context, $session, $command);
+    }
+
+    private function input(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        ExpenseDraftSaveChoice $choice,
+    ): ExpenseInput {
+        $draft = $session->draft;
+
+        return new ExpenseInput(
+            familyId: $context->activeFamily->familyId,
+            userId: $context->user->getId(),
+            storeId: $draft->storeId ?? throw new \LogicException('A complete expense draft must have a store.'),
+            amount: $draft->amount ?? throw new \LogicException('A complete expense draft must have an amount.'),
+            currency: $draft->currency ?? throw new \LogicException('A complete expense draft must have a currency.'),
+            allocations: $draft->categoryAllocations,
+            purchaseDate: $draft->purchaseDate ?? throw new \LogicException('A complete expense draft must have a purchase date.'),
+            idempotencyKey: $draft->idempotencyKey,
+            conversion: $choice->conversion,
+            saveWithoutConversion: $choice->saveWithoutConversion,
+            conversionRequestedProvider: $choice->requestedProvider,
+        );
     }
 
     private function persistSavingState(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
@@ -69,13 +108,13 @@ final readonly class ExpenseDraftSaveAction
     private function dispatchSave(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
-        ExpenseDraftSaveChoice $choice,
+        AddExpenseCommand $command,
     ): void {
         $attemptPrepared = false;
         try {
-            $this->saveCommandDispatcher->prepare($context, $session, $choice);
+            $this->saveCommandDispatcher->prepare($command);
             $attemptPrepared = true;
-            $this->saveCommandDispatcher->dispatch($context, $session, $choice);
+            $this->saveCommandDispatcher->dispatch($command);
             $this->completeSuccessfulSave($context, $session);
         } catch (Throwable $exception) {
             $this->handleSaveFailure($context, $session, $attemptPrepared, $exception);

@@ -8,19 +8,23 @@ use App\Core\Application\Message\AsyncCommandMessageInterface;
 use App\Core\Application\Message\AsyncCommandQueueInterface;
 use App\Core\Application\Message\InteractiveMessageInterface;
 use App\Core\Application\Message\ReportingMessageInterface;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use App\Core\Infrastructure\Persistence\Doctrine\Entity\OutboxMessage;
 use App\Core\Infrastructure\Persistence\Doctrine\Repository\OutboxRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
 
 final readonly class DoctrineAsyncCommandQueue implements AsyncCommandQueueInterface
 {
     public function __construct(
         private Connection $connection,
+        private EntityManagerInterface $entityManager,
         private CommandExecutionStoreInterface $executionStore,
         private OutboxRepository $outboxRepository,
+        private DomainEventTransactionCoordinator $domainEventTransactionCoordinator,
     ) {}
 
     #[\Override]
@@ -42,7 +46,7 @@ final readonly class DoctrineAsyncCommandQueue implements AsyncCommandQueueInter
     ): CommandExecution {
         $payload = $message->toPayload();
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $this->connection->beginTransaction();
+        $this->domainEventTransactionCoordinator->beginTransaction($this->connection);
 
         try {
             $start = $this->executionStore->start($idempotencyKey, $message->getCommandType(), $payload, $now);
@@ -55,16 +59,16 @@ final readonly class DoctrineAsyncCommandQueue implements AsyncCommandQueueInter
                     transport: $transport,
                     idempotencyKey: $idempotencyKey,
                 ));
+                $dispatchedEventCount = $this->domainEventTransactionCoordinator->getDispatchedEventCount();
                 $this->outboxRepository->flush();
+                $this->domainEventTransactionCoordinator->flushAfterInTransactionEvents($this->entityManager, $dispatchedEventCount);
             }
 
-            $this->connection->commit();
+            $this->domainEventTransactionCoordinator->commit($this->connection);
 
             return $start->execution;
         } catch (Throwable $exception) {
-            if ($this->connection->isTransactionActive()) {
-                $this->connection->rollBack();
-            }
+            $this->domainEventTransactionCoordinator->rollBack($this->connection);
 
             throw $exception;
         }

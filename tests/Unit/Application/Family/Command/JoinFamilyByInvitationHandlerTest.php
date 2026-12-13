@@ -15,7 +15,7 @@ use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
-use App\Family\Infrastructure\Security\InvitationTokenGenerator;
+use App\Family\Application\Security\InvitationTokenHasher;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
@@ -31,7 +31,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
      *     MockObject&FamilyMemberRepositoryInterface,
      *     MockObject&InvitationRepositoryInterface,
      *     MockObject&InvitationUseRepositoryInterface,
-     *     InvitationTokenGenerator
+     *     InvitationTokenHasher
      * }
      */
     private function createDependencies(): array
@@ -41,7 +41,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
             $this->createMock(FamilyMemberRepositoryInterface::class),
             $this->createMock(InvitationRepositoryInterface::class),
             $this->createMock(InvitationUseRepositoryInterface::class),
-            new InvitationTokenGenerator(),
+            new InvitationTokenHasher(),
         ];
     }
 
@@ -52,7 +52,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         $userId = new UserId(Uuid::v7());
         $family = Family::create('My Family', new Timezone('Europe/Warsaw'), new CurrencyCode('PLN'), new CurrencyCode('PLN'));
         $rawToken = 'token123';
-        $tokenHash = $tokenGen->hashToken($rawToken);
+        $tokenHash = $tokenGen->hash($rawToken);
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 2);
 
@@ -79,7 +79,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         $userId = new UserId(Uuid::v7());
         $family = Family::create('My Family', new Timezone('Europe/Warsaw'), new CurrencyCode('PLN'), new CurrencyCode('PLN'));
         $rawToken = 'token123';
-        $tokenHash = $tokenGen->hashToken($rawToken);
+        $tokenHash = $tokenGen->hash($rawToken);
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 1);
 
@@ -106,7 +106,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         $userId = new UserId(Uuid::v7());
         $family = Family::create('My Family', new Timezone('Europe/Warsaw'), new CurrencyCode('PLN'), new CurrencyCode('PLN'));
         $rawToken = 'token123';
-        $tokenHash = $tokenGen->hashToken($rawToken);
+        $tokenHash = $tokenGen->hash($rawToken);
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash);
         $invitation->revoke();
@@ -128,7 +128,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         $userId = new UserId(Uuid::v7());
         $family = Family::create('My Family', new Timezone('Europe/Warsaw'), new CurrencyCode('PLN'), new CurrencyCode('PLN'));
         $rawToken = 'token123';
-        $tokenHash = $tokenGen->hashToken($rawToken);
+        $tokenHash = $tokenGen->hash($rawToken);
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 1);
 
@@ -151,7 +151,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         $userId = new UserId(Uuid::v7());
         $family = Family::create('My Family', new Timezone('Europe/Warsaw'), new CurrencyCode('PLN'), new CurrencyCode('PLN'));
         $rawToken = 'token123';
-        $tokenHash = $tokenGen->hashToken($rawToken);
+        $tokenHash = $tokenGen->hash($rawToken);
         $createdAt = new \DateTimeImmutable('-2 days');
         $invitation = Invitation::create(
             $family->getId(),

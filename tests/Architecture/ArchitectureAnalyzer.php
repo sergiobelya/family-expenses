@@ -281,6 +281,9 @@ final class ArchitectureAnalyzer
     private static function contextAndLayer(string $class): array
     {
         $parts = explode('\\', $class);
+        if (array_slice($parts, 0, 5) === ['App', 'Tests', 'Architecture', 'Fixtures', 'Collections']) {
+            return [$parts[6] ?? null, $parts[7] ?? null];
+        }
         if ($parts[0] !== 'App' || !isset($parts[1])) {
             return [null, null];
         }

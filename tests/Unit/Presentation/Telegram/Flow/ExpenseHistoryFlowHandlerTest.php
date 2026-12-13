@@ -2281,6 +2281,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $conversionAction = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditConversionAction(
             $rateResolution,
             new NullLogger(),
+            new \App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator(),
         );
         $conversionPresentation = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditConversionPresentation(
             $callbackData,

@@ -18,8 +18,12 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use RuntimeException;
+use App\Core\Infrastructure\Persistence\Doctrine\Listener\DomainEventsFlushListener;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
 final class OutboxEnvelopeHandlerTest extends TestCase
@@ -374,8 +378,21 @@ final class OutboxEnvelopeHandlerTest extends TestCase
             $executionLock,
             $executionStore ?? $this->createMock(CommandExecutionStoreInterface::class),
             $entityManager ?? $this->createMock(EntityManagerInterface::class),
+            $this->createTransactionCoordinator(),
             $consumers,
             $commandHandlers,
+        );
+    }
+
+    private function createTransactionCoordinator(): DomainEventTransactionCoordinator
+    {
+        return new DomainEventTransactionCoordinator(
+            new DomainEventsFlushListener(
+                $this->createMock(MessageBusInterface::class),
+                $this->createMock(MessageBusInterface::class),
+                new NullLogger(),
+            ),
+            10,
         );
     }
 
