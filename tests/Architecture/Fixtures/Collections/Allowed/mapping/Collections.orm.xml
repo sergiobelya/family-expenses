@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
     <entity name="App\Tests\Architecture\Fixtures\Collections\Allowed\Expense\Domain\Entity\AllowedCollectionFixture">
-        <one-to-many field="items" target-entity="stdClass" />
+        <one-to-many field="items" target-entity="stdClass" mapped-by="owner" />
     </entity>
     <entity name="App\Tests\Architecture\Fixtures\Collections\Allowed\Expense\Domain\Entity\AllowedArrayCollectionFixture">
-        <one-to-many field="items" target-entity="stdClass" />
+        <one-to-many field="items" target-entity="stdClass" mapped-by="owner" />
     </entity>
 </doctrine-mapping>
