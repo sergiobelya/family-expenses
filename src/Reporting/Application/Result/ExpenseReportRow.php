@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Reporting\Application\Query;
+namespace App\Reporting\Application\Result;
 
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\MoneyAmount;

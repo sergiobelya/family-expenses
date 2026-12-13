@@ -3,6 +3,7 @@
 namespace App\Expense\Application\Query;
 
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Result\ExpenseDetails;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;
 use App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface;

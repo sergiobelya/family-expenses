@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
-use App\Expense\Application\Query\ExpenseDetails;
+use App\Expense\Application\Result\ExpenseDetails;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;

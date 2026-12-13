@@ -5,9 +5,9 @@ namespace App\Reporting\Infrastructure\Persistence\Doctrine\Repository;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Reporting\Application\Query\ExpenseReportAllocation;
-use App\Reporting\Application\Query\ExpenseReportAppliedConversion;
-use App\Reporting\Application\Query\ExpenseReportReadExpense;
+use App\Reporting\Application\Projection\ExpenseReportAllocation;
+use App\Reporting\Application\Projection\ExpenseReportAppliedConversion;
+use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 
 final class ExpenseReportReadExpenseBuilder
 {

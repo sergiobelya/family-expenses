@@ -5,14 +5,14 @@ namespace App\Reporting\Application\Service;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
+use App\Reporting\Application\Aggregation\ExpenseReportCategoryShare;
+use App\Reporting\Application\Aggregation\ExpenseReportTimeBucket;
+use App\Reporting\Application\Projection\ExpenseReportAppliedConversion;
+use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 use App\Reporting\Application\Query\AggregateExpenseReportQuery;
-use App\Reporting\Application\Query\ExpenseReportAggregate;
-use App\Reporting\Application\Query\ExpenseReportAppliedConversion;
-use App\Reporting\Application\Query\ExpenseReportCategoryShare;
-use App\Reporting\Application\Query\ExpenseReportRateDetail;
-use App\Reporting\Application\Query\ExpenseReportReadExpense;
-use App\Reporting\Application\Query\ExpenseReportRow;
-use App\Reporting\Application\Query\ExpenseReportTimeBucket;
+use App\Reporting\Application\Result\ExpenseReportAggregate;
+use App\Reporting\Application\Result\ExpenseReportRateDetail;
+use App\Reporting\Application\Result\ExpenseReportRow;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 
 final class ExpenseReportAggregationBuilder

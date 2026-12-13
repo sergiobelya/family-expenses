@@ -25,7 +25,7 @@ use App\Expense\Infrastructure\Persistence\Doctrine\Repository\DoctrineStoreRepo
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
 use App\Reporting\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseReportReadRepository;
-use App\Reporting\Application\Query\ExpenseReportReadExpense;
+use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
 use DateTimeImmutable;
 use DateTimeZone;

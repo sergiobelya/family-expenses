@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Reporting\Application\Query;
+namespace App\Reporting\Application\Projection;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;

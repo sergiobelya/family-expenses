@@ -2,9 +2,9 @@
 
 namespace App\Reporting\Application\Service;
 
+use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 use App\Reporting\Application\Query\AggregateExpenseReportQuery;
-use App\Reporting\Application\Query\ExpenseReportAggregate;
-use App\Reporting\Application\Query\ExpenseReportReadExpense;
+use App\Reporting\Application\Result\ExpenseReportAggregate;
 
 final readonly class ExpenseReportAggregator
 {

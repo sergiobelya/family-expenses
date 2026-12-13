@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Reporting\Application\Query;
+namespace App\Reporting\Application\Aggregation;
 
 use App\Core\Domain\ValueObject\CategoryId;
 

@@ -2,8 +2,8 @@
 
 namespace App\Reporting\Application\Service;
 
-use App\Reporting\Application\Query\ExpenseReportCategoryShare;
-use App\Reporting\Application\Query\ExpenseReportReadExpense;
+use App\Reporting\Application\Aggregation\ExpenseReportCategoryShare;
+use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 use LogicException;
 
 final readonly class ExpenseReportCategoryAllocator

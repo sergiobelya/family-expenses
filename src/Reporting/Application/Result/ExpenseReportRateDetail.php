@@ -1,21 +1,19 @@
 <?php
 
-namespace App\Reporting\Application\Query;
+namespace App\Reporting\Application\Result;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use DateTimeImmutable;
 
-final readonly class ExpenseReportAppliedConversion
+final readonly class ExpenseReportRateDetail
 {
     /**
-     * @param numeric-string $convertedAmountMinorUnits
      * @param numeric-string $rateUsed
      */
     public function __construct(
         public CurrencyCode $sourceCurrency,
         public CurrencyCode $targetCurrency,
-        public string $convertedAmountMinorUnits,
         public string $rateUsed,
         public DateTimeImmutable $rateDate,
         public ?string $provider,

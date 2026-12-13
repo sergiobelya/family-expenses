@@ -2,7 +2,7 @@
 
 namespace App\Reporting\Application\Service;
 
-use App\Reporting\Application\Query\ExpenseReportTimeBucket;
+use App\Reporting\Application\Aggregation\ExpenseReportTimeBucket;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
 use DateTimeZone;

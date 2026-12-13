@@ -6,7 +6,7 @@ use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Reporting\Application\Query\ExpenseReportRow;
+use App\Reporting\Application\Result\ExpenseReportRow;
 
 final class ExpenseReportRowAccumulator
 {

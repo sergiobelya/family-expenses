@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Expense\Application\Query;
+namespace App\Expense\Application\Result;
 
 use App\Core\Domain\ValueObject\CategoryId;
 

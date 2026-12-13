@@ -5,6 +5,7 @@ namespace App\Reporting\Application\Query;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\Repository\FamilyMembershipInterface;
 use App\Reporting\Application\Exception\InvalidExpenseReportPeriodException;
+use App\Reporting\Application\Result\ExpenseReportAggregate;
 use App\Reporting\Application\Service\ExpenseReportAggregator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
