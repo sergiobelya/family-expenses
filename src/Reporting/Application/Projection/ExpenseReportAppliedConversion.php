@@ -17,7 +17,7 @@ final readonly class ExpenseReportAppliedConversion
         public CurrencyCode $targetCurrency,
         public string $convertedAmountMinorUnits,
         public string $rateUsed,
-        public DateTimeImmutable $rateDate,
+        public ?DateTimeImmutable $rateDate,
         public ?string $provider,
         public ?string $requestedProvider,
         public bool $providerFallbackUsed,

@@ -13,7 +13,7 @@ use App\Core\Domain\ValueObject\UserId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Entity\ExchangeRate;
-use App\Currency\Application\ReadModel\ExchangeRateReadModel;
+use App\Currency\Application\Api\ExchangeRateReadModel;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\AddExpenseHandler;
 use App\Expense\Application\Command\AllocationItem;

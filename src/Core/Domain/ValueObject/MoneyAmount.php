@@ -217,6 +217,27 @@ final readonly class MoneyAmount
         return new self($this->money->subtract($other->money));
     }
 
+    public function multiplyByRate(ExchangeRateValue $rate, CurrencyCode $targetCurrency): self
+    {
+        $precision = self::getMaxPrecision($targetCurrency->value);
+        /** @var numeric-string $amount */
+        $amount = $this->toDecimalString();
+        /** @var numeric-string $rateValue */
+        $rateValue = (string) $rate;
+        $scaledAmount = bcmul($amount, $rateValue, $precision + 1);
+        [$whole, $fraction] = array_pad(explode('.', $scaledAmount, 2), 2, '');
+        $fraction = str_pad($fraction, $precision + 1, '0');
+        $minorUnits = ltrim($whole . substr($fraction, 0, $precision), '0');
+        $minorUnits = $minorUnits === '' ? '0' : $minorUnits;
+        /** @var numeric-string&non-empty-string $minorUnitsToRound */
+        $minorUnitsToRound = $minorUnits;
+        if ((int) $fraction[$precision] >= 5) {
+            $minorUnits = bcadd($minorUnitsToRound, '1', 0);
+        }
+
+        return self::fromMinorUnitsAllowZero($minorUnits, $targetCurrency);
+    }
+
     public function isZero(): bool
     {
         return $this->money->isZero();

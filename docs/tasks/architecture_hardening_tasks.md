@@ -116,9 +116,9 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Depends on: AH-10.
 
 - [x] **AH-11 — Currency-owned read contract for Expense** · Priority: P3 · Estimate: 100–250 lines
-  - Introduce the `Currency\Application\ReadModel\` namespace and replace `ExpenseConversionSnapshot`'s use of the `Currency\Domain\Entity\ExchangeRate` entity with a Currency-owned read DTO (identifier, value, rate date, method, provider) published from it.
+  - Introduce the `Currency\Application\Api\` namespace and replace `ExpenseConversionSnapshot`'s use of the `Currency\Domain\Entity\ExchangeRate` entity with a Currency-owned rate DTO (identifier, value, rate date, method, provider) published from it.
   - Test snapshot creation from the DTO and unchanged conversion behavior. Remove the baseline entry.
-  - Done: Added `ExchangeRateReadModel`; Expense conversion snapshots and Telegram flows use the published DTO, while Currency keeps its entity for internal caching and outcomes.
+  - Done: Added `ExchangeRateReadModel` to `Currency\Application\Api`; Expense conversion snapshots, Telegram flows, and other bounded contexts use the published DTO, while Currency keeps its entity for internal caching and outcomes.
   - Depends on: AH-07.
 
 - [x] **AH-12 — Make Currency independent of Family** · Priority: P3 · Estimate: 300–600 lines

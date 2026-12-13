@@ -5,7 +5,7 @@ namespace App\Expense\Application;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateId;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
-use App\Currency\Application\ReadModel\ExchangeRateReadModel;
+use App\Currency\Application\Api\ExchangeRateReadModel;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 use DateTimeZone;
