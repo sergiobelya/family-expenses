@@ -19,6 +19,10 @@ final readonly class ExpenseReportInteractionState
     public const string AWAIT_MANUAL_RATE = 'await_manual_rate';
     public const string CONFIRM_MANUAL_RATE = 'confirm_manual_rate';
     public const string PROCESSING = 'processing';
+    public const string RESULT = 'result';
+    public const string RATE_DETAILS = 'rate_details';
+    public const string OUTCOME_ERROR = 'outcome_error';
+    public const string EXPORT_CHOICES = 'export_choices';
 
     /**
      * @param array<string, mixed> $data
@@ -74,5 +78,42 @@ final readonly class ExpenseReportInteractionState
         $rate = $this->data['manual_rate'] ?? null;
 
         return is_string($rate) ? $rate : null;
+    }
+
+    public function page(): int
+    {
+        $page = $this->data['page'] ?? null;
+
+        return is_int($page) && $page >= 0 ? $page : 0;
+    }
+
+    public function returnPage(): int
+    {
+        $page = $this->data['return_page'] ?? null;
+
+        return is_int($page) && $page >= 0 ? $page : 0;
+    }
+
+    public function messageKey(): ?string
+    {
+        $messageKey = $this->data['message_key'] ?? null;
+
+        return is_string($messageKey) ? $messageKey : null;
+    }
+
+    public function hasRateChoices(): bool
+    {
+        return ($this->data['has_rate_choices'] ?? null) === true;
+    }
+
+    /** @return list<string> */
+    public function unavailableCurrencies(): array
+    {
+        $currencies = $this->data['unavailable_currencies'] ?? null;
+        if (!is_array($currencies) || !array_is_list($currencies)) {
+            return [];
+        }
+
+        return array_values(array_filter($currencies, is_string(...)));
     }
 }

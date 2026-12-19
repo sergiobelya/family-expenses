@@ -21,6 +21,8 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
         private ExpenseReportCallbackData $callbackData,
         private ExpenseReportSettingsFlow $settingsFlow,
         private ExpenseReportRateChoiceFlow $rateChoiceFlow,
+        private ExpenseReportResultFlow $resultFlow,
+        private ExpenseReportOutcomeDeliveryInterface $outcomeDelivery,
         private TranslatorInterface $translator,
     ) {}
 
@@ -56,6 +58,9 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
             return;
         }
         if ($update->text === '/reports' || $update->text === $this->trans('main_menu.reports', $context)) {
+            if ($this->outcomeDelivery->deliverPendingForChat($context->chatId)) {
+                return;
+            }
             $this->settingsFlow->start($context);
 
             return;
@@ -110,6 +115,9 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
+        if ($callback->action === 'st' && $this->outcomeDelivery->deliverCurrent($session)) {
+            return;
+        }
 
         $handled = $this->settingsFlow->handleCallback(
             $callback->action,
@@ -125,6 +133,12 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
             $session,
             $messageId,
             $userState,
+        ) || $this->resultFlow->handleCallback(
+            $callback->action,
+            $callback->value,
+            $context,
+            $session,
+            $messageId,
         );
         if (!$handled) {
             $this->telegramClient->sendMessage($context->chatId, $this->trans('expense.report.stale', $context));
@@ -169,8 +183,16 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
         ?int $messageId,
     ): void {
         if ($userState?->step === ExpenseReportInteractionState::RATE_CHOICES) {
-            $this->rateChoiceFlow->renderChoices($context, $session, $messageId);
+            $unavailableCurrencies = ExpenseReportInteractionState::fromUserState($userState)?->unavailableCurrencies() ?? [];
+            $this->rateChoiceFlow->renderChoices($context, $session, $messageId, $unavailableCurrencies);
 
+            return;
+        }
+        if ($this->resultFlow->renderCurrent(
+            $session,
+            ExpenseReportInteractionState::fromUserState($userState),
+            $messageId,
+        )) {
             return;
         }
         $this->settingsFlow->render($context, $session, $messageId);

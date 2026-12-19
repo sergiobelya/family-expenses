@@ -46,6 +46,8 @@ final readonly class ExpenseReportSettingsFlow
             $period->start,
             $period->end,
             ReportTimeGrouping::DAY,
+            familyName: $context->activeFamily->name,
+            language: $context->language,
         );
         $this->render($context, $session, null);
     }

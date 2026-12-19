@@ -27,6 +27,7 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
         private ExpenseReportAggregator $aggregator,
         private ExchangeRateResolverInterface $rateResolver,
         private ClockInterface $clock,
+        private ExpenseReportGenerationProgressPublisherInterface $progressPublisher,
     ) {}
 
     #[\Override]
@@ -107,6 +108,8 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
                 unavailableCurrencies: array_values($unavailable),
             );
         }
+
+        $this->progressPublisher->generationStarted($session);
 
         return new ExpenseReportGenerationOutcome(
             ExpenseReportGenerationStatus::GENERATED,

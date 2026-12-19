@@ -94,6 +94,9 @@ services:
     App\Reporting\Application\Service\ExpenseReportGenerationProcessorInterface:
         alias: App\Reporting\Application\Service\ExpenseReportGenerationProcessor
 
+    App\Reporting\Application\Service\ExpenseReportGenerationProgressPublisherInterface:
+        alias: App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramProgressPublisher
+
     App\Currency\Application\RateResolution\FamilyRateSettingsProviderInterface:
         alias: App\Currency\Infrastructure\Family\FamilyApplicationRateSettingsProvider
 

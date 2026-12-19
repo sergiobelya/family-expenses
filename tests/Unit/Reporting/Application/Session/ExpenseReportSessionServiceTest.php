@@ -14,7 +14,9 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
 use App\Reporting\Application\Message\GenerateExpenseReportMessage;
 use App\Reporting\Application\Session\ExpenseReportAggregateSerializer;
+use App\Reporting\Application\Session\ExpenseReportGenerationService;
 use App\Reporting\Application\Session\ExpenseReportGenerationOutcome;
+use App\Reporting\Application\Session\ExpenseReportGenerationStage;
 use App\Reporting\Application\Session\ExpenseReportGenerationStatus;
 use App\Reporting\Application\Session\ExpenseReportRateChoice;
 use App\Reporting\Application\Session\ExpenseReportSession;
@@ -39,6 +41,7 @@ final class ExpenseReportSessionServiceTest extends TestCase
     private CommandExecutionStoreInterface&MockObject $executions;
     private MockClock $clock;
     private ExpenseReportSessionService $service;
+    private ExpenseReportGenerationService $generation;
     private FamilyId $familyId;
     private UserId $userId;
     private CurrencyCode $eur;
@@ -62,10 +65,16 @@ final class ExpenseReportSessionServiceTest extends TestCase
         $this->service = new ExpenseReportSessionService(
             $this->sessions,
             $this->familySettings,
-            $this->queue,
             $this->executions,
             new ExpenseReportAggregateSerializer(),
             $this->clock,
+        );
+        $this->generation = new ExpenseReportGenerationService(
+            $this->sessions,
+            $this->familySettings,
+            $this->queue,
+            $this->executions,
+            new ExpenseReportAggregateSerializer(),
         );
     }
 
@@ -92,16 +101,18 @@ final class ExpenseReportSessionServiceTest extends TestCase
         self::assertSame(24 * 60 * 60, $session->expiresAt->getTimestamp() - $this->clock->now()->getTimestamp());
     }
 
-    public function testRepeatedGenerateReusesPendingExecutionInsteadOfEnqueueingAgain(): void
+    public function testGenerationReservationIsPersistedBeforeQueueingAndPendingExecutionIsReused(): void
     {
         $session = $this->session();
+        $events = [];
         /** @var array<string, CommandExecution> $executionByKey */
         $executionByKey = [];
         $this->sessions->method('find')->willReturnCallback(static function () use (&$session): ExpenseReportSession {
             return $session;
         });
-        $this->sessions->method('save')->willReturnCallback(static function (ExpenseReportSession $updated) use (&$session): bool {
+        $this->sessions->method('save')->willReturnCallback(static function (ExpenseReportSession $updated) use (&$session, &$events): bool {
             $session = $updated;
+            $events[] = 'reserved';
 
             return true;
         });
@@ -112,18 +123,59 @@ final class ExpenseReportSessionServiceTest extends TestCase
         );
         $this->queue->expects(self::once())
             ->method('enqueueReporting')
-            ->willReturnCallback(function (GenerateExpenseReportMessage $message, string $key) use (&$executionByKey): CommandExecution {
+            ->willReturnCallback(function (GenerateExpenseReportMessage $message, string $key) use (&$executionByKey, &$events): CommandExecution {
+                self::assertSame(['reserved'], $events);
+                $events[] = 'enqueued';
                 $execution = $this->execution($key, $message, CommandExecutionStatus::PENDING);
                 $executionByKey[$key] = $execution;
 
                 return $execution;
             });
 
-        $first = $this->service->generate($session->id, $this->familyId, $this->userId, $session->privateChatId);
-        $second = $this->service->generate($session->id, $this->familyId, $this->userId, $session->privateChatId);
+        $reservation = $this->generation->reserveGeneration($session->id, $this->familyId, $this->userId, $session->privateChatId);
+        self::assertTrue($reservation->requiresEnqueue);
+        self::assertTrue($reservation->shouldShowProgress);
+        self::assertNotNull($reservation->session->generationKey);
+        self::assertSame(['reserved'], $events);
 
-        self::assertSame($first->idempotencyKey, $second->idempotencyKey);
-        self::assertSame(CommandExecutionStatus::PENDING, $second->status);
+        $first = $this->generation->enqueueReservedGeneration($reservation->session);
+        $secondReservation = $this->generation->reserveGeneration($session->id, $this->familyId, $this->userId, $session->privateChatId);
+
+        self::assertFalse($secondReservation->requiresEnqueue);
+        self::assertTrue($secondReservation->shouldShowProgress);
+        self::assertSame($first->idempotencyKey, $secondReservation->session->generationKey);
+        self::assertSame(CommandExecutionStatus::PENDING, $first->status);
+        self::assertSame(['reserved', 'enqueued'], $events);
+    }
+
+    public function testMissingExecutionReusesExistingReservationAndIdempotencyKey(): void
+    {
+        $session = $this->session([], 'report:reserved', 2);
+        $this->sessions->method('find')->willReturn($session);
+        $this->executions->expects(self::exactly(2))
+            ->method('findByIdempotencyKey')
+            ->with('report:reserved')
+            ->willReturn(null);
+        $this->queue->expects(self::once())
+            ->method('enqueueReporting')
+            ->with(
+                self::callback(static function (GenerateExpenseReportMessage $message) use ($session): bool {
+                    return $message->sessionId === $session->id;
+                }),
+                'report:reserved',
+            )
+            ->willReturnCallback(fn(GenerateExpenseReportMessage $message, string $key): CommandExecution => $this->execution(
+                $key,
+                $message,
+                CommandExecutionStatus::PENDING,
+            ));
+
+        $reservation = $this->generation->reserveGeneration($session->id, $this->familyId, $this->userId, $session->privateChatId);
+        $execution = $this->generation->enqueueReservedGeneration($reservation->session);
+
+        self::assertTrue($reservation->requiresEnqueue);
+        self::assertSame('report:reserved', $reservation->session->generationKey);
+        self::assertSame('report:reserved', $execution->idempotencyKey);
     }
 
     public function testReportSettingsChangePreservesManualRateChoicesAndInvalidatesResult(): void
@@ -185,22 +237,25 @@ final class ExpenseReportSessionServiceTest extends TestCase
         $this->queue->expects(self::once())
             ->method('enqueueReporting')
             ->willReturnCallback(function (GenerateExpenseReportMessage $message, string $key) use (&$session): CommandExecution {
-                self::assertSame(1, $session->generationAttempt + 1);
+                self::assertSame(1, $session->generationAttempt);
                 self::assertNotSame('report:previous', $key);
 
                 return $this->execution($key, $message, CommandExecutionStatus::PENDING);
             });
 
-        $execution = $this->service->generate(
+        $reservation = $this->generation->reserveGeneration(
             $session->id,
             $this->familyId,
             $this->userId,
             $session->privateChatId,
             retry: true,
         );
+        $execution = $this->generation->enqueueReservedGeneration($reservation->session);
 
+        self::assertTrue($reservation->requiresEnqueue);
         self::assertSame(CommandExecutionStatus::PENDING, $execution->status);
         self::assertSame(1, $session->generationAttempt);
+        self::assertNotSame('report:previous', $reservation->session->generationKey);
     }
 
     public function testChangedFamilyProviderRetriesUnavailableReportAndPreservesManualChoices(): void
@@ -245,8 +300,10 @@ final class ExpenseReportSessionServiceTest extends TestCase
                 return $this->execution($key, $message, CommandExecutionStatus::PENDING);
             });
 
-        $execution = $this->service->generate($session->id, $this->familyId, $this->userId, $session->privateChatId);
+        $reservation = $this->generation->reserveGeneration($session->id, $this->familyId, $this->userId, $session->privateChatId);
+        $execution = $this->generation->enqueueReservedGeneration($reservation->session);
 
+        self::assertTrue($reservation->requiresEnqueue);
         self::assertSame(CommandExecutionStatus::PENDING, $execution->status);
         self::assertSame(1, $session->generationAttempt);
         self::assertSame($manualChoice, $session->rateChoices[0]);
@@ -273,6 +330,34 @@ final class ExpenseReportSessionServiceTest extends TestCase
             false,
         );
     }
+
+    public function testMarksCurrentGenerationAsGeneratingWithoutChangingRevision(): void
+    {
+        $session = $this->session([], 'report:current');
+        $this->sessions->method('find')->willReturnCallback(static function () use (&$session): ExpenseReportSession {
+            return $session;
+        });
+        $this->sessions->expects(self::once())
+            ->method('save')
+            ->with(
+                self::callback(static fn(ExpenseReportSession $updated): bool => $updated->generationStage === ExpenseReportGenerationStage::GENERATING),
+                0,
+                'report:current',
+            )
+            ->willReturnCallback(static function (ExpenseReportSession $updated) use (&$session): bool {
+                $session = $updated;
+
+                return true;
+            });
+
+        $updated = $this->service->markGenerationStarted($session);
+
+        self::assertNotNull($updated);
+        self::assertSame(0, $updated->revision);
+        self::assertSame('report:current', $updated->generationKey);
+        self::assertSame(ExpenseReportGenerationStage::GENERATING, $updated->generationStage);
+    }
+
 
     /** @param list<ExpenseReportRateChoice> $choices */
     private function session(array $choices = [], ?string $generationKey = null, int $attempt = 0): ExpenseReportSession

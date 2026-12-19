@@ -69,6 +69,7 @@ For each pair, show `{source} → {target}`, the number of expenses requiring a 
 
 - `Generate report` is the final action after rate choices and uses the selected rate choice for each pair.
 - `Use automatic rates for all pairs` selects automatic rates for every pair, regardless of manual choices, and stays on RP-02; it does not start generation.
+- After a confirmed unavailable rate, mark each affected pair and offer `Continue without conversion` for that pair; selecting it only changes the session choice. The user must press `Generate report` again to start processing.
 - After `Generate report` is pressed, show `Checking rates…` while automatic rates are being retrieved; present technical lookup failures separately from confirmed rate unavailability (NFR §3). After the required rates are resolved, show `Generating report…` while the report worker builds the result.
 - Explain the manual rate's override scope before the user enters it. After confirming a rate, return to the pair list; the user can review or change each pair's choice before generating the report.
 - Resolve automatic rates under Business Requirements §§7.2, 7.6. If the provider is changed in Settings after a confirmed unavailable rate, retain all report-only manual rates and choices; retry automatic lookups with the new provider only for pairs still set to automatic, after the user presses `Generate report`.
@@ -91,6 +92,7 @@ Show the selected period, reporting currency, total, and one table grouped by th
 - Show historical, current-rate fallback, broader-source fallback, saved, and report-only manual rate bases clearly. `Rate details` lists the applied rates with their currency pair, value, basis, date, configured provider, effective source, and fallback status (Business Requirements §§7.2, 7.6). This is rate metadata, not a report grouping dimension.
 - Show row amounts in the reporting currency. Order rows by time bucket, then store and category name when those dimensions are selected. Allocate converted expense totals by category as defined in Business Requirements §6.4.1. Display time buckets using the user's locale.
 - Paginate the table or rate-details list when it does not fit in one Telegram message; preserve row order and repeat the column headings on each page.
+- Include an `Export` action that opens CSV/XLSX format choices. Until P3-13/P3-14 implement file generation, choosing a format explains that export is not yet available and returns to the report without changing it.
 - Show active manual overrides and their currency pairs in the report summary. A report-only manual rate remains active throughout the 24-hour session, including when the user changes the period, paginates, or exports.
 - **Controls:** `◀️ Previous` · `Next ▶️` · `ℹ️ Rate details` · `⚙️ Change report settings` · `📤 Export` · `🆕 New report` · `⬅️ Main menu`.
 - Changing the period or grouping preserves report-only manual overrides. On regeneration, resolve any newly needed currency pairs before showing the report. `New report` starts a new session with default settings.
@@ -105,7 +107,7 @@ Show the selected period, reporting currency, total, and one table grouped by th
 
 ### RP-06 — Processing report or export
 
-Show a visible progress message as soon as the user presses the final `Generate report` action or requests an export. `Review rate choices` only opens RP-02 and does not start generation. The progress state is required even when all required rates are already cached: report aggregation and file generation still run asynchronously.
+Show a visible progress message as soon as the user presses the final `Generate report` action or requests an export. `Review rate choices` only opens RP-02 and does not start generation. The progress card offers `Check report status`; its state distinguishes rate lookup from report generation and safely replays a retained final outcome. The progress state is required even when all required rates are already cached: report aggregation and file generation still run asynchronously.
 
 | Operation | Progress text | Success delivery |
 |---|---|---|
