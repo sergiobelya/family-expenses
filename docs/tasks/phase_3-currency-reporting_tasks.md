@@ -100,7 +100,7 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: membership-authorized family-scoped read queries, exact minor-unit totals, daily/weekly/monthly/whole-period buckets, optional store/category breakdowns, deterministic largest-remainder allocations, applied-rate provenance, and partial totals without writes.
   - Depends on: P3-05.
 
-- [ ] **P3-10 — Asynchronous report processing and session** · Estimate: 500–900 lines
+- [x] **P3-10 — Asynchronous report processing and session** · Estimate: 500–900 lines
   - Add the report operation and 24-hour Redis session lifecycle; persist pending/final command outcomes via `CommandExecution` and keep report settings/results in the scoped session.
   - Add deduplication, access revalidation, and stable report data for pagination/export.
   - Resolve required rates in the worker, reuse report-only manual overrides from the session, and preserve the specified recovery path for unavailable rates and technical failures.

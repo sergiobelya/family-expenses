@@ -73,11 +73,26 @@ services:
     App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface:
         alias: App\Reporting\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseReportReadRepository
 
+    App\Reporting\Application\Session\ExpenseReportSessionRepositoryInterface:
+        alias: App\Reporting\Infrastructure\Persistence\Redis\RedisExpenseReportSessionRepository
+
+    App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface:
+        alias: App\Reporting\Infrastructure\Family\FamilyApplicationExpenseReportSettingsProvider
+
     App\Currency\Application\Cache\CurrentDateRateCacheInterface:
         alias: App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache
 
     App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface:
         alias: App\Currency\Application\RateResolution\ExchangeRateResolutionService
+
+    App\Currency\Application\RateResolution\ExchangeRateResolverInterface:
+        alias: App\Currency\Application\RateResolution\ExchangeRateResolver
+
+    App\Currency\Application\Api\ExchangeRateResolverInterface:
+        alias: App\Currency\Infrastructure\Api\CurrencyExchangeRateResolver
+
+    App\Reporting\Application\Service\ExpenseReportGenerationProcessorInterface:
+        alias: App\Reporting\Application\Service\ExpenseReportGenerationProcessor
 
     App\Currency\Application\RateResolution\FamilyRateSettingsProviderInterface:
         alias: App\Currency\Infrastructure\Family\FamilyApplicationRateSettingsProvider

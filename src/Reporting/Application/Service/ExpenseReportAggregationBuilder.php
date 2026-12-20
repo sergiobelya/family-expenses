@@ -210,7 +210,7 @@ final class ExpenseReportAggregationBuilder
             (string) $detail->sourceCurrency,
             (string) $detail->targetCurrency,
             $detail->rateUsed,
-            $detail->rateDate->format('Y-m-d'),
+            $detail->rateDate?->format('Y-m-d') ?? '',
             $detail->provider ?? '',
             $detail->requestedProvider ?? '',
             $detail->providerFallbackUsed ? '1' : '0',
