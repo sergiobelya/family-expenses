@@ -6,7 +6,7 @@ use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Application\Pagination\StalePaginationCursorException;
 use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
-use App\Expense\Application\Query\ExpenseHistoryItem;
+use App\Expense\Application\Result\ExpenseHistoryItem;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;
 use App\Expense\Application\Query\SearchExpensesQuery;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;

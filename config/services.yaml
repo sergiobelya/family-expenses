@@ -70,6 +70,9 @@ services:
     App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface:
         alias: App\Expense\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseConversionRepository
 
+    App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface:
+        alias: App\Reporting\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseReportReadRepository
+
     App\Currency\Application\Cache\CurrentDateRateCacheInterface:
         alias: App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache
 

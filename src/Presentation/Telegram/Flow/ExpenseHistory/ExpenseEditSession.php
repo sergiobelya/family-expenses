@@ -9,7 +9,7 @@ use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\ExpenseConversionSnapshot;
-use App\Expense\Application\Query\ExpenseDetails;
+use App\Expense\Application\Result\ExpenseDetails;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use DateTimeImmutable;
 

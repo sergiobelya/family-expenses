@@ -93,10 +93,11 @@ Estimates are initial ranges for changed application and test code; they exclude
 
 ## Reports and exports
 
-- [ ] **P3-09 — Report query and aggregation** · Estimate: 500–900 lines
+- [x] **P3-09 — Report query and aggregation** · Estimate: 500–900 lines
   - Implement family-scoped report queries and exact-decimal aggregation for periods, time buckets, optional store/category breakdowns, saved conversions, and incomplete totals.
   - Apply category allocation rounding as defined by Business Requirements; exclude soft-deleted expenses and do not write expenses or `ExpenseConversion` records.
   - Test period boundaries, grouping combinations, conversion selection, partial totals, and allocation rounding.
+  - Implemented: membership-authorized family-scoped read queries, exact minor-unit totals, daily/weekly/monthly/whole-period buckets, optional store/category breakdowns, deterministic largest-remainder allocations, applied-rate provenance, and partial totals without writes.
   - Depends on: P3-05.
 
 - [ ] **P3-10 — Asynchronous report processing and session** · Estimate: 500–900 lines

@@ -5,6 +5,7 @@ namespace App\Expense\Application\Query;
 use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Application\Pagination\PaginationRequest;
 use App\Expense\Application\ExpenseAuthorizationService;
+use App\Expense\Application\Result\ExpenseHistoryItem;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]

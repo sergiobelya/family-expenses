@@ -3,6 +3,10 @@
 namespace App\Expense\Application\Query;
 
 use App\Core\Domain\ValueObject\UserId;
+use App\Expense\Application\Result\ExpenseAllocationView;
+use App\Expense\Application\Result\ExpenseConversionView;
+use App\Expense\Application\Result\ExpenseDetails;
+use App\Expense\Application\Result\ExpenseHistoryItem;
 use App\Expense\Domain\Entity\Expense;
 use App\Expense\Domain\Entity\ExpenseConversion;
 
