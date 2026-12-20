@@ -41,7 +41,10 @@ readonly class TelegramUpdateRouter
             return;
         }
 
-        $fullMenuButtonText = $this->mainMenuKeyboard->textForFullMenuCallback($update->callbackData);
+        $fullMenuButtonText = $this->mainMenuKeyboard->textForFullMenuCallback(
+            $update->callbackData,
+            $context->language,
+        );
         if ($fullMenuButtonText !== null) {
             if ($update->callbackQueryId !== null) {
                 $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
@@ -49,7 +52,7 @@ readonly class TelegramUpdateRouter
             $update = $update->withText($fullMenuButtonText);
         }
 
-        if ($this->isMainMenuNavigation($update)) {
+        if ($this->isMainMenuNavigation($update, $context)) {
             $this->stateRepository->clear($context->telegramUserId);
         }
 
@@ -99,7 +102,7 @@ readonly class TelegramUpdateRouter
         $this->telegramClient->sendMessage(chatId: $context->chatId, text: $messageForUser);
     }
 
-    private function isMainMenuNavigation(TelegramUpdate $update): bool
+    private function isMainMenuNavigation(TelegramUpdate $update, TelegramUserContext $context): bool
     {
         if ($update->callbackData === CallbackActions::NAV_MAIN_MENU) {
             return true;
@@ -109,7 +112,7 @@ readonly class TelegramUpdateRouter
             return false;
         }
 
-        return $this->mainMenuKeyboard->isMenuButton($update->text)
+        return $this->mainMenuKeyboard->isMenuButton($update->text, $context->language)
             || in_array($update->text, ['/add', '/menu', '/start', '/settings', '/switch'], true);
     }
 }

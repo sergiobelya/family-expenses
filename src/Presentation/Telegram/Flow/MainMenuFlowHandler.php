@@ -41,7 +41,6 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
 
         if ($update->text !== null) {
             $knownButtons = [
-                $this->translator->trans('main_menu.reports'),
                 $this->translator->trans('main_menu.recurring'),
             ];
 
@@ -77,7 +76,7 @@ final readonly class MainMenuFlowHandler implements FamilyContextFlowHandlerInte
             && !in_array($update->text, ['/start', '/menu'], true)
             && !$isFullMenuRequest
         ) {
-            // Reports and recurring flows are implemented in later phases.
+            // Recurring expenses are implemented in a later phase.
             $this->telegramClient->sendMessage(
                 chatId: $context->chatId,
                 text: $this->translator->trans('main_menu.feature_coming_soon'),

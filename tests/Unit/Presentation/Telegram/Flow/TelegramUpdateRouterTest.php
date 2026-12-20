@@ -237,12 +237,12 @@ class TelegramUpdateRouterTest extends TestCase
         ]));
     }
 
-    public function testFullMenuCallbackIsRoutedAsItsExistingTextAction(): void
+    public function testFullMenuReportCallbackUsesTheCurrentUserLocale(): void
     {
         $user = new User(123456);
         $family = Family::create('Smith Family', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
         $context = new TelegramFamilyMemberContext(
-            new TelegramUserContext($user, 'en', 123456, 111),
+            new TelegramUserContext($user, 'uk', 123456, 111),
             FamilySettingsView::fromFamily($family),
         );
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
@@ -254,7 +254,7 @@ class TelegramUpdateRouterTest extends TestCase
         $handler = $this->createMock(FamilyContextFlowHandlerInterface::class);
         $handler->expects(self::once())->method('supports')->willReturnCallback(
             static function (TelegramUpdate $update): bool {
-                self::assertSame('main_menu.history', $update->text);
+                self::assertSame('Звіти', $update->text);
                 self::assertNull($update->callbackData);
                 self::assertNull($update->callbackQueryId);
 
@@ -263,14 +263,17 @@ class TelegramUpdateRouterTest extends TestCase
         );
         $handler->expects(self::once())->method('handle')->willReturnCallback(
             static function (TelegramUpdate $update): void {
-                self::assertSame('main_menu.history', $update->text);
+                self::assertSame('Звіти', $update->text);
                 self::assertNull($update->callbackData);
                 self::assertNull($update->callbackQueryId);
             },
         );
 
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn(string $key, array $params = []): string => $key);
+        $translator->method('trans')->willReturnCallback(
+            static fn(string $key, array $params = [], ?string $domain = null, ?string $locale = null): string
+                => $key === 'main_menu.reports' && $locale === 'uk' ? 'Звіти' : $key,
+        );
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
         $telegramClient->expects(self::once())->method('answerCallbackQuery')->with('menu-callback');
         $router = new TelegramUpdateRouter(
@@ -288,7 +291,7 @@ class TelegramUpdateRouterTest extends TestCase
             'update_id' => 10,
             'callback_query' => [
                 'id' => 'menu-callback',
-                'data' => 'menu:history',
+                'data' => 'menu:reports',
                 'from' => ['id' => 123456],
                 'message' => ['message_id' => 20, 'chat' => ['id' => 111]],
             ],

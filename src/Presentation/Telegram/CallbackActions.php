@@ -261,6 +261,9 @@ final readonly class CallbackActions
     public const string EXPENSE_HISTORY_FILTER_CURRENCY_PREFIX = 'eh:su:';
     public const string EXPENSE_HISTORY_FILTER_PAGE_PREFIX = 'eh:fp:';
 
+    // Expense reports (RP-01–RP-03)
+    public const string EXPENSE_REPORT_PREFIX = 'rp:';
+
     // Cancel (AE-16)
     public const string EXPENSE_CANCEL = 'exp:cancel';
     public const string EXPENSE_CANCEL_YES = 'exp:cancel:yes';

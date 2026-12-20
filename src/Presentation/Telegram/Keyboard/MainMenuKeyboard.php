@@ -61,17 +61,17 @@ readonly class MainMenuKeyboard
         return ['inline_keyboard' => $keyboard];
     }
 
-    public function textForFullMenuCallback(?string $callbackData): ?string
+    public function textForFullMenuCallback(?string $callbackData, ?string $locale = null): ?string
     {
         $translationKey = self::FULL_MENU_CALLBACKS[$callbackData ?? ''] ?? null;
 
-        return $translationKey === null ? null : $this->translator->trans($translationKey);
+        return $translationKey === null ? null : $this->translator->trans($translationKey, [], null, $locale);
     }
 
-    public function isMenuButton(string $text): bool
+    public function isMenuButton(string $text, ?string $locale = null): bool
     {
         foreach (self::MENU_BUTTONS as $translationKey) {
-            if ($text === $this->translator->trans($translationKey)) {
+            if ($text === $this->translator->trans($translationKey, [], null, $locale)) {
                 return true;
             }
         }
