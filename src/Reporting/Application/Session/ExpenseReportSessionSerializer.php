@@ -47,6 +47,11 @@ final readonly class ExpenseReportSessionSerializer
             'group_by_store' => $session->groupByStore,
             'group_by_category' => $session->groupByCategory,
             'time_grouping_explicit' => $session->timeGroupingExplicit,
+            'family_name' => $session->familyName,
+            'language' => $session->language,
+            'generation_stage' => $session->generationStage?->value,
+            'progress_message_id' => $session->progressMessageId,
+            'unavailable_currencies' => $session->unavailableCurrencies,
             'revision' => $session->revision,
             'rate_choices' => array_map(static fn(ExpenseReportRateChoice $choice): array => $choice->toArray(), $session->rateChoices),
             'generation_key' => $session->generationKey,
@@ -63,6 +68,12 @@ final readonly class ExpenseReportSessionSerializer
         $choices = $payload['rate_choices'] ?? null;
         $result = $payload['result'] ?? null;
         $generationKey = $payload['generation_key'] ?? null;
+        $generationStageValue = $payload['generation_stage'] ?? null;
+        $progressMessageId = $payload['progress_message_id'] ?? null;
+        $unavailableCurrencies = $payload['unavailable_currencies'] ?? [];
+        $generationStage = is_string($generationStageValue)
+            ? ExpenseReportGenerationStage::tryFrom($generationStageValue)
+            : null;
         if (
             $grouping === null
             || !array_key_exists('generation_key', $payload)
@@ -71,6 +82,13 @@ final readonly class ExpenseReportSessionSerializer
             || !is_bool($payload['group_by_store'] ?? null)
             || !is_bool($payload['group_by_category'] ?? null)
             || (array_key_exists('time_grouping_explicit', $payload) && !is_bool($payload['time_grouping_explicit']))
+            || (array_key_exists('family_name', $payload) && !is_string($payload['family_name']))
+            || (array_key_exists('language', $payload) && (!is_string($payload['language']) || trim($payload['language']) === ''))
+            || ($generationStageValue !== null && $generationStage === null)
+            || ($progressMessageId !== null && !is_int($progressMessageId))
+            || !is_array($unavailableCurrencies)
+            || !array_is_list($unavailableCurrencies)
+            || array_any($unavailableCurrencies, static fn(mixed $currency): bool => !is_string($currency))
             || !is_int($payload['revision'] ?? null)
             || !is_int($payload['generation_attempt'] ?? null)
             || ($generationKey !== null && !is_string($generationKey))
@@ -107,6 +125,11 @@ final readonly class ExpenseReportSessionSerializer
             $result === null ? null : $this->aggregateSerializer->deserialize($result),
             self::timestamp(self::requiredString($payload, 'expires_at')),
             $payload['time_grouping_explicit'] ?? false,
+            $payload['family_name'] ?? '',
+            $payload['language'] ?? 'en',
+            $generationStage,
+            $progressMessageId,
+            $unavailableCurrencies,
         );
     }
 

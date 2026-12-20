@@ -102,33 +102,45 @@ final class DoctrineCommandExecutionStoreTest extends TestCase
         self::assertNull($execution->deliveredAt);
     }
 
-    public function testFindUndeliveredUsesBoundedQueryAndRetainsOutcomesUntilDelivery(): void
+    public function testFindUndeliveredForCommandAndChatFiltersBeforeApplyingLimit(): void
     {
         $connection = $this->createMock(Connection::class);
         $connection->expects(self::once())
             ->method('fetchAllAssociative')
             ->with(
-                self::stringContains('ORDER BY completed_at ASC LIMIT :limit'),
-                ['limit' => 1],
+                self::logicalAnd(
+                    self::stringContains('command_type = :command_type'),
+                    self::stringContains("request_payload ->> 'private_chat_id' = :private_chat_id"),
+                    self::stringContains('ORDER BY completed_at ASC LIMIT :limit'),
+                ),
+                [
+                    'command_type' => 'reports.generate',
+                    'private_chat_id' => '123456',
+                    'limit' => 2,
+                ],
                 ['limit' => ParameterType::INTEGER],
             )
             ->willReturn([
                 $this->row(
                     status: 'succeeded',
-                    requestPayload: '{}',
+                    requestPayload: '{"private_chat_id":123456}',
                     outcomePayload: '{"report_id":"report-1"}',
                     completedAt: '2026-12-06 12:01:00',
                 ),
                 $this->row(
                     status: 'failed',
-                    requestPayload: '{}',
+                    requestPayload: '{"private_chat_id":123456}',
                     outcomePayload: '{"error":"rate_unavailable"}',
                     completedAt: '2026-12-06 12:02:00',
                     idempotencyKey: 'key-2',
                 ),
             ]);
 
-        $executions = (new DoctrineCommandExecutionStore($connection))->findUndelivered(0);
+        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndChat(
+            'reports.generate',
+            123456,
+            2,
+        );
 
         self::assertCount(2, $executions);
         self::assertSame(CommandExecutionStatus::SUCCEEDED, $executions[0]->status);

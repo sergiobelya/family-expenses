@@ -19,6 +19,7 @@ use App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface;
 use App\Reporting\Application\Service\ExpenseReportAggregator;
 use App\Reporting\Application\Service\ExpenseReportCategoryAllocator;
 use App\Reporting\Application\Service\ExpenseReportGenerationProcessor;
+use App\Reporting\Application\Service\ExpenseReportGenerationProgressPublisherInterface;
 use App\Reporting\Application\Service\ExpenseReportTimeBucketFactory;
 use App\Reporting\Application\Session\ExpenseReportGenerationStatus;
 use App\Reporting\Application\Session\ExpenseReportRateChoice;
@@ -39,6 +40,7 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
     private Timezone $timezone;
     private ExpenseReportReadRepositoryInterface&MockObject $readRepository;
     private ExchangeRateResolverInterface&MockObject $rateResolver;
+    private ExpenseReportGenerationProgressPublisherInterface&MockObject $progressPublisher;
     private ExpenseReportGenerationProcessor $processor;
 
     #[\Override]
@@ -49,6 +51,7 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         $this->timezone = Timezone::fromString('UTC');
         $this->readRepository = $this->createMock(ExpenseReportReadRepositoryInterface::class);
         $this->rateResolver = $this->createMock(ExchangeRateResolverInterface::class);
+        $this->progressPublisher = $this->createMock(ExpenseReportGenerationProgressPublisherInterface::class);
         $aggregator = new ExpenseReportAggregator(
             new ExpenseReportCategoryAllocator(),
             new ExpenseReportTimeBucketFactory(),
@@ -58,6 +61,7 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
             $aggregator,
             $this->rateResolver,
             new MockClock('2026-12-13T12:00:00+00:00'),
+            $this->progressPublisher,
         );
     }
 
@@ -138,6 +142,29 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         self::assertSame('4936', $outcome->aggregate->convertedSubtotal->getMinorUnits());
         self::assertSame(ReportRateBasis::CURRENT_RATE_FALLBACK, $outcome->aggregate->rateDetails[0]->basis);
         self::assertSame('2026-12-13', $outcome->aggregate->rateDetails[0]->rateDate?->format('Y-m-d'));
+    }
+
+    public function testPublishesGenerationProgressAfterRatesAreResolved(): void
+    {
+        $events = [];
+        $this->readRepository->method('findExpenses')->willReturn([$this->expense()]);
+        $this->rateResolver->expects(self::once())
+            ->method('resolve')
+            ->willReturnCallback(function () use (&$events): ExchangeRateResolutionView {
+                $events[] = 'rate_resolved';
+
+                return $this->rateFound(new DateTimeImmutable('2026-12-10T00:00:00+00:00'), '4');
+            });
+        $this->progressPublisher->expects(self::once())
+            ->method('generationStarted')
+            ->willReturnCallback(static function (ExpenseReportSession $session) use (&$events): void {
+                self::assertSame('report:progress', $session->generationKey);
+                $events[] = 'generation_started';
+            });
+
+        $this->processor->generate($this->session()->withGeneration('report:progress', 0), 'ECB', $this->timezone);
+
+        self::assertSame(['rate_resolved', 'generation_started'], $events);
     }
 
     public function testReturnsUnavailableCurrenciesWhenHistoricalAndCurrentRatesAreMissing(): void

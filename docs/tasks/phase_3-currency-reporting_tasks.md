@@ -115,9 +115,12 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Covered picker parsing/navigation and active-period feedback, prompt callback acknowledgement, pair requirements and authorization, session serialization and manual-choice preservation, callback bounds, final-action ordering, and the separation between review and generation.
   - Depends on: P3-10.
 
-- [ ] **P3-12 — Report result and pagination UI** · Estimate: 400–800 lines
+- [x] **P3-12 — Report result and pagination UI** · Estimate: 400–800 lines
   - Implement RP-04/RP-06 report presentation, progress/result delivery, stable pagination, rate details, incomplete-total notices, and session-preserving setting changes.
   - Verify that displayed pages and metadata use the same resolved report data and that Telegram delivery failures retain the outcome for a later interaction.
+  - Implemented: localized report summaries and breakdown pages with repeated column headings, byte-bounded pagination, rate/source details, incomplete totals, export-format entry point, and session-preserving navigation. Worker completion and terminal failure now deliver through a generic command-outcome event; progress stage, message ID, and confirmed unavailable pairs are persisted with the 24-hour session for safe retry/recovery.
+  - Added explicit `Continue without conversion` for confirmed unavailable pairs and localized progress/result/export states. CSV/XLSX generation remains in P3-13/P3-14.
+  - Covered page boundaries/order, callback page values, result rendering/escaping, progress text, unconverted choice, outcome delivery and session serialization.
   - Depends on: P3-10, P3-11.
 
 - [ ] **P3-13 — CSV export** · Estimate: 250–500 lines

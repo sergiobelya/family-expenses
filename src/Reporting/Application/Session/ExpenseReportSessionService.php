@@ -5,11 +5,9 @@ namespace App\Reporting\Application\Session;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
-use App\Core\Application\Message\AsyncCommandQueueInterface;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Reporting\Application\Message\GenerateExpenseReportMessage;
 use App\Reporting\Application\Settings\ExpenseReportFamilySettings;
 use App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
@@ -22,7 +20,6 @@ final readonly class ExpenseReportSessionService
     public function __construct(
         private ExpenseReportSessionRepositoryInterface $sessions,
         private ExpenseReportFamilySettingsProviderInterface $familySettings,
-        private AsyncCommandQueueInterface $commandQueue,
         private CommandExecutionStoreInterface $executionStore,
         private ExpenseReportAggregateSerializer $aggregateSerializer,
         private ClockInterface $clock,
@@ -37,6 +34,8 @@ final readonly class ExpenseReportSessionService
         ReportTimeGrouping $timeGrouping,
         bool $groupByStore = false,
         bool $groupByCategory = false,
+        string $familyName = '',
+        string $language = 'en',
     ): ExpenseReportSession {
         $settings = $this->authorizedSettings($familyId, $requestedByUserId);
         $now = $this->clock->now();
@@ -57,6 +56,9 @@ final readonly class ExpenseReportSessionService
             0,
             null,
             $now->modify('+24 hours'),
+            false,
+            $familyName,
+            $language,
         );
         $this->sessions->create($session);
 
@@ -151,63 +153,83 @@ final readonly class ExpenseReportSessionService
         return $updated;
     }
 
-    public function generate(
-        string $sessionId,
-        FamilyId $familyId,
-        UserId $requestedByUserId,
-        int $privateChatId,
-        bool $retry = false,
-    ): CommandExecution {
-        $session = $this->requireSession($sessionId, $familyId, $requestedByUserId, $privateChatId);
-        $settings = $this->authorizedSettings($familyId, $requestedByUserId);
-        if (!$settings->reportingCurrency->equals($session->reportingCurrency)) {
-            throw ExpenseReportSessionConflictException::changed();
-        }
 
-        $attempt = $session->generationAttempt;
-        $existing = $this->executionFor($session);
-        if ($existing !== null) {
-            if ($existing->status === CommandExecutionStatus::PENDING) {
-                return $existing;
-            }
-            $startNewAttempt = $existing->status === CommandExecutionStatus::FAILED && $retry;
-            if ($existing->status === CommandExecutionStatus::SUCCEEDED && $existing->outcomePayload !== null) {
-                $outcome = ExpenseReportGenerationOutcome::fromPayload($existing->outcomePayload, $this->aggregateSerializer);
-                $recoverableOutcome = in_array($outcome->status, [
-                    ExpenseReportGenerationStatus::RATE_UNAVAILABLE,
-                    ExpenseReportGenerationStatus::SETTINGS_CHANGED,
-                    ExpenseReportGenerationStatus::ACCESS_REVOKED,
-                ], true);
-                $rateContextChanged = $outcome->providerId !== $settings->providerId
-                    || $outcome->timezone !== (string) $settings->timezone;
-                $startNewAttempt = $recoverableOutcome && ($retry || $rateContextChanged);
-            }
-            if (!$startNewAttempt) {
-                return $existing;
-            }
-            ++$attempt;
+    public function markGenerationStarted(ExpenseReportSession $session): ?ExpenseReportSession
+    {
+        if ($session->generationKey === null) {
+            return null;
         }
-
-        $idempotencyKey = 'report:' . hash('sha256', $session->id . ':' . $session->revision . ':' . $attempt);
-        $message = new GenerateExpenseReportMessage(
+        $current = $this->requireSession(
             $session->id,
-            $familyId,
-            $requestedByUserId,
-            $privateChatId,
-            $session->revision,
+            $session->familyId,
+            $session->requestedByUserId,
+            $session->privateChatId,
         );
-        $execution = $this->commandQueue->enqueueReporting($message, $idempotencyKey);
-        $updated = $session->withGeneration($idempotencyKey, $attempt);
-        if (!$this->sessions->save($updated, $session->revision, $session->generationKey)) {
-            $latest = $this->sessions->find($session->id, $familyId, $requestedByUserId, $privateChatId);
-            if ($latest?->generationKey === $idempotencyKey) {
-                return $execution;
-            }
-            throw ExpenseReportSessionConflictException::changed();
+        if (
+            $current->revision !== $session->revision
+            || $current->generationKey !== $session->generationKey
+        ) {
+            return null;
+        }
+        $updated = $current->withGenerationStage(ExpenseReportGenerationStage::GENERATING);
+        if (!$this->sessions->save($updated, $current->revision, $current->generationKey)) {
+            return null;
         }
 
-        return $execution;
+        return $updated;
     }
+
+    public function updateProgressMessageId(ExpenseReportSession $session, int $messageId): ?ExpenseReportSession
+    {
+        if ($session->generationKey === null || $messageId <= 0) {
+            return null;
+        }
+        $current = $this->requireSession(
+            $session->id,
+            $session->familyId,
+            $session->requestedByUserId,
+            $session->privateChatId,
+        );
+        if (
+            $current->revision !== $session->revision
+            || $current->generationKey !== $session->generationKey
+        ) {
+            return null;
+        }
+        $updated = $current->withProgressMessageId($messageId);
+        if (!$this->sessions->save($updated, $current->revision, $current->generationKey)) {
+            return null;
+        }
+
+        return $updated;
+    }
+
+    /** @param list<string> $currencies */
+    public function saveUnavailableCurrencies(ExpenseReportSession $session, array $currencies): ?ExpenseReportSession
+    {
+        if ($session->generationKey === null) {
+            return null;
+        }
+        $current = $this->requireSession(
+            $session->id,
+            $session->familyId,
+            $session->requestedByUserId,
+            $session->privateChatId,
+        );
+        if (
+            $current->revision !== $session->revision
+            || $current->generationKey !== $session->generationKey
+        ) {
+            return null;
+        }
+        $updated = $current->withUnavailableCurrencies($currencies);
+        if (!$this->sessions->save($updated, $current->revision, $current->generationKey)) {
+            return null;
+        }
+
+        return $updated;
+    }
+
 
     public function findCurrentExecution(
         string $sessionId,

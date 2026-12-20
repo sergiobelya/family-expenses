@@ -21,13 +21,21 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCallbackData;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportFlowHandler;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportMonthPicker;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportOutcomeDeliveryInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportPeriodParser;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceFlow;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceScreen;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceSelection;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateRequirementsFinder;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultFlow;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultPaginator;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultScreen;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultTextBuilder;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportScreen;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSettingsFlow;
 use App\Reporting\Application\Query\GetExpenseReportRateRequirementsQuery;
 use App\Reporting\Application\Session\ExpenseReportAggregateSerializer;
+use App\Reporting\Application\Session\ExpenseReportGenerationService;
 use App\Reporting\Application\Session\ExpenseReportSession;
 use App\Reporting\Application\Session\ExpenseReportSessionRepositoryInterface;
 use App\Reporting\Application\Session\ExpenseReportSessionService;
@@ -102,13 +110,22 @@ final class ExpenseReportFlowHandlerTest extends TestCase
         ));
         $clock = $this->createMock(ClockInterface::class);
         $clock->method('now')->willReturn(new DateTimeImmutable('2026-12-14T12:00:00+00:00'));
+        $queue = $this->createMock(AsyncCommandQueueInterface::class);
+        $executions = $this->createMock(CommandExecutionStoreInterface::class);
+        $serializer = new ExpenseReportAggregateSerializer();
         $sessionService = new ExpenseReportSessionService(
             $sessionRepository,
             $familySettings,
-            $this->createMock(AsyncCommandQueueInterface::class),
-            $this->createMock(CommandExecutionStoreInterface::class),
-            new ExpenseReportAggregateSerializer(),
+            $executions,
+            $serializer,
             $clock,
+        );
+        $generationService = new ExpenseReportGenerationService(
+            $sessionRepository,
+            $familySettings,
+            $queue,
+            $executions,
+            $serializer,
         );
 
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
@@ -151,8 +168,11 @@ final class ExpenseReportFlowHandlerTest extends TestCase
         );
         $rateChoiceFlow = new ExpenseReportRateChoiceFlow(
             $sessionService,
+            $generationService,
             $requirementsFinder,
+            new ExpenseReportRateChoiceSelection($requirementsFinder, $sessionService),
             $screen,
+            new ExpenseReportRateChoiceScreen($telegramClient, $translator, $callbackData),
             new ManualExpenseRateParser(),
             $interactionStates,
             $settingsFlow,
@@ -163,6 +183,20 @@ final class ExpenseReportFlowHandlerTest extends TestCase
             $callbackData,
             $settingsFlow,
             $rateChoiceFlow,
+            new ExpenseReportResultFlow(
+                $sessionService,
+                $generationService,
+                new ExpenseReportResultScreen(
+                    $telegramClient,
+                    $translator,
+                    $callbackData,
+                    new ExpenseReportResultPaginator(),
+                    new ExpenseReportResultTextBuilder($translator),
+                ),
+                $settingsFlow,
+                $rateChoiceFlow,
+            ),
+            $this->createMock(ExpenseReportOutcomeDeliveryInterface::class),
             $translator,
         );
         $context = new TelegramFamilyMemberContext(

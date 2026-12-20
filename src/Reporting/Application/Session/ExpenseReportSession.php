@@ -15,6 +15,7 @@ final readonly class ExpenseReportSession
 {
     /**
      * @param list<ExpenseReportRateChoice> $rateChoices
+     * @param list<string> $unavailableCurrencies
      */
     public function __construct(
         public string $id,
@@ -34,6 +35,11 @@ final readonly class ExpenseReportSession
         public ?ExpenseReportAggregate $result,
         public DateTimeImmutable $expiresAt,
         public bool $timeGroupingExplicit = false,
+        public string $familyName = '',
+        public string $language = 'en',
+        public ?ExpenseReportGenerationStage $generationStage = null,
+        public ?int $progressMessageId = null,
+        public array $unavailableCurrencies = [],
     ) {
         if (
             trim($id) === ''
@@ -42,8 +48,16 @@ final readonly class ExpenseReportSession
             || $generationAttempt < 0
             || $periodStart->format('Y-m-d') > $periodEnd->format('Y-m-d')
             || ($generationKey !== null && trim($generationKey) === '')
+            || trim($language) === ''
+            || ($generationStage !== null && $generationKey === null)
+            || ($progressMessageId !== null && $progressMessageId <= 0)
         ) {
             throw new InvalidArgumentException('Invalid expense report session.');
+        }
+        foreach ($unavailableCurrencies as $currency) {
+            if (trim($currency) === '') {
+                throw new InvalidArgumentException('Invalid unavailable report currency.');
+            }
         }
 
         $keys = [];
@@ -100,6 +114,11 @@ final readonly class ExpenseReportSession
             null,
             $now->modify('+24 hours'),
             $timeGroupingExplicit,
+            $this->familyName,
+            $this->language,
+            null,
+            $this->progressMessageId,
+            [],
         );
     }
 
@@ -126,71 +145,51 @@ final readonly class ExpenseReportSession
 
         $choices = array_values($choicesByKey);
 
-        return new self(
-            $this->id,
-            $this->familyId,
-            $this->requestedByUserId,
-            $this->privateChatId,
-            $this->reportingCurrency,
-            $this->periodStart,
-            $this->periodEnd,
-            $this->timeGrouping,
-            $this->groupByStore,
-            $this->groupByCategory,
-            $this->revision + 1,
-            $choices,
-            null,
-            0,
-            null,
-            $now->modify('+24 hours'),
-            $this->timeGroupingExplicit,
-        );
+        return clone($this, [
+            'revision' => $this->revision + 1,
+            'rateChoices' => $choices,
+            'generationKey' => null,
+            'generationAttempt' => 0,
+            'result' => null,
+            'expiresAt' => $now->modify('+24 hours'),
+            'generationStage' => null,
+        ]);
     }
 
     public function withGeneration(string $idempotencyKey, int $attempt): self
     {
-        return new self(
-            $this->id,
-            $this->familyId,
-            $this->requestedByUserId,
-            $this->privateChatId,
-            $this->reportingCurrency,
-            $this->periodStart,
-            $this->periodEnd,
-            $this->timeGrouping,
-            $this->groupByStore,
-            $this->groupByCategory,
-            $this->revision,
-            $this->rateChoices,
-            $idempotencyKey,
-            $attempt,
-            null,
-            $this->expiresAt,
-            $this->timeGroupingExplicit,
-        );
+        return clone($this, [
+            'generationKey' => $idempotencyKey,
+            'generationAttempt' => $attempt,
+            'result' => null,
+            'generationStage' => ExpenseReportGenerationStage::CHECKING_RATES,
+            'unavailableCurrencies' => [],
+        ]);
     }
 
     public function withResult(ExpenseReportAggregate $result): self
     {
-        return new self(
-            $this->id,
-            $this->familyId,
-            $this->requestedByUserId,
-            $this->privateChatId,
-            $this->reportingCurrency,
-            $this->periodStart,
-            $this->periodEnd,
-            $this->timeGrouping,
-            $this->groupByStore,
-            $this->groupByCategory,
-            $this->revision,
-            $this->rateChoices,
-            $this->generationKey,
-            $this->generationAttempt,
-            $result,
-            $this->expiresAt,
-            $this->timeGroupingExplicit,
-        );
+        return clone($this, [
+            'result' => $result,
+            'generationStage' => null,
+            'unavailableCurrencies' => [],
+        ]);
+    }
+
+    public function withGenerationStage(ExpenseReportGenerationStage $stage): self
+    {
+        return clone($this, ['generationStage' => $stage]);
+    }
+
+    public function withProgressMessageId(int $messageId): self
+    {
+        return clone($this, ['progressMessageId' => $messageId]);
+    }
+
+    /** @param list<string> $currencies */
+    public function withUnavailableCurrencies(array $currencies): self
+    {
+        return clone($this, ['unavailableCurrencies' => $currencies]);
     }
 
     private static function defaultTimeGrouping(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): ReportTimeGrouping

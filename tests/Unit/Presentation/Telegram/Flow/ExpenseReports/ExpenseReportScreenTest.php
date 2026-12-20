@@ -13,6 +13,7 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCallbackData;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceScreen;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportScreen;
 use App\Reporting\Application\Projection\ExpenseReportRateRequirement;
 use App\Reporting\Application\Result\ExpenseReportRateRequirements;
@@ -118,7 +119,7 @@ final class ExpenseReportScreenTest extends TestCase
                 return $messageId;
             });
 
-        $this->screen($client)->showRateChoices(
+        $this->rateChoiceScreen($client)->showRateChoices(
             $this->context(),
             $this->session(),
             new ExpenseReportRateRequirements(1, [
@@ -203,6 +204,14 @@ final class ExpenseReportScreenTest extends TestCase
         $translator->method('trans')->willReturnCallback(static fn(string $id): string => $id);
 
         return new ExpenseReportScreen($client, $translator, $this->callbackData());
+    }
+
+    private function rateChoiceScreen(TelegramApiClientInterface $client): ExpenseReportRateChoiceScreen
+    {
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $id): string => $id);
+
+        return new ExpenseReportRateChoiceScreen($client, $translator, $this->callbackData());
     }
 
     private function callbackData(): ExpenseReportCallbackData
