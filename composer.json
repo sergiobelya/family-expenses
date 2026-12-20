@@ -76,6 +76,20 @@
         "lint:style:fixer": "php-cs-fixer check --diff --no-interaction",
         "test": "phpunit",
         "test:integration": "php bin/test-integration.php",
+        "verify": [
+            "@analyse",
+            "@lint:style:fixer",
+            "bin/console lint:container",
+            "@test",
+            "@test:integration",
+            "@analyse:psalm",
+            "@architecture:deptrac",
+            "@architecture:check",
+            "bin/console lint:translations --locale=uk",
+            "bin/console lint:translations --locale=en",
+            "bin/console lint:translations --locale=pl",
+            "bin/console lint:translations --locale=ru"
+        ],
         "auto-scripts": {
             "cache:clear": "symfony-cmd",
             "assets:install %PUBLIC_DIR%": "symfony-cmd"
