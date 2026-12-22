@@ -66,6 +66,12 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Core/Infrastructure/Persistence/Doctrine/Mapping'
                 prefix: 'App\Core\Infrastructure\Persistence\Doctrine\Entity'
                 alias: Core
+            Telegram:
+                type: xml
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Presentation/Telegram/Infrastructure/Persistence/Doctrine/Mapping'
+                prefix: 'App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\Entity'
+                alias: Telegram
             Expense:
                 type: xml
                 is_bundle: false

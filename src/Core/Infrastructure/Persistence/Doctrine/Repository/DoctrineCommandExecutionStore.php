@@ -82,17 +82,23 @@ final readonly class DoctrineCommandExecutionStore implements CommandExecutionSt
     }
 
     #[\Override]
-    public function findUndeliveredForCommandAndChat(string $commandType, int $chatId, int $limit = 100): array
-    {
+    public function findUndeliveredForCommandAndUserAndFamily(
+        string $commandType,
+        string $userId,
+        string $familyId,
+        int $limit = 100,
+    ): array {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT * FROM command_executions '
             . 'WHERE command_type = :command_type '
-            . "AND request_payload ->> 'private_chat_id' = :private_chat_id "
+            . "AND request_payload ->> 'requested_by_user_id' = :user_id "
+            . "AND request_payload ->> 'family_id' = :family_id "
             . 'AND completed_at IS NOT NULL AND delivered_at IS NULL '
             . 'ORDER BY completed_at ASC LIMIT :limit',
             [
                 'command_type' => $commandType,
-                'private_chat_id' => (string) $chatId,
+                'user_id' => $userId,
+                'family_id' => $familyId,
                 'limit' => max(1, $limit),
             ],
             ['limit' => ParameterType::INTEGER],

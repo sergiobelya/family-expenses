@@ -3,7 +3,7 @@
 namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
 use App\Core\Domain\ValueObject\InvitationId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Query\FamilyInvitationView;
 use App\Family\Application\Query\FamilyInvitationStatus;
 use App\Family\Application\Query\GetFamilyInvitationQuery;

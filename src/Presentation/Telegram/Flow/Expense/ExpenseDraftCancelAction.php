@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Expense\Application\Command\FailExpenseSaveAttemptCommand;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseDraftService;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use Psr\Log\LoggerInterface;

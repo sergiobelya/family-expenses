@@ -11,9 +11,9 @@ use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
@@ -279,7 +279,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
 
         $draftRepository = $this->createMock(ExpenseDraftRepositoryInterface::class);
         $draftRepository->expects(self::once())->method('save')->with($draft->draft);
-        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $states->expects(self::once())->method('clear')->with($context->telegramUserId);
         $states->method('get')->willReturn(null);
         $states->expects(self::once())->method('set')->willReturnCallback(
@@ -428,7 +428,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
         TelegramApiClientInterface $telegram,
         ExpenseDraftRepositoryInterface $draftRepository,
         ?MessageBusDispatcherInterface $dispatcher = null,
-        ?UserInteractionStateRepository $states = null,
+        ?UserInteractionStateRepositoryInterface $states = null,
         ?TranslatorInterface $translator = null,
     ): ExpenseStoreSelectionStep {
         if ($translator === null) {
@@ -443,7 +443,7 @@ final class ExpenseStoreSelectionStepTest extends TestCase
             $query instanceof GetActiveFamilyCountQuery => 0,
             default => null,
         });
-        $states ??= $this->createMock(UserInteractionStateRepository::class);
+        $states ??= $this->createMock(UserInteractionStateRepositoryInterface::class);
         $draftService = $this->createDraftService($draftRepository);
         $interactionRepository = $this->createMock(ExpenseDraftInteractionStateRepositoryInterface::class);
         $interactionRepository->method('findInteractionState')->willReturn(

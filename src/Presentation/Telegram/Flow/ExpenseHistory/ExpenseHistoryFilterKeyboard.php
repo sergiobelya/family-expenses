@@ -7,7 +7,7 @@ use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Application\Currency;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Presentation\Telegram\CallbackActions;

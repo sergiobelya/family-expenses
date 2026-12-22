@@ -158,6 +158,37 @@ Enforce uniqueness of `(family_id, expense_id, target_currency, version)` and at
 
 Create a conversion record only when source currency differs from target/reporting currency. Keep historical conversion records traceable. In MVP, changing reporting currency does not automatically recalculate them; the schema must support explicit future recalculation and supersession.
 
+### Reporting entities
+
+One `ExpenseReport` represents one report run. Draft settings and rate choices are editable and persisted; settings are frozen when generation starts. Generated results and their rate provenance are retained with the report until the report or family is explicitly deleted. Report history and repeat-from-history UI are outside the current MVP scope.
+
+**ExpenseReport**
+- `id`, `family_id`, `created_by_user_id`
+- `status` (`draft`/`generating`/`generated`/`failed`), positive `revision`
+- `period_start`, `period_end`, `reporting_currency`, `timezone`, nullable `rate_provider_id`
+- `time_grouping`, `group_by_store`, `group_by_category`
+- `created_at`, `updated_at`, nullable `generation_started_at`, `completed_at`, and `failure_reason`
+- Nullable generated summary: exact `converted_subtotal_minor_units`, `expense_count`, and `unconverted_expense_count`
+- Unique `(family_id, id)` for family-scoped child foreign keys; index by `(family_id, created_by_user_id, created_at)`
+
+**ExpenseReportRateChoice**
+- `family_id`, `report_id`, `source_currency`, `target_currency`
+- `choice_type` (`automatic`/`manual`/`unconverted`), nullable exact-decimal `manual_rate`
+- Unique `(report_id, source_currency, target_currency)`; only manual choices have a positive `manual_rate`
+
+**ExpenseReportRow**
+- `family_id`, `report_id`, ordered `row_number`
+- Nullable `bucket_start`/`bucket_end`, nullable `store_id`/`category_id`, and corresponding name snapshots
+- Exact non-negative integer `amount_minor_units` and non-negative `unconverted_expense_count`
+- Store/category IDs are snapshots, not catalog foreign keys; names preserve historical results after catalog changes
+
+**ExpenseReportRateDetail**
+- `family_id`, `report_id`, ordered `detail_number`, source/target currencies, exact-decimal `rate_used`, nullable `rate_date`
+- Nullable `provider`/`requested_provider`, `provider_fallback_used`, `rate_basis`, and `rate_type`
+- Manual details have no provider provenance; automatic details retain the actual source and fallback status
+
+All report child tables reference `(family_id, report_id)` and cascade on report deletion; deleting a family cascades through its reports and children. Optimistic revision checks protect concurrent draft edits. Persist monetary minor-unit values as exact integer-valued `NUMERIC` strings and rates as exact `NUMERIC`; do not use floating-point types. Save generated rows, rate details, summary, and terminal status in one transaction.
+
 ### Recurring expenses and invitations
 
 **RecurringExpense**
@@ -235,6 +266,7 @@ Audit snapshots must not have a hard foreign-key dependency on the audited entit
 - `delivered_at` (nullable until the outcome is shown)
 
 Keep the final outcome durable until delivery is confirmed. Reusing an idempotency key with a different command or request is a conflict.
+Report-generation payloads contain the report, family, requesting-user, and generation-revision identifiers; they must not contain Telegram chat/message IDs or presentation language. Keep Telegram delivery pointers in the Telegram adapter's short-lived interaction state.
 
 **OutboxInboxMessage**
 - `message_id` (stable outbox message ID, primary key)

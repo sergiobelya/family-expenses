@@ -2,10 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Reporting\Application\Session\ExpenseReportSession;
 use InvalidArgumentException;
 
 final readonly class ExpenseReportMonthPicker
@@ -13,7 +12,7 @@ final readonly class ExpenseReportMonthPicker
     public function __construct(
         private ExpenseReportPeriodParser $periodParser,
         private ExpenseReportScreen $screen,
-        private UserInteractionStateRepository $interactionStates,
+        private UserInteractionStateRepositoryInterface $stateRepository,
     ) {}
 
     public function open(
@@ -209,7 +208,7 @@ final readonly class ExpenseReportMonthPicker
         int $messageId,
         array $extraData = [],
     ): void {
-        $this->interactionStates->set(new UserInteractionState(
+        $this->stateRepository->set(new UserInteractionState(
             $context->telegramUserId,
             ExpenseReportInteractionState::FLOW,
             $step,

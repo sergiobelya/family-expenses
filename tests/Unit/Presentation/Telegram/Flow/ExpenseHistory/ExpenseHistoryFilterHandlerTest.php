@@ -11,8 +11,8 @@ use App\Core\Application\Currency;
 use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
@@ -436,7 +436,7 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
 
     private function createStateRepository(ExpenseHistoryFilterTestRedisClient $redis): ExpenseHistoryInteractionStateRepository
     {
-        return new ExpenseHistoryInteractionStateRepository(new UserInteractionStateRepository($redis));
+        return new ExpenseHistoryInteractionStateRepository(new RedisUserInteractionStateRepository($redis));
     }
 
     private function callbackUpdate(int $messageId = 501): TelegramUpdate

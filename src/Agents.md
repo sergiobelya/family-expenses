@@ -40,7 +40,7 @@ Code is organized by Bounded Contexts in `src/`:
 - When a domain event from one bounded context requires modifying an entity in another context, place the event handler in the context that owns the entity being modified. The handler should use its own context's repositories, not import repositories from the publishing context. This aligns with the DDD Event Carrier pattern — the publishing context does not know who listens to its events.
 
 ## 3. Doctrine Persistence & Mappings
-- **XML mappings only:** All Doctrine metadata is defined in `src/{Context}/Infrastructure/Persistence/Doctrine/Mapping/*.orm.xml` or `src/Core/Infrastructure/Persistence/Doctrine/Mapping/*.orm.xml`.
+- **XML mappings only:** All Doctrine metadata is defined in `src/{Context}/Infrastructure/Persistence/Doctrine/Mapping/*.orm.xml`, `src/Core/Infrastructure/Persistence/Doctrine/Mapping/*.orm.xml`, or `src/Presentation/Telegram/Infrastructure/Persistence/Doctrine/Mapping/*.orm.xml` for Telegram-owned technical state.
 - **No ORM attributes/annotations** in `Domain/Entity` classes.
 - Database constraints (unique indexes, foreign keys, check constraints) are authoritative.
 

@@ -3,21 +3,24 @@
 namespace App\Reporting\Application\Message;
 
 use App\Core\Application\Message\AsyncCommandHandlerInterface;
+use App\Reporting\Application\Settings\ExpenseReportFamilySettings;
 use App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface;
-use App\Reporting\Application\Session\ExpenseReportAggregateSerializer;
-use App\Reporting\Application\Session\ExpenseReportGenerationOutcome;
-use App\Reporting\Application\Session\ExpenseReportGenerationStatus;
-use App\Reporting\Application\Session\ExpenseReportSessionRepositoryInterface;
 use App\Reporting\Application\Service\ExpenseReportGenerationProcessorInterface;
+use App\Reporting\Domain\Entity\ExpenseReport;
+use App\Reporting\Domain\Repository\ExpenseReportRepositoryInterface;
+use App\Reporting\Domain\ValueObject\ExpenseReportFailureReason;
+use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
+use App\Reporting\Domain\Calculation\ExpenseReportCalculationResult;
+use Psr\Clock\ClockInterface;
 use InvalidArgumentException;
 
 final readonly class GenerateExpenseReportHandler implements AsyncCommandHandlerInterface
 {
     public function __construct(
-        private ExpenseReportSessionRepositoryInterface $sessions,
+        private ExpenseReportRepositoryInterface $reports,
         private ExpenseReportFamilySettingsProviderInterface $familySettings,
         private ExpenseReportGenerationProcessorInterface $processor,
-        private ExpenseReportAggregateSerializer $aggregateSerializer,
+        private ClockInterface $clock,
     ) {}
 
     #[\Override]
@@ -34,59 +37,30 @@ final readonly class GenerateExpenseReportHandler implements AsyncCommandHandler
     public function prepare(array $payload, string $idempotencyKey): array
     {
         $message = GenerateExpenseReportMessage::fromPayload($payload);
-        $session = $this->sessions->find(
-            $message->sessionId,
-            $message->familyId,
-            $message->requestedByUserId,
-            $message->privateChatId,
-        );
-        if ($session === null) {
-            $outcome = new ExpenseReportGenerationOutcome(ExpenseReportGenerationStatus::SESSION_EXPIRED);
+        if ($message->idempotencyKey() !== $idempotencyKey) {
+            throw new InvalidArgumentException('Expense report idempotency key does not match the command.');
+        }
 
-            return $this->prepared($message, null, $outcome);
-        }
-        if ($session->revision !== $message->sessionRevision) {
-            return $this->prepared(
-                $message,
-                null,
-                new ExpenseReportGenerationOutcome(ExpenseReportGenerationStatus::SESSION_CHANGED),
-            );
-        }
-        if ($session->generationKey !== null && $session->generationKey !== $idempotencyKey) {
-            return $this->prepared(
-                $message,
-                null,
-                new ExpenseReportGenerationOutcome(ExpenseReportGenerationStatus::SESSION_CHANGED),
-            );
+        $report = $this->reports->find($message->familyId, $message->requestedByUserId, $message->reportId);
+        if (
+            $report === null
+            || $report->getStatus() !== ExpenseReportStatus::GENERATING
+            || $report->getRevision() !== $message->generationRevision
+        ) {
+            return $this->prepared($message, ExpenseReportProcessingStatus::SESSION_CHANGED);
         }
 
         $settings = $this->familySettings->findForUser($message->familyId, $message->requestedByUserId);
         if ($settings === null) {
-            return $this->prepared(
-                $message,
-                null,
-                new ExpenseReportGenerationOutcome(ExpenseReportGenerationStatus::ACCESS_REVOKED),
-            );
+            return $this->prepared($message, ExpenseReportProcessingStatus::ACCESS_REVOKED);
         }
-        if (!$settings->reportingCurrency->equals($session->reportingCurrency)) {
-            return $this->prepared(
-                $message,
-                $settings->providerId,
-                new ExpenseReportGenerationOutcome(ExpenseReportGenerationStatus::SETTINGS_CHANGED),
-                (string) $settings->reportingCurrency,
-                (string) $settings->timezone,
-            );
+        if (!$this->settingsMatch($settings, $report)) {
+            return $this->prepared($message, ExpenseReportProcessingStatus::SETTINGS_CHANGED);
         }
 
-        $outcome = $this->processor->generate($session, $settings->providerId, $settings->timezone);
+        $outcome = $this->processor->generate($report->generationSnapshot());
 
-        return $this->prepared(
-            $message,
-            $settings->providerId,
-            $outcome,
-            (string) $settings->reportingCurrency,
-            (string) $settings->timezone,
-        );
+        return $this->prepared($message, $outcome->status, $outcome->calculationResult, $outcome->unavailableCurrencies);
     }
 
     /**
@@ -102,63 +76,86 @@ final readonly class GenerateExpenseReportHandler implements AsyncCommandHandler
             throw new InvalidArgumentException('Invalid prepared expense report command data.');
         }
         $message = GenerateExpenseReportMessage::fromPayload($request);
-        $outcome = ExpenseReportGenerationOutcome::fromPayload($outcomePayload, $this->aggregateSerializer);
-        $session = $this->sessions->find(
-            $message->sessionId,
-            $message->familyId,
-            $message->requestedByUserId,
-            $message->privateChatId,
-        );
-        if ($session === null) {
-            return $this->statusOutcome(ExpenseReportGenerationStatus::SESSION_EXPIRED, $outcome);
+        $statusValue = $outcomePayload['status'] ?? null;
+        $unavailable = $outcomePayload['unavailable_currencies'] ?? null;
+        $status = is_string($statusValue) ? ExpenseReportProcessingStatus::tryFrom($statusValue) : null;
+        $calculationResult = $preparedData['calculation_result'] ?? null;
+        if (
+            $status === null
+            || !is_array($unavailable)
+            || ($calculationResult !== null && !$calculationResult instanceof ExpenseReportCalculationResult)
+        ) {
+            throw new InvalidArgumentException('Invalid prepared expense report outcome.');
         }
-        if ($session->revision !== $message->sessionRevision || ($session->generationKey !== null && $session->generationKey !== $idempotencyKey)) {
-            return $this->statusOutcome(ExpenseReportGenerationStatus::SESSION_CHANGED, $outcome);
+
+        $report = $this->reports->find($message->familyId, $message->requestedByUserId, $message->reportId);
+        if (
+            $report === null
+            || $report->getStatus() !== ExpenseReportStatus::GENERATING
+            || $report->getRevision() !== $message->generationRevision
+            || $message->idempotencyKey() !== $idempotencyKey
+        ) {
+            return ['status' => ExpenseReportProcessingStatus::SESSION_CHANGED->value, 'unavailable_currencies' => []];
+        }
+        if (
+            $status === ExpenseReportProcessingStatus::SESSION_EXPIRED
+            || $status === ExpenseReportProcessingStatus::SESSION_CHANGED
+        ) {
+            return ['status' => $status->value, 'unavailable_currencies' => []];
         }
 
         $settings = $this->familySettings->findForUser($message->familyId, $message->requestedByUserId);
         if ($settings === null) {
-            return $this->statusOutcome(ExpenseReportGenerationStatus::ACCESS_REVOKED, $outcome);
-        }
-        if (
-            !$settings->reportingCurrency->equals($session->reportingCurrency)
-            || (array_key_exists('provider_id', $preparedData) && $settings->providerId !== $preparedData['provider_id'])
-            || (array_key_exists('timezone', $preparedData) && $preparedData['timezone'] !== null && (string) $settings->timezone !== $preparedData['timezone'])
-        ) {
-            return $this->statusOutcome(ExpenseReportGenerationStatus::SETTINGS_CHANGED, $outcome);
+            $status = ExpenseReportProcessingStatus::ACCESS_REVOKED;
+            $report->markFailed(ExpenseReportFailureReason::ACCESS_REVOKED, $this->clock->now());
+        } elseif (!$this->settingsMatch($settings, $report)) {
+            $status = ExpenseReportProcessingStatus::SETTINGS_CHANGED;
+            $report->returnToDraft($this->clock->now());
+        } elseif ($status === ExpenseReportProcessingStatus::GENERATED) {
+            $report->markGenerated(
+                $calculationResult ?? throw new InvalidArgumentException('Missing report calculation result.'),
+                $this->clock->now(),
+            );
+        } elseif ($status === ExpenseReportProcessingStatus::RATE_UNAVAILABLE) {
+            $report->returnToDraft($this->clock->now());
         }
 
-        return $outcome->toPayload($this->aggregateSerializer);
+        if (!$this->reports->save($report, $message->generationRevision)) {
+            return ['status' => ExpenseReportProcessingStatus::SESSION_CHANGED->value, 'unavailable_currencies' => []];
+        }
+
+        return ['status' => $status->value, 'unavailable_currencies' => $unavailable];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param list<\App\Core\Domain\ValueObject\CurrencyCode> $unavailableCurrencies
+     * @return array<string, mixed>
+     */
     private function prepared(
         GenerateExpenseReportMessage $message,
-        ?string $providerId,
-        ExpenseReportGenerationOutcome $outcome,
-        ?string $reportingCurrency = null,
-        ?string $timezone = null,
+        ExpenseReportProcessingStatus $status,
+        ?ExpenseReportCalculationResult $calculationResult = null,
+        array $unavailableCurrencies = [],
     ): array {
-        $outcome = $outcome->withRateContext($providerId, $timezone);
-
         return [
             'request' => $message->toPayload(),
-            'provider_id' => $providerId,
-            'reporting_currency' => $reportingCurrency,
-            'timezone' => $timezone,
-            'outcome' => $outcome->toPayload($this->aggregateSerializer),
+            'calculation_result' => $calculationResult,
+            'outcome' => [
+                'status' => $status->value,
+                'unavailable_currencies' => array_map(
+                    static fn($currency): string => (string) $currency,
+                    $unavailableCurrencies,
+                ),
+            ],
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function statusOutcome(
-        ExpenseReportGenerationStatus $status,
-        ExpenseReportGenerationOutcome $previousOutcome,
-    ): array {
-        return (new ExpenseReportGenerationOutcome(
-            $status,
-            providerId: $previousOutcome->providerId,
-            timezone: $previousOutcome->timezone,
-        ))->toPayload($this->aggregateSerializer);
+    private function settingsMatch(ExpenseReportFamilySettings $current, ExpenseReport $report): bool
+    {
+        $snapshot = $report->getSettings();
+
+        return $current->reportingCurrency->equals($snapshot->reportingCurrency)
+            && (string) $current->timezone === (string) $snapshot->timezone
+            && $current->providerId === $snapshot->rateProviderId;
     }
 }

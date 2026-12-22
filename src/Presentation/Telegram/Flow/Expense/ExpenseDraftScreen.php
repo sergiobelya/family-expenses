@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Draft\ExpenseDraft;

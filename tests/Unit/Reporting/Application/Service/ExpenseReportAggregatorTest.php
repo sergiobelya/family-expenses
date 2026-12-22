@@ -13,9 +13,11 @@ use App\Reporting\Application\Query\AggregateExpenseReportQuery;
 use App\Reporting\Application\Projection\ExpenseReportAllocation;
 use App\Reporting\Application\Projection\ExpenseReportAppliedConversion;
 use App\Reporting\Application\Projection\ExpenseReportReadExpense;
+use App\Reporting\Application\Result\ExpenseReportAggregateMapper;
 use App\Reporting\Application\Service\ExpenseReportAggregator;
-use App\Reporting\Application\Service\ExpenseReportCategoryAllocator;
-use App\Reporting\Application\Service\ExpenseReportTimeBucketFactory;
+use App\Reporting\Domain\Service\ExpenseReportCalculator;
+use App\Reporting\Domain\Service\ExpenseReportCategoryAllocator;
+use App\Reporting\Domain\Service\ExpenseReportTimeBucketFactory;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use DateTimeImmutable;
@@ -345,9 +347,9 @@ final class ExpenseReportAggregatorTest extends TestCase
 
     private function aggregator(): ExpenseReportAggregator
     {
-        return new ExpenseReportAggregator(
+        return new ExpenseReportAggregator(new ExpenseReportCalculator(
             new ExpenseReportCategoryAllocator(),
             new ExpenseReportTimeBucketFactory(),
-        );
+        ), new ExpenseReportAggregateMapper());
     }
 }

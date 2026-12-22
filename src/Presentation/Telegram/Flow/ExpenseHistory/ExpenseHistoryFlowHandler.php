@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Application\Pagination\StalePaginationCursorException;
 use App\Core\Domain\ValueObject\ExpenseId;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;

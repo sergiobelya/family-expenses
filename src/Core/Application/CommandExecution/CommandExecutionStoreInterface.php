@@ -39,7 +39,12 @@ interface CommandExecutionStoreInterface
     /**
      * @return list<CommandExecution>
      */
-    public function findUndeliveredForCommandAndChat(string $commandType, int $chatId, int $limit = 100): array;
+    public function findUndeliveredForCommandAndUserAndFamily(
+        string $commandType,
+        string $userId,
+        string $familyId,
+        int $limit = 100,
+    ): array;
 
     public function markDelivered(string $idempotencyKey, ?DateTimeImmutable $now = null): void;
 

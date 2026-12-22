@@ -2,26 +2,25 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
-use App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface;
-use App\Reporting\Application\Session\ExpenseReportSession;
-use App\Reporting\Application\Session\ExpenseReportSessionService;
+use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandlerInterface
+final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandlerInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private ExpenseReportSessionService $sessions,
+        private ExpenseReportServiceInterface $reports,
+        private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportCallbackData $callbackData,
-        private ExpenseReportSettingsFlow $settingsFlow,
-        private ExpenseReportRateChoiceFlow $rateChoiceFlow,
-        private ExpenseReportResultFlow $resultFlow,
+        private ExpenseReportSettingsFlowInterface $settingsFlow,
+        private ExpenseReportRateChoiceFlowInterface $rateChoiceFlow,
+        private ExpenseReportResultFlowInterface $resultFlow,
         private ExpenseReportOutcomeDeliveryInterface $outcomeDelivery,
         private TranslatorInterface $translator,
     ) {}
@@ -58,7 +57,7 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
             return;
         }
         if ($update->text === '/reports' || $update->text === $this->trans('main_menu.reports', $context)) {
-            if ($this->outcomeDelivery->deliverPendingForChat($context->chatId)) {
+            if ($this->outcomeDelivery->deliverPendingForUser($context)) {
                 return;
             }
             $this->settingsFlow->start($context);
@@ -80,18 +79,18 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
 
             return;
         }
-        $session = $this->sessions->find(
+        $report = $this->reports->find(
             $callback->sessionId,
             $context->activeFamily->familyId,
             $context->user->getId(),
-            $context->chatId,
         );
-        if ($session === null) {
+        if ($report === null) {
             $this->answerStale($update, $context);
             $this->telegramClient->sendMessage($context->chatId, $this->trans('expense.report.expired', $context));
 
             return;
         }
+        $session = $this->presenter->present($report, $context);
         if ($session->revision !== $callback->revision) {
             $this->answerStale($update, $context);
             $this->renderCurrent($context, $session, $userState, $update->callbackMessageId);
@@ -157,17 +156,21 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
         if ($state === null || $sessionId === null || $update->text === null) {
             return;
         }
-        $session = $this->sessions->find(
+        $report = $this->reports->find(
             $sessionId,
             $context->activeFamily->familyId,
             $context->user->getId(),
-            $context->chatId,
         );
-        if ($session === null) {
+        if ($report === null) {
             $this->telegramClient->sendMessage($context->chatId, $this->trans('expense.report.expired', $context));
 
             return;
         }
+        $session = $this->presenter->present(
+            $report,
+            $context,
+            ($state->data['time_grouping_explicit'] ?? false) === true,
+        );
         if ($state->step === ExpenseReportInteractionState::AWAIT_MANUAL_RATE) {
             $this->rateChoiceFlow->handleText($update->text, $context, $session, $state);
 
@@ -208,6 +211,7 @@ final readonly class ExpenseReportFlowHandler implements FamilyContextFlowHandle
             );
         }
     }
+
 
     private function trans(string $key, TelegramUserContext $context): string
     {

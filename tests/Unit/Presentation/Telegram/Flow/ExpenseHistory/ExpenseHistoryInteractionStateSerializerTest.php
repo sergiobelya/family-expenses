@@ -6,7 +6,7 @@ use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryView;

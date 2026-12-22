@@ -12,9 +12,9 @@ use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
 use App\Core\Domain\Exception\NotFamilyMemberException;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Result\ExpenseAllocationView;
 use App\Expense\Application\Result\ExpenseDetails;
@@ -121,7 +121,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn(['result' => ['message_id' => 502]]);
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
         $renderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
 
         $renderer->render($context, null, $filters, null);
@@ -1195,7 +1195,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         $context = $this->createContext();
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
 
         $firstPage = new PaginationPage([$this->createItem()], 1, 8, false, true, null, 'next-token', null);
         $secondPage = new PaginationPage(
@@ -1484,7 +1484,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
 
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
         $translator = $this->createTranslator();
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $editedCards = [];
@@ -1705,7 +1705,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             },
         ))->willReturn($details);
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(502);
         $detailsPresenter = new ExpenseDetailsPresenter(
@@ -2206,7 +2206,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         ?ExpenseHistoryFilterHandlerInterface $filterHandler = null,
         ?ExpenseEditHandlerInterface $editHandler = null,
     ): ExpenseHistoryFlowHandler {
-        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
         $translator = $this->createTranslator();
         $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
         $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
@@ -2253,7 +2253,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         ExpenseHistoryTestRedisClient $redis,
         ?LoggerInterface $logger = null,
     ): ExpenseEditHandler {
-        $states = new HistoryStateRepository(new UserInteractionStateRepository($redis));
+        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
         $translator = $this->createTranslator();
         $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
         $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);

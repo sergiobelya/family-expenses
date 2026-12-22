@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Telegram;
 
-use App\Core\Infrastructure\Persistence\Doctrine\Entity\TelegramUpdateInbox;
-use App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository;
+use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore;
+use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\Entity\TelegramUpdateInbox;
 use App\Presentation\Telegram\TelegramPollingState;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
 use DateTimeImmutable;
@@ -17,7 +17,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
 {
     private EntityManagerInterface $entityManager;
 
-    private TelegramUpdateInboxRepository $repository;
+    private DoctrineTelegramUpdateInboxStore $store;
 
     #[\Override]
     protected function setUp(): void
@@ -30,7 +30,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         }
 
         $this->entityManager = $entityManager;
-        $this->repository = new TelegramUpdateInboxRepository($entityManager);
+        $this->store = new DoctrineTelegramUpdateInboxStore($entityManager);
     }
 
     public function testLatestReceivedUpdateUsesTimestampThenIdentifierRegardlessOfProcessingState(): void
@@ -48,16 +48,31 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         $this->entityManager->persist($sameTimestampHigherIdentifier);
         $this->entityManager->flush();
 
-        $latestUpdate = $this->repository->getLatestReceivedUpdate();
+        $latestUpdate = $this->store->getLatestReceivedUpdate();
 
         self::assertNotNull($latestUpdate);
-        self::assertSame(19, $latestUpdate->getUpdateId());
+        self::assertSame(19, $latestUpdate->updateId);
         self::assertSame(
             19,
-            (new TelegramPollingState($latestUpdate->getUpdateId(), $latestUpdate->getReceivedAt()))->nextOffset(
+            (new TelegramPollingState($latestUpdate->updateId, $latestUpdate->receivedAt))->nextOffset(
                 new DateTimeImmutable('2026-12-02 00:00:00', new DateTimeZone('UTC')),
             ),
         );
+    }
+
+    public function testStoreReturnsProcessingStateWithoutExposingDoctrineEntity(): void
+    {
+        self::assertTrue($this->store->recordIfUnprocessed(123));
+
+        $latestUpdate = $this->store->getLatestReceivedUpdate();
+        self::assertNotNull($latestUpdate);
+        self::assertSame(123, $latestUpdate->updateId);
+        self::assertNull($latestUpdate->processedAt);
+
+        $this->store->markProcessed(123);
+
+        self::assertFalse($this->store->recordIfUnprocessed(123));
+        self::assertNotNull($this->store->getLatestReceivedUpdate()?->processedAt);
     }
 
     private function processedUpdate(int $updateId, string $receivedAt): TelegramUpdateInbox

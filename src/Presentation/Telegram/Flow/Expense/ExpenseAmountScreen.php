@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Application\Currency;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Domain\Entity\ExpenseStore;

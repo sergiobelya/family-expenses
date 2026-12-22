@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 final readonly class ExpenseReportInteractionState
@@ -54,7 +54,7 @@ final readonly class ExpenseReportInteractionState
 
     public function sessionId(): ?string
     {
-        $sessionId = $this->data['session_id'] ?? null;
+        $sessionId = $this->data['report_id'] ?? $this->data['session_id'] ?? null;
 
         return is_string($sessionId) ? $sessionId : null;
     }

@@ -3,30 +3,29 @@
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Reporting\Application\Session\ExpenseReportSession;
-use App\Reporting\Application\Session\ExpenseReportSessionService;
+use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ExpenseReportSettingsFlow
+final readonly class ExpenseReportSettingsFlow implements ExpenseReportSettingsFlowInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private ExpenseReportSessionService $sessions,
+        private ExpenseReportServiceInterface $reports,
+        private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportPeriodParser $periodParser,
         private ExpenseReportMonthPicker $monthPicker,
         private ExpenseReportRateRequirementsFinder $requirementsFinder,
         private ExpenseReportScreen $screen,
-        private UserInteractionStateRepository $interactionStates,
         private TranslatorInterface $translator,
     ) {}
 
+    #[\Override]
     public function start(TelegramFamilyMemberContext $context): void
     {
         if ($context->chatId !== $context->telegramUserId) {
@@ -39,19 +38,30 @@ final readonly class ExpenseReportSettingsFlow
         }
 
         $period = $this->periodParser->currentMonth(Timezone::fromString($context->activeFamily->timezone));
-        $session = $this->sessions->create(
+        $report = $this->reports->create(
             $context->activeFamily->familyId,
             $context->user->getId(),
-            $context->chatId,
             $period->start,
             $period->end,
             ReportTimeGrouping::DAY,
-            familyName: $context->activeFamily->name,
-            language: $context->language,
         );
+        $session = $this->presenter->present($report, $context, false);
         $this->render($context, $session, null);
     }
 
+    #[\Override]
+    public function startFrom(TelegramFamilyMemberContext $context, ExpenseReportSession $source): void
+    {
+        $report = $this->reports->createFrom(
+            \App\Reporting\Domain\ValueObject\ExpenseReportId::fromString($source->id),
+            $source->familyId,
+            $context->user->getId(),
+            $source->revision,
+        );
+        $this->render($context, $this->presenter->present($report, $context, true), null);
+    }
+
+    #[\Override]
     public function handleCallback(
         string $action,
         ?string $value,
@@ -63,7 +73,7 @@ final readonly class ExpenseReportSettingsFlow
         switch ($action) {
             case 't':
                 $period = $this->periodParser->currentMonth(Timezone::fromString($context->activeFamily->timezone));
-                $this->render($context, $this->update($session, $period->start, $period->end), $messageId);
+                $this->render($context, $this->update($context, $session, $period->start, $period->end), $messageId);
 
                 return true;
             case 'mo':
@@ -107,7 +117,7 @@ final readonly class ExpenseReportSettingsFlow
                     $userState,
                 );
                 if ($period !== null) {
-                    $this->render($context, $this->update($session, $period->start, $period->end), $messageId);
+                    $this->render($context, $this->update($context, $session, $period->start, $period->end), $messageId);
                 }
 
                 return true;
@@ -130,6 +140,7 @@ final readonly class ExpenseReportSettingsFlow
         return false;
     }
 
+    #[\Override]
     public function handleText(
         string $text,
         TelegramFamilyMemberContext $context,
@@ -156,11 +167,12 @@ final readonly class ExpenseReportSettingsFlow
 
         $this->render(
             $context,
-            $this->update($session, $period->start, $period->end),
+            $this->update($context, $session, $period->start, $period->end),
             $state->messageId(),
         );
     }
 
+    #[\Override]
     public function render(
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
@@ -175,7 +187,7 @@ final readonly class ExpenseReportSettingsFlow
             $session->periodStart->format('Y-m-d') === $currentMonth->start->format('Y-m-d')
                 && $session->periodEnd->format('Y-m-d') === $currentMonth->end->format('Y-m-d'),
         );
-        $this->saveState($context, ExpenseReportInteractionState::SETTINGS, $session, $messageId);
+        $this->presenter->saveInteraction($context, $session, ExpenseReportInteractionState::SETTINGS, $messageId);
 
         return $messageId;
     }
@@ -193,6 +205,7 @@ final readonly class ExpenseReportSettingsFlow
             return;
         }
         $this->render($context, $this->update(
+            $context,
             $session,
             $session->periodStart,
             $session->periodEnd,
@@ -208,6 +221,7 @@ final readonly class ExpenseReportSettingsFlow
         bool $toggleStore,
     ): void {
         $this->render($context, $this->update(
+            $context,
             $session,
             $session->periodStart,
             $session->periodEnd,
@@ -218,6 +232,7 @@ final readonly class ExpenseReportSettingsFlow
 
 
     private function update(
+        TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
@@ -226,17 +241,20 @@ final readonly class ExpenseReportSettingsFlow
         ?bool $groupByCategory = null,
         ?bool $timeGroupingExplicit = null,
     ): ExpenseReportSession {
-        return $this->sessions->updateSettings(
+        $report = $this->reports->updateSettings(
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
-            $session->privateChatId,
             $session->revision,
             $periodStart,
             $periodEnd,
             $timeGrouping ?? $session->timeGrouping,
             $groupByStore ?? $session->groupByStore,
             $groupByCategory ?? $session->groupByCategory,
+        );
+        return $this->presenter->present(
+            $report,
+            $context,
             $timeGroupingExplicit ?? $session->timeGroupingExplicit,
         );
     }
@@ -249,16 +267,7 @@ final readonly class ExpenseReportSettingsFlow
         int $messageId,
         array $extraData = [],
     ): void {
-        $this->interactionStates->set(new UserInteractionState(
-            $context->telegramUserId,
-            ExpenseReportInteractionState::FLOW,
-            $step,
-            array_merge([
-                'session_id' => $session->id,
-                'chat_id' => $context->chatId,
-                'message_id' => $messageId,
-            ], $extraData),
-        ));
+        $this->presenter->saveInteraction($context, $session, $step, $messageId, $extraData);
     }
 
     private function trans(string $key, TelegramFamilyMemberContext $context): string

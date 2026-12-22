@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\PrepareExpenseSaveAttemptCommand;
 use LogicException;

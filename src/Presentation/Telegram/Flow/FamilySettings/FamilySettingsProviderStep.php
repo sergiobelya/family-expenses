@@ -2,8 +2,8 @@
 
 namespace App\Presentation\Telegram\Flow\FamilySettings;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Family\Application\Command\UpdateFamilySettingsCommand;
 use App\Presentation\Telegram\CallbackActions;

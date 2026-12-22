@@ -2,15 +2,10 @@
 
 namespace App\Reporting\Application\Service;
 
-use App\Core\Domain\ValueObject\Timezone;
-use App\Reporting\Application\Session\ExpenseReportGenerationOutcome;
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Reporting\Application\Message\ExpenseReportProcessingOutcome;
+use App\Reporting\Domain\Entity\ExpenseReportGenerationSnapshot;
 
 interface ExpenseReportGenerationProcessorInterface
 {
-    public function generate(
-        ExpenseReportSession $session,
-        ?string $providerId,
-        Timezone $timezone,
-    ): ExpenseReportGenerationOutcome;
+    public function generate(ExpenseReportGenerationSnapshot $snapshot): ExpenseReportProcessingOutcome;
 }

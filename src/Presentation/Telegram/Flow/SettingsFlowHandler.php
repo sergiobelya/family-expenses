@@ -2,9 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Expense\Application\ExpenseDraftService;
 use App\Identity\Application\Command\ChangeUserLanguageCommand;
 use App\Presentation\Telegram\CallbackActions;
@@ -23,7 +23,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private TranslatorInterface $translator,
         private LocaleAwareInterface $localeAwareTranslator,
         private SettingsMenuRenderer $settingsMenuRenderer,

@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\Command\EditExpenseCommand;
 use App\Expense\Domain\Exception\CategoryNotFoundException;

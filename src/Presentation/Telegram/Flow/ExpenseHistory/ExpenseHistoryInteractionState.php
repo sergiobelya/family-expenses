@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Result\ExpenseHistoryItem;
 

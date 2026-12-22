@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Expense\Application\ExpenseDraftService;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Catalog\StoreEntryScreen;
@@ -13,7 +13,7 @@ final readonly class ExpenseStoreCreationHandoff
     public function __construct(
         private ExpenseDraftService $draftService,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private StoreEntryScreen $storeEntryScreen,
         private TranslatorInterface $translator,
     ) {}

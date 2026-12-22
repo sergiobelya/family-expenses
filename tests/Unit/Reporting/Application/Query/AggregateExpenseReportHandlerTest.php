@@ -11,8 +11,10 @@ use App\Reporting\Application\Query\AggregateExpenseReportHandler;
 use App\Reporting\Application\Query\AggregateExpenseReportQuery;
 use App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface;
 use App\Reporting\Application\Service\ExpenseReportAggregator;
-use App\Reporting\Application\Service\ExpenseReportCategoryAllocator;
-use App\Reporting\Application\Service\ExpenseReportTimeBucketFactory;
+use App\Reporting\Application\Result\ExpenseReportAggregateMapper;
+use App\Reporting\Domain\Service\ExpenseReportCalculator;
+use App\Reporting\Domain\Service\ExpenseReportCategoryAllocator;
+use App\Reporting\Domain\Service\ExpenseReportTimeBucketFactory;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -72,7 +74,10 @@ final class AggregateExpenseReportHandlerTest extends TestCase
     ): AggregateExpenseReportHandler {
         return new AggregateExpenseReportHandler(
             $readRepository,
-            new ExpenseReportAggregator(new ExpenseReportCategoryAllocator(), new ExpenseReportTimeBucketFactory()),
+            new ExpenseReportAggregator(new ExpenseReportCalculator(
+                new ExpenseReportCategoryAllocator(),
+                new ExpenseReportTimeBucketFactory(),
+            ), new ExpenseReportAggregateMapper()),
             $membership,
         );
     }

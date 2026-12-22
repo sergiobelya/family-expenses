@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Catalog\Application\Query\GetStoreQuery;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Catalog\Domain\Entity\Store;

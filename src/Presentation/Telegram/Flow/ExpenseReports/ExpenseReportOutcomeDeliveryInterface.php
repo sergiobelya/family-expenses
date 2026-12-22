@@ -2,11 +2,11 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 interface ExpenseReportOutcomeDeliveryInterface
 {
-    public function deliverPendingForChat(int $chatId): bool;
+    public function deliverPendingForUser(TelegramFamilyMemberContext $context): bool;
 
     public function deliverCurrent(ExpenseReportSession $session): bool;
 }

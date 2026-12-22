@@ -12,12 +12,13 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCallbackData;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultPaginator;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultScreen;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultTextBuilder;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportGenerationStage;
 use App\Reporting\Application\Result\ExpenseReportAggregate;
 use App\Reporting\Application\Result\ExpenseReportRateDetail;
 use App\Reporting\Application\Result\ExpenseReportRateRequirements;
 use App\Reporting\Application\Projection\ExpenseReportRateRequirement;
 use App\Reporting\Application\Result\ExpenseReportRow;
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSession;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
@@ -74,12 +75,13 @@ final class ExpenseReportResultScreenTest extends TestCase
             false,
             3,
             [],
-            null,
-            0,
             $aggregate,
-            new DateTimeImmutable('2026-12-15T00:00:00+00:00'),
+            false,
             familyName: '<Family>',
             language: 'en',
+            generationStage: null,
+            progressMessageId: null,
+            unavailableCurrencies: [],
         );
         $sentText = null;
         $keyboard = null;
@@ -129,11 +131,13 @@ final class ExpenseReportResultScreenTest extends TestCase
             false,
             0,
             [],
-            'report:progress',
-            0,
             null,
-            new DateTimeImmutable('2026-12-15T00:00:00+00:00'),
-            generationStage: \App\Reporting\Application\Session\ExpenseReportGenerationStage::GENERATING,
+            false,
+            'Family',
+            'en',
+            generationStage: ExpenseReportGenerationStage::GENERATING,
+            progressMessageId: null,
+            unavailableCurrencies: [],
         );
         $text = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -191,11 +195,13 @@ final class ExpenseReportResultScreenTest extends TestCase
             false,
             2,
             [],
-            null,
-            0,
             $aggregate,
-            new DateTimeImmutable('2026-12-15T00:00:00+00:00'),
+            false,
+            'Family',
             language: 'en',
+            generationStage: null,
+            progressMessageId: null,
+            unavailableCurrencies: [],
         );
         $cards = [];
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -246,11 +252,13 @@ final class ExpenseReportResultScreenTest extends TestCase
             false,
             1,
             [],
-            'report:unavailable',
-            0,
             null,
-            new DateTimeImmutable('2026-12-15T00:00:00+00:00'),
+            false,
+            'Family',
             language: 'en',
+            generationStage: null,
+            progressMessageId: null,
+            unavailableCurrencies: ['EUR'],
         );
         $keyboard = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);

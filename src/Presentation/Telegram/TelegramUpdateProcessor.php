@@ -2,16 +2,16 @@
 
 namespace App\Presentation\Telegram;
 
-use App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use InvalidArgumentException;
 
 readonly class TelegramUpdateProcessor
 {
     public function __construct(
         private TelegramUpdateRouter $updateRouter,
-        private TelegramUpdateInboxRepository $inboxRepository,
+        private TelegramUpdateInboxStoreInterface $inboxStore,
     ) {}
 
     public function process(TelegramUpdate $update): bool
@@ -20,13 +20,12 @@ readonly class TelegramUpdateProcessor
             throw new InvalidArgumentException('Telegram update must have a positive update_id.');
         }
 
-        $inboxRecord = $this->inboxRepository->recordIfUnprocessed($update->updateId);
-        if ($inboxRecord === null) {
+        if (!$this->inboxStore->recordIfUnprocessed($update->updateId)) {
             return false;
         }
 
         $this->updateRouter->route($update);
-        $this->inboxRepository->markProcessed($inboxRecord);
+        $this->inboxStore->markProcessed($update->updateId);
 
         return true;
     }

@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -24,7 +24,7 @@ readonly class TelegramUpdateRouter
      */
     public function __construct(
         private TelegramUserContextResolver $contextResolver,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private MainMenuKeyboard $mainMenuKeyboard,
         private TelegramApiClientInterface $telegramClient,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,

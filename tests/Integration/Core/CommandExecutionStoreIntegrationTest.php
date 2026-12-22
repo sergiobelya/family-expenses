@@ -14,7 +14,7 @@ use Symfony\Component\Uid\Uuid;
 
 final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTestCase
 {
-    public function testReportOutcomeIsNotHiddenByMoreThanOneHundredOtherCommands(): void
+    public function testReportOutcomeIsNotHiddenByOtherCommandsOrFamilies(): void
     {
         $connection = $this->database()->connection();
         $firstCompletedAt = new DateTimeImmutable('2026-12-01T00:00:00+00:00');
@@ -22,22 +22,31 @@ final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTe
         for ($index = 0; $index < 101; ++$index) {
             $this->insertCompletedExecution(
                 ResolveExchangeRateMessage::TYPE,
-                ['private_chat_id' => 123456],
+                ['requested_by_user_id' => 'user-target', 'family_id' => 'family-target'],
                 'rate-' . $index,
                 $firstCompletedAt->modify(sprintf('+%d seconds', $index)),
             );
         }
 
+        for ($index = 0; $index < 101; ++$index) {
+            $this->insertCompletedExecution(
+                GenerateExpenseReportMessage::TYPE,
+                ['requested_by_user_id' => 'user-target', 'family_id' => 'family-other'],
+                'report-other-family-' . $index,
+                $firstCompletedAt->modify(sprintf('+%d seconds', 101 + $index)),
+            );
+        }
+
         $this->insertCompletedExecution(
             GenerateExpenseReportMessage::TYPE,
-            ['private_chat_id' => 654321],
+            ['requested_by_user_id' => 'user-other', 'family_id' => 'family-target'],
             'report-other-chat',
             $firstCompletedAt->modify('+101 seconds'),
         );
         $reportCompletedAt = $firstCompletedAt->modify('+102 seconds');
         $this->insertCompletedExecution(
             GenerateExpenseReportMessage::TYPE,
-            ['private_chat_id' => 123456],
+            ['requested_by_user_id' => 'user-target', 'family_id' => 'family-target'],
             'report-target',
             $reportCompletedAt,
         );
@@ -49,9 +58,10 @@ final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTe
         );
         self::assertNotContains('report-target', $globallyLimitedKeys);
 
-        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndChat(
+        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndUserAndFamily(
             GenerateExpenseReportMessage::TYPE,
-            123456,
+            'user-target',
+            'family-target',
         );
 
         self::assertCount(1, $executions);

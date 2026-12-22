@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Result\ExpenseDetails;
 use App\Expense\Application\Query\GetExpenseDetailsQuery;
 use App\Expense\Domain\Exception\ExpenseNotFoundException;

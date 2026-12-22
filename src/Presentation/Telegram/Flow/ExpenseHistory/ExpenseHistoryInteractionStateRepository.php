@@ -2,12 +2,12 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 
 final readonly class ExpenseHistoryInteractionStateRepository
 {
     public function __construct(
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
     ) {}
 
     public function get(int $telegramUserId): ?ExpenseHistoryInteractionState

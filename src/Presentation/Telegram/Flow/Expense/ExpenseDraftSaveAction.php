@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Core\Domain\Exception\ErrorType;
 use App\Core\Domain\Exception\InvalidValueException;
 use App\Core\Domain\Exception\NotFamilyMemberException;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\FailExpenseSaveAttemptCommand;
 use App\Expense\Application\Draft\ExpenseDraftStatus;

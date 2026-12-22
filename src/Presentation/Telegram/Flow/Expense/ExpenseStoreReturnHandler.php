@@ -2,8 +2,8 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -15,7 +15,7 @@ final readonly class ExpenseStoreReturnHandler implements FamilyContextFlowHandl
 {
     public function __construct(
         private ExpenseStoreReturn $storeReturn,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private TelegramApiClientInterface $telegramClient,
     ) {}
 

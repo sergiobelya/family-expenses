@@ -4,9 +4,9 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraft;
@@ -86,8 +86,8 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
     private function createStateRepository(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
-    ): UserInteractionStateRepository {
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+    ): UserInteractionStateRepositoryInterface {
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::once())->method('clear')->with($context->telegramUserId);
         $stateRepository->method('get')->willReturn(null);
         $stateRepository->expects(self::once())->method('set')->with(self::callback(
@@ -107,7 +107,7 @@ final class ExpenseCategoryCreationHandoffTest extends TestCase
 
     private function categoryEntryScreen(
         TelegramApiClientInterface $telegram,
-        UserInteractionStateRepository $stateRepository,
+        UserInteractionStateRepositoryInterface $stateRepository,
     ): CategoryEntryScreen {
         $utils = new CatalogFlowUtils(
             $telegram,

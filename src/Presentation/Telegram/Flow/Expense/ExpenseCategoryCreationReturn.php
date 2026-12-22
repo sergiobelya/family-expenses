@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
 use App\Core\Domain\ValueObject\CategoryId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;

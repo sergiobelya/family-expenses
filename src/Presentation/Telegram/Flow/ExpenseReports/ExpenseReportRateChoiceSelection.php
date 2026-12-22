@@ -3,38 +3,44 @@
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Reporting\Application\Projection\ExpenseReportRateRequirement;
-use App\Reporting\Application\Session\ExpenseReportRateChoice;
-use App\Reporting\Application\Session\ExpenseReportSession;
-use App\Reporting\Application\Session\ExpenseReportSessionService;
+use App\Reporting\Application\Api\ExpenseReportServiceInterface;
+use App\Reporting\Domain\ValueObject\ExpenseReportRateChoice;
 use Throwable;
 
 final readonly class ExpenseReportRateChoiceSelection
 {
     public function __construct(
         private ExpenseReportRateRequirementsFinder $requirementsFinder,
-        private ExpenseReportSessionService $sessions,
+        private ExpenseReportServiceInterface $reports,
+        private ExpenseReportSessionPresenterInterface $presenter,
     ) {}
 
-    public function setAutomatic(ExpenseReportSession $session, ?string $currency): ?ExpenseReportSession
-    {
+    public function setAutomatic(
+        TelegramFamilyMemberContext $context,
+        ExpenseReportSession $session,
+        ?string $currency,
+    ): ?ExpenseReportSession {
         $requirement = $this->requirement($session, $currency);
         if ($requirement === null) {
             return null;
         }
 
-        return $this->sessions->setRateChoice(
+        $report = $this->reports->setRateChoice(
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
-            $session->privateChatId,
             $session->revision,
             ExpenseReportRateChoice::automatic($requirement->sourceCurrency, $session->reportingCurrency),
         );
+
+        return $this->presenter->present($report, $context, $session->timeGroupingExplicit);
     }
 
     /** @param list<string> $unavailableCurrencies */
     public function unconverted(
+        TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         ?string $currency,
         array $unavailableCurrencies,
@@ -44,18 +50,21 @@ final readonly class ExpenseReportRateChoiceSelection
             return null;
         }
 
-        return $this->sessions->setRateChoice(
+        $report = $this->reports->setRateChoice(
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
-            $session->privateChatId,
             $session->revision,
             ExpenseReportRateChoice::unconverted($requirement->sourceCurrency, $session->reportingCurrency),
         );
+
+        return $this->presenter->present($report, $context, $session->timeGroupingExplicit);
     }
 
-    public function setAutomaticForAll(ExpenseReportSession $session): ExpenseReportSession
-    {
+    public function setAutomaticForAll(
+        TelegramFamilyMemberContext $context,
+        ExpenseReportSession $session,
+    ): ExpenseReportSession {
         $choices = array_map(
             static fn(ExpenseReportRateRequirement $requirement): ExpenseReportRateChoice => ExpenseReportRateChoice::automatic(
                 $requirement->sourceCurrency,
@@ -64,14 +73,15 @@ final readonly class ExpenseReportRateChoiceSelection
             $this->requirementsFinder->find($session)->requirements,
         );
 
-        return $this->sessions->setRateChoices(
+        $report = $this->reports->setRateChoices(
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
-            $session->privateChatId,
             $session->revision,
             $choices,
         );
+
+        return $this->presenter->present($report, $context, $session->timeGroupingExplicit);
     }
 
     public function requirement(ExpenseReportSession $session, ?string $currency): ?ExpenseReportRateRequirement

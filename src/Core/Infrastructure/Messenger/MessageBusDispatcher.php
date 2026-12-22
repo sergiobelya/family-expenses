@@ -2,6 +2,7 @@
 
 namespace App\Core\Infrastructure\Messenger;
 
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\MessageBusInterface;
 
