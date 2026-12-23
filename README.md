@@ -1,5 +1,29 @@
 # Family Expenses Telegram Bot
 
+Family Expenses is a Telegram bot for tracking shared household spending. Family members can record purchases, organize them by store and category, split expenses across categories, and review or search their shared history.
+
+It also supports multi-currency expenses and reports with date ranges, grouping, exchange-rate details, and converted totals. The localized interface is available in English, Ukrainian, Polish, and Russian.
+
+### Screenshots
+
+| Choose an expense store | Choose an expense category |
+| --- | --- |
+| <img src="docs/img/expense-entry.png" alt="Store picker during expense entry" width="280"> | <img src="docs/img/expense-creation.png" alt="Expense category selection" width="280"> |
+| Choose a purchase date | Choose an exchange rate |
+| <img src="docs/img/expense-date-calendar.jpg" alt="Calendar for selecting an expense purchase date" width="280"> | <img src="docs/img/exchange-rate-choice.png" alt="Choose an automatic or manual exchange rate" width="280"> |
+| Review an expense with category split | Expense report |
+| <img src="docs/img/expense-preview.png" alt="Expense preview with two category allocations before saving" width="280"> | <img src="docs/img/report-actions.png" alt="Expense report summary and actions" width="280"> |
+
+## Project structure and architecture
+
+The application is a modular monolith organized around bounded contexts:
+
+- `src/Identity/`, `src/Family/`, `src/Catalog/`, `src/Expense/`, `src/Currency/`, and `src/Reporting/` contain the corresponding business modules.
+- Within a module, `Domain/` holds business rules and models, `Application/` contains use cases and orchestration, and `Infrastructure/` provides persistence and external-service adapters.
+- `src/Core/` contains shared value objects and technical building blocks; `src/Presentation/Telegram/` handles Telegram updates, conversations, keyboards, and message delivery.
+
+The design follows Clean Architecture and DDD, with CQRS-style commands and queries. Dependencies point inward: infrastructure implements ports owned by the inner layers, and modules communicate through application contracts, domain events, and shared identifiers. PostgreSQL stores durable business data, Redis backs temporary interaction state and caches, and RabbitMQ workers process asynchronous jobs.
+
 ## Run locally with Docker
 
 Requirements: Docker Desktop (or Docker Engine) with the Compose plugin.
