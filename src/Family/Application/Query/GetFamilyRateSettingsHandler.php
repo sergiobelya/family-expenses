@@ -23,15 +23,15 @@ final readonly class GetFamilyRateSettingsHandler
             throw NotFamilyMemberException::forFamily((string) $query->familyId, (string) $query->requestedByUserId);
         }
 
-        $family = $this->familyRepository->findById($query->familyId);
-        if ($family === null) {
+        $settings = $this->familyRepository->findExpenseWriteSettings($query->familyId);
+        if ($settings === null) {
             return null;
         }
 
         return new FamilyRateSettingsView(
-            reportingCurrency: (string) $family->getReportingCurrency(),
-            timezone: (string) $family->getTimezone(),
-            defaultExchangeRateProvider: $family->getDefaultExchangeRateProvider()?->id,
+            reportingCurrency: (string) $settings->reportingCurrency,
+            timezone: (string) $settings->timezone,
+            defaultExchangeRateProvider: $settings->exchangeRateProvider?->id,
         );
     }
 }
