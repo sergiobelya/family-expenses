@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Command\CreateInvitationCommand;
 use App\Family\Application\Command\CreateInvitationResult;
 use App\Presentation\Telegram\CallbackActions;

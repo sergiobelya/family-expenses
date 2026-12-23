@@ -2,9 +2,9 @@
 
 namespace App\Reporting\Application\Service;
 
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Reporting\Domain\Entity\ExpenseReportGenerationSnapshot;
 
 interface ExpenseReportGenerationProgressPublisherInterface
 {
-    public function generationStarted(ExpenseReportSession $session): void;
+    public function generationStarted(ExpenseReportGenerationSnapshot $snapshot): void;
 }

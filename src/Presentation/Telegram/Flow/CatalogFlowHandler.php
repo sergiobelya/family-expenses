@@ -3,8 +3,8 @@
 namespace App\Presentation\Telegram\Flow;
 
 use App\Catalog\Application\CatalogAccess;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
@@ -27,7 +27,7 @@ final readonly class CatalogFlowHandler implements FamilyContextFlowHandlerInter
         private StoreAliasScreen $aliasScreen,
         private StoreDefaultCategoryScreen $defaultCategoryScreen,
         private CatalogAccess $access,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private TelegramApiClientInterface $telegramClient,
     ) {}
 

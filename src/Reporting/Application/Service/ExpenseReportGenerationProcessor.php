@@ -10,12 +10,12 @@ use App\Currency\Application\Api\ExchangeRateResolverInterface;
 use App\Reporting\Application\Projection\ExpenseReportAppliedConversion;
 use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 use App\Reporting\Application\Projection\ExpenseReportResolvedRate;
+use App\Reporting\Application\Message\ExpenseReportProcessingOutcome;
+use App\Reporting\Application\Message\ExpenseReportProcessingStatus;
 use App\Reporting\Application\Query\AggregateExpenseReportQuery;
 use App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface;
-use App\Reporting\Application\Session\ExpenseReportGenerationOutcome;
-use App\Reporting\Application\Session\ExpenseReportGenerationStatus;
-use App\Reporting\Application\Session\ExpenseReportRateChoiceType;
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Reporting\Domain\Entity\ExpenseReportGenerationSnapshot;
+use App\Reporting\Domain\ValueObject\ExpenseReportRateChoiceType;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
@@ -31,23 +31,27 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
     ) {}
 
     #[\Override]
-    public function generate(ExpenseReportSession $session, ?string $providerId, Timezone $timezone): ExpenseReportGenerationOutcome
+    public function generate(ExpenseReportGenerationSnapshot $snapshot): ExpenseReportProcessingOutcome
     {
+        $settings = $snapshot->settings;
+        $timezone = $settings->timezone;
+        $periodStart = $this->date($settings->period->startDate, $timezone);
+        $periodEnd = $this->date($settings->period->endDate, $timezone);
         $query = new AggregateExpenseReportQuery(
-            $session->familyId,
-            $session->requestedByUserId,
-            $session->reportingCurrency,
-            $session->periodStart,
-            $session->periodEnd,
-            $session->timeGrouping,
-            $session->groupByStore,
-            $session->groupByCategory,
+            $snapshot->familyId,
+            $snapshot->requestedByUserId,
+            $settings->reportingCurrency,
+            $periodStart,
+            $periodEnd,
+            $settings->timeGrouping,
+            $settings->groupByStore,
+            $settings->groupByCategory,
         );
         $expenses = $this->readRepository->findExpenses(
-            $session->familyId,
-            $session->reportingCurrency,
-            $session->periodStart,
-            $session->periodEnd,
+            $snapshot->familyId,
+            $settings->reportingCurrency,
+            $periodStart,
+            $periodEnd,
         );
         $unavailable = [];
         $convertedExpenses = [];
@@ -57,11 +61,11 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
         $currentRates = [];
 
         foreach ($expenses as $expense) {
-            if ($expense->currency->equals($session->reportingCurrency) || $expense->appliedConversion !== null) {
+            if ($expense->currency->equals($settings->reportingCurrency) || $expense->appliedConversion !== null) {
                 $convertedExpenses[] = $expense;
                 continue;
             }
-            $choice = $session->choiceFor($expense->currency);
+            $choice = $snapshot->choiceFor($expense->currency);
             if ($choice?->type === ExpenseReportRateChoiceType::UNCONVERTED) {
                 $convertedExpenses[] = $expense;
                 continue;
@@ -70,7 +74,7 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
                 $convertedExpenses[] = $this->applyManualRate(
                     $expense,
                     $choice->manualRate ?? throw new \LogicException('Manual report rate is missing.'),
-                    $session->reportingCurrency,
+                    $settings->reportingCurrency,
                 );
                 continue;
             }
@@ -78,18 +82,18 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
             $requestedDate = $this->date($expense->purchaseDate, $timezone);
             $rate = $this->historicalRate(
                 $expense->currency,
-                $session->reportingCurrency,
+                $settings->reportingCurrency,
                 $requestedDate,
-                $providerId,
+                $settings->rateProviderId,
                 $timezone,
                 $historicalRates,
             );
             if ($rate === null) {
                 $rate = $this->currentRate(
                     $expense->currency,
-                    $session->reportingCurrency,
+                    $settings->reportingCurrency,
                     $requestedDate,
-                    $providerId,
+                    $settings->rateProviderId,
                     $timezone,
                     $currentRates,
                 );
@@ -99,21 +103,21 @@ final readonly class ExpenseReportGenerationProcessor implements ExpenseReportGe
                 $convertedExpenses[] = $expense;
                 continue;
             }
-            $convertedExpenses[] = $this->applyRate($expense, $rate, $session->reportingCurrency);
+            $convertedExpenses[] = $this->applyRate($expense, $rate, $settings->reportingCurrency);
         }
 
         if ($unavailable !== []) {
-            return new ExpenseReportGenerationOutcome(
-                ExpenseReportGenerationStatus::RATE_UNAVAILABLE,
+            return new ExpenseReportProcessingOutcome(
+                ExpenseReportProcessingStatus::RATE_UNAVAILABLE,
                 unavailableCurrencies: array_values($unavailable),
             );
         }
 
-        $this->progressPublisher->generationStarted($session);
+        $this->progressPublisher->generationStarted($snapshot);
 
-        return new ExpenseReportGenerationOutcome(
-            ExpenseReportGenerationStatus::GENERATED,
-            $this->aggregator->aggregate($query, $convertedExpenses),
+        return new ExpenseReportProcessingOutcome(
+            ExpenseReportProcessingStatus::GENERATED,
+            $this->aggregator->calculate($query, $convertedExpenses),
         );
     }
 

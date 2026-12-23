@@ -4,7 +4,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;

@@ -102,7 +102,7 @@ final class DoctrineCommandExecutionStoreTest extends TestCase
         self::assertNull($execution->deliveredAt);
     }
 
-    public function testFindUndeliveredForCommandAndChatFiltersBeforeApplyingLimit(): void
+    public function testFindUndeliveredForCommandUserAndFamilyFiltersBeforeApplyingLimit(): void
     {
         $connection = $this->createMock(Connection::class);
         $connection->expects(self::once())
@@ -110,12 +110,14 @@ final class DoctrineCommandExecutionStoreTest extends TestCase
             ->with(
                 self::logicalAnd(
                     self::stringContains('command_type = :command_type'),
-                    self::stringContains("request_payload ->> 'private_chat_id' = :private_chat_id"),
+                    self::stringContains("request_payload ->> 'requested_by_user_id' = :user_id"),
+                    self::stringContains("request_payload ->> 'family_id' = :family_id"),
                     self::stringContains('ORDER BY completed_at ASC LIMIT :limit'),
                 ),
                 [
                     'command_type' => 'reports.generate',
-                    'private_chat_id' => '123456',
+                    'user_id' => 'user-target',
+                    'family_id' => 'family-target',
                     'limit' => 2,
                 ],
                 ['limit' => ParameterType::INTEGER],
@@ -123,22 +125,23 @@ final class DoctrineCommandExecutionStoreTest extends TestCase
             ->willReturn([
                 $this->row(
                     status: 'succeeded',
-                    requestPayload: '{"private_chat_id":123456}',
+                    requestPayload: '{"requested_by_user_id":"user-target","family_id":"family-target"}',
                     outcomePayload: '{"report_id":"report-1"}',
                     completedAt: '2026-12-06 12:01:00',
                 ),
                 $this->row(
                     status: 'failed',
-                    requestPayload: '{"private_chat_id":123456}',
+                    requestPayload: '{"requested_by_user_id":"user-target","family_id":"family-target"}',
                     outcomePayload: '{"error":"rate_unavailable"}',
                     completedAt: '2026-12-06 12:02:00',
                     idempotencyKey: 'key-2',
                 ),
             ]);
 
-        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndChat(
+        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndUserAndFamily(
             'reports.generate',
-            123456,
+            'user-target',
+            'family-target',
             2,
         );
 

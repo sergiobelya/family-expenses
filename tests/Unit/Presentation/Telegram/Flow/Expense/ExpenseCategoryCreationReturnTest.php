@@ -7,7 +7,7 @@ use App\Catalog\Domain\Entity\Category;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraft;

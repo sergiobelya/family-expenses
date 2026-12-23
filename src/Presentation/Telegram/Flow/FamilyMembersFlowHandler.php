@@ -2,8 +2,8 @@
 
 namespace App\Presentation\Telegram\Flow;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Family\Application\Query\FamilyMemberView;
 use App\Family\Application\Query\GetFamilyMembersQuery;
 use App\Presentation\Telegram\CallbackActions;

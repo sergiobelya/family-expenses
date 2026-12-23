@@ -3,9 +3,9 @@
 namespace App\Presentation\Telegram\Flow\FamilyCreation;
 
 use App\Core\Domain\Exception\InvalidValueException;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Family\Application\Command\CreateFamilyCommand;
 use App\Family\Application\Command\CreateFamilyResult;
 use App\Presentation\Telegram\CallbackActions;
@@ -21,7 +21,7 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
 {
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private MainMenuKeyboard $mainMenuKeyboard,
         private TranslatorInterface $translator,

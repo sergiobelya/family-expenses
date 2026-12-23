@@ -7,7 +7,7 @@ use App\Catalog\Domain\Entity\Category;
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Validation\ExpenseAllocationCountValidator;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;

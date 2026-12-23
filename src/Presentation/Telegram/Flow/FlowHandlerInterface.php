@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Flow;
 
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 

@@ -4,8 +4,8 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Family\Domain\Entity\Family;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Identity\Domain\Entity\User;
@@ -15,6 +15,7 @@ use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Context\TelegramUserContextResolver;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\FamilyContextFlowHandlerInterface;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportFlowHandlerInterface;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
 use App\Presentation\Telegram\Flow\UserContextFlowHandlerInterface;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
@@ -32,7 +33,7 @@ class TelegramUpdateRouterTest extends TestCase
         $contextResolver->method('resolve')->willReturn($context);
 
         $events = [];
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::once())
             ->method('clear')
             ->with(123456)
@@ -106,7 +107,7 @@ class TelegramUpdateRouterTest extends TestCase
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
         $contextResolver->method('resolve')->willReturn($context);
 
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::never())->method('clear');
         $state = new UserInteractionState(123456, 'family_create', 'name');
         $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn($state);
@@ -173,7 +174,7 @@ class TelegramUpdateRouterTest extends TestCase
         );
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
         $contextResolver->method('resolve')->willReturn($context);
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::never())->method('clear');
         $state = new UserInteractionState(123456, 'catalog', 'search');
         $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn($state);
@@ -192,7 +193,7 @@ class TelegramUpdateRouterTest extends TestCase
         );
         $firstHandler->expects(self::never())->method('handle');
 
-        $handler = $this->createMock(FamilyContextFlowHandlerInterface::class);
+        $handler = $this->createMock(ExpenseReportFlowHandlerInterface::class);
         $handler->expects(self::once())->method('supports')->willReturnCallback(
             static function (
                 TelegramUpdate $update,
@@ -247,7 +248,7 @@ class TelegramUpdateRouterTest extends TestCase
         );
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
         $contextResolver->method('resolve')->willReturn($context);
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::once())->method('clear')->with(123456);
         $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn(null);
 
@@ -305,7 +306,7 @@ class TelegramUpdateRouterTest extends TestCase
         $contextResolver = $this->createMock(TelegramUserContextResolver::class);
         $contextResolver->method('resolve')->willReturn($context);
 
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::never())->method('clear');
         $stateRepository->expects(self::once())->method('get')->with(123456)->willReturn(null);
 

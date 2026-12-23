@@ -8,7 +8,7 @@ use App\Catalog\Domain\ValueObject\StoreName;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
 use App\Family\Application\Query\GetActiveFamilyCountQuery;
 use App\Family\Application\Query\FamilySettingsView;

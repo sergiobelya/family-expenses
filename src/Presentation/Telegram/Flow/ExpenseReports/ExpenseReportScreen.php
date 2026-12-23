@@ -7,8 +7,6 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Reporting\Application\Result\ExpenseReportRateRequirements;
-use App\Reporting\Application\Session\ExpenseReportGenerationStage;
-use App\Reporting\Application\Session\ExpenseReportSession;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
 use DateTimeZone;

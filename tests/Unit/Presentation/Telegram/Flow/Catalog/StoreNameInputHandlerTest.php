@@ -9,8 +9,8 @@ use App\Catalog\Domain\Entity\Store;
 use App\Catalog\Domain\ValueObject\StoreName;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -71,7 +71,7 @@ final class StoreNameInputHandlerTest extends TestCase
             ->willReturn($savedStore);
         $utils = new CatalogFlowUtils(
             $this->createMock(TelegramApiClientInterface::class),
-            $this->createMock(UserInteractionStateRepository::class),
+            $this->createMock(UserInteractionStateRepositoryInterface::class),
             $commandBus,
             $this->createMock(TranslatorInterface::class),
         );

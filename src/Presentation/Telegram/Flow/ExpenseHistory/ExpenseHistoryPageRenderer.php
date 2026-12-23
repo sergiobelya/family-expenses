@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 
 use App\Core\Application\Pagination\PaginationPage;
 use App\Core\Application\Pagination\StalePaginationCursorException;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Result\ExpenseHistoryItem;
 use App\Expense\Application\Query\GetExpenseHistoryQuery;

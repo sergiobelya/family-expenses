@@ -100,38 +100,53 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: membership-authorized family-scoped read queries, exact minor-unit totals, daily/weekly/monthly/whole-period buckets, optional store/category breakdowns, deterministic largest-remainder allocations, applied-rate provenance, and partial totals without writes.
   - Depends on: P3-05.
 
-- [x] **P3-10 — Asynchronous report processing and session** · Estimate: 500–900 lines
-  - Add the report operation and 24-hour Redis session lifecycle; persist pending/final command outcomes via `CommandExecution` and keep report settings/results in the scoped session.
-  - Add deduplication, access revalidation, and stable report data for pagination/export.
-  - Resolve required rates in the worker, reuse report-only manual overrides from the session, and preserve the specified recovery path for unavailable rates and technical failures.
+- [x] **P3-10 — Asynchronous report generation and outcomes** · Estimate: 500–900 lines
+  - Add the `reportId`-based reporting command through the reporting outbox and persist pending/final command outcomes via `CommandExecution`.
+  - Revalidate membership and frozen family settings in the worker; resolve required rates, calculate the result, and preserve distinct unavailable/technical-failure outcomes.
   - Verify repeated taps do not duplicate work and that generation remains asynchronous even when every rate is cached.
-  - Depends on: P3-00, P3-04a, P3-09.
+  - Implemented: reporting command and worker operate on a frozen report snapshot; result/status are saved on the durable report and delivery uses the application outcome contract.
+  - Depends on: P3-00, P3-04a, P3-09, P3-17.
 
 - [x] **P3-11 — Report settings and rate-choice UI** · Estimate: 600–900 lines
   - Implement RP-01–RP-03: period/grouping settings, pair-specific choices, report-only manual rates, automatic-rate selection, and explicit final `Generate report` confirmation.
-  - Preserve settings and choices across back navigation, provider changes, rate failures, and retry; a provider change must not discard or replace report-only manual rates. Localize new strings in supported languages.
+  - Persist draft settings and choices on each change; preserve manual choices across provider changes and rate failures. Localize new strings in supported languages.
+  - Changing settings from a generated report creates a new draft with the same period/grouping and current family settings; start it with automatic choices and do not copy manual rates.
   - Test that manual rates survive provider changes and that reviewing or changing choices alone never starts report generation.
-  - Implemented: family-scoped report settings with timezone-aware month/date selection, calendar month/year picker, grouping defaults and overrides, pair-specific automatic/manual choices, manual-rate confirmation, and explicit generation dispatch. Report-only choices remain in the session across settings changes; localized for `en`, `uk`, `pl`, and `ru`.
-  - Covered picker parsing/navigation and active-period feedback, prompt callback acknowledgement, pair requirements and authorization, session serialization and manual-choice preservation, callback bounds, final-action ordering, and the separation between review and generation.
-  - Depends on: P3-10.
+  - Implemented: family-scoped PostgreSQL drafts, timezone-aware month/date selection, grouping controls, durable pair-specific choices, manual-rate confirmation, and explicit generation dispatch; localized for `en`, `uk`, `pl`, and `ru`.
+  - Covered picker parsing/navigation, pair authorization, durable manual-choice preservation, callback bounds, final-action ordering, and separation between review and generation.
+  - Depends on: P3-10, P3-17, P3-18.
 
 - [x] **P3-12 — Report result and pagination UI** · Estimate: 400–800 lines
-  - Implement RP-04/RP-06 report presentation, progress/result delivery, stable pagination, rate details, incomplete-total notices, and session-preserving setting changes.
-  - Verify that displayed pages and metadata use the same resolved report data and that Telegram delivery failures retain the outcome for a later interaction.
-  - Implemented: localized report summaries and breakdown pages with repeated column headings, byte-bounded pagination, rate/source details, incomplete totals, export-format entry point, and session-preserving navigation. Worker completion and terminal failure now deliver through a generic command-outcome event; progress stage, message ID, and confirmed unavailable pairs are persisted with the 24-hour session for safe retry/recovery.
+  - Implement RP-04/RP-06 report presentation, progress/result delivery, stable pagination, rate details, incomplete-total notices, and new-report navigation.
+  - Verify that displayed pages and metadata use the same persisted report result and that Telegram delivery failures retain the outcome for a later interaction.
+  - Implemented: localized result summaries, byte-bounded pagination, rate/source details, incomplete totals, and export-format entry point. Success/failure outcomes are recovered from `CommandExecution` and the report; if a Telegram pointer expires, the next `/reports` interaction can rebind a still-current outcome using the matching user and active family. Redis holds only Telegram delivery pointers.
   - Added explicit `Continue without conversion` for confirmed unavailable pairs and localized progress/result/export states. CSV/XLSX generation remains in P3-13/P3-14.
-  - Covered page boundaries/order, callback page values, result rendering/escaping, progress text, unconverted choice, outcome delivery and session serialization.
-  - Depends on: P3-10, P3-11.
+  - Covered page boundaries/order, callback page values, result rendering/escaping, progress text, unconverted choice, outcome delivery, and Telegram pointer serialization.
+  - Depends on: P3-10, P3-11, P3-17, P3-18.
+
+- [x] **P3-17 — Durable report Domain model and persistence** · Estimate: 700–950 lines
+  - Add the `ExpenseReport` lifecycle, settings, rate-choice invariants, calculation inputs/results, exact aggregation, time buckets, and category allocation in `Reporting\Domain`.
+  - Persist reports, rate choices, result rows, and rate details in normalized PostgreSQL tables with family/owner scoping, optimistic revision, exact values, and cascade deletion.
+  - Cover Domain lifecycle/calculation rules and PostgreSQL migration, constraints, round-trip, concurrency, and cascade behavior.
+  - Implemented: Domain aggregate and stateless calculation services plus DBAL repository/migration for the four normalized report tables.
+  - Depends on: P3-09.
+
+- [x] **P3-18 — Durable report application and Telegram delivery** · Estimate: 700–950 lines
+  - Replace Redis report-settings/result source of truth with the report repository and Application ports; persist each draft edit and freeze report inputs before enqueue.
+  - Enqueue `reportId`/family/user/revision commands transactionally; keep chat, locale, and progress-message routing in short-lived Telegram Redis state only.
+  - Revalidate access/settings, persist terminal outcomes/results, and recover Telegram delivery without embedding report data or Telegram IDs in commands.
+  - Implemented: report services and workers use durable reports; repeats use new report IDs; Telegram delivery maps persisted outcomes to temporary report/user chat pointers.
+  - Depends on: P3-00, P3-10, P3-17.
 
 - [ ] **P3-13 — CSV export** · Estimate: 250–500 lines
   - Generate CSV from the report aggregate, including required period, currency, totals, rows, conversion metadata, and incomplete-result disclosure; do not export individual expenses or per-person totals.
   - Cover escaping, decimal formatting, supported metadata, and export failure/retry behavior.
-  - Depends on: P3-12.
+  - Depends on: P3-12, P3-17, P3-18.
 
 - [ ] **P3-14 — XLSX export** · Estimate: 300–650 lines
   - Generate XLSX from the same report result and export contract used by CSV, preserving aggregate-only content and required conversion metadata.
   - Test workbook contents, numeric decimal handling, formatting, and failure/retry behavior.
-  - Depends on: P3-12. Can proceed in parallel with P3-13.
+  - Depends on: P3-12, P3-17, P3-18. Can proceed in parallel with P3-13.
 
 ## Cross-currency search and completion
 
@@ -145,4 +160,4 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Add end-to-end coverage across Telegram, queues, Redis, and PostgreSQL for add/edit conversions, reports, exports, and cross-currency search.
   - Verify authorization revalidation, idempotency, stale work, provider/cache fallback behavior, read-only report/search guarantees, and localized user-visible outcomes.
   - Run the project test and static-analysis commands in the configured `php-app` container; update this backlog and linked coverage indexes to reflect what is actually complete.
-  - Depends on: P3-06–P3-15.
+  - Depends on: P3-06–P3-18.

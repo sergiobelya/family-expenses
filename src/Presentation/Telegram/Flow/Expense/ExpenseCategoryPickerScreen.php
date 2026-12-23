@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Catalog\Application\Query\ListCategoriesQuery;
 use App\Catalog\Application\Query\SearchCategoriesQuery;
 use App\Catalog\Domain\Entity\Category;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 final readonly class ExpenseCategoryPickerScreen

@@ -6,7 +6,7 @@ use App\Catalog\Application\Query\GetStoreQuery;
 use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Application\Query\SearchStoresQuery;
 use App\Catalog\Domain\Entity\Store;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;

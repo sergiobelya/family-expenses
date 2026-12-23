@@ -8,7 +8,7 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
 use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Command\JoinFamilyByInvitationCommand;
 use App\Family\Application\Command\JoinFamilyByInvitationResult;
 use App\Family\Domain\Entity\Family;

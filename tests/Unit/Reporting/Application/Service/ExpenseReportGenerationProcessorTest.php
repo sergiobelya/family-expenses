@@ -17,13 +17,18 @@ use App\Reporting\Application\Projection\ExpenseReportAppliedConversion;
 use App\Reporting\Application\Projection\ExpenseReportReadExpense;
 use App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface;
 use App\Reporting\Application\Service\ExpenseReportAggregator;
-use App\Reporting\Application\Service\ExpenseReportCategoryAllocator;
 use App\Reporting\Application\Service\ExpenseReportGenerationProcessor;
 use App\Reporting\Application\Service\ExpenseReportGenerationProgressPublisherInterface;
-use App\Reporting\Application\Service\ExpenseReportTimeBucketFactory;
-use App\Reporting\Application\Session\ExpenseReportGenerationStatus;
-use App\Reporting\Application\Session\ExpenseReportRateChoice;
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Reporting\Application\Result\ExpenseReportAggregateMapper;
+use App\Reporting\Application\Message\ExpenseReportProcessingStatus;
+use App\Reporting\Domain\Service\ExpenseReportCalculator;
+use App\Reporting\Domain\Service\ExpenseReportCategoryAllocator;
+use App\Reporting\Domain\Service\ExpenseReportTimeBucketFactory;
+use App\Reporting\Domain\ValueObject\ExpenseReportRateChoice;
+use App\Reporting\Domain\ValueObject\ExpenseReportPeriod;
+use App\Reporting\Domain\ValueObject\ExpenseReportSettings;
+use App\Reporting\Domain\Entity\ExpenseReport;
+use App\Reporting\Domain\Entity\ExpenseReportGenerationSnapshot;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
@@ -31,7 +36,6 @@ use DateTimeZone;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Uid\Uuid;
 
 final class ExpenseReportGenerationProcessorTest extends TestCase
 {
@@ -52,10 +56,10 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         $this->readRepository = $this->createMock(ExpenseReportReadRepositoryInterface::class);
         $this->rateResolver = $this->createMock(ExchangeRateResolverInterface::class);
         $this->progressPublisher = $this->createMock(ExpenseReportGenerationProgressPublisherInterface::class);
-        $aggregator = new ExpenseReportAggregator(
+        $aggregator = new ExpenseReportAggregator(new ExpenseReportCalculator(
             new ExpenseReportCategoryAllocator(),
             new ExpenseReportTimeBucketFactory(),
-        );
+        ), new ExpenseReportAggregateMapper());
         $this->processor = new ExpenseReportGenerationProcessor(
             $this->readRepository,
             $aggregator,
@@ -84,12 +88,12 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         $this->readRepository->expects(self::once())->method('findExpenses')->willReturn([$expense]);
         $this->rateResolver->expects(self::never())->method('resolve');
 
-        $outcome = $this->processor->generate($this->session(), 'ECB', $this->timezone);
+        $outcome = $this->processor->generate($this->snapshot());
 
-        self::assertSame(ExpenseReportGenerationStatus::GENERATED, $outcome->status);
-        self::assertNotNull($outcome->aggregate);
-        self::assertSame('4936', $outcome->aggregate->convertedSubtotal->getMinorUnits());
-        self::assertSame(ReportRateBasis::SAVED, $outcome->aggregate->rateDetails[0]->basis);
+        self::assertSame(ExpenseReportProcessingStatus::GENERATED, $outcome->status);
+        self::assertNotNull($outcome->calculationResult);
+        self::assertSame('4936', $outcome->calculationResult->convertedSubtotal->getMinorUnits());
+        self::assertSame(ReportRateBasis::SAVED, $outcome->calculationResult->rateDetails[0]->basis);
     }
 
     public function testManualRateSurvivesSettingAndProviderChangesAndOverridesAutomaticRates(): void
@@ -98,25 +102,17 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         $this->readRepository->method('findExpenses')->willReturn([$expense]);
         $this->rateResolver->expects(self::never())->method('resolve');
 
-        $session = $this->session([
+        $snapshot = $this->snapshot([
             ExpenseReportRateChoice::manual($this->eur, $this->pln, ExchangeRateValue::fromString('4')),
-        ])->withSettings(
-            new DateTimeImmutable('2026-01-01', new DateTimeZone('UTC')),
-            new DateTimeImmutable('2026-12-31', new DateTimeZone('UTC')),
-            ReportTimeGrouping::MONTH,
-            false,
-            false,
-            false,
-            new DateTimeImmutable('2026-12-13T12:00:00+00:00'),
-        );
-        $outcome = $this->processor->generate($session, 'NBP', $this->timezone);
+        ], 'NBP');
+        $outcome = $this->processor->generate($snapshot);
 
-        self::assertSame(ExpenseReportGenerationStatus::GENERATED, $outcome->status);
-        self::assertNotNull($outcome->aggregate);
-        self::assertSame('4936', $outcome->aggregate->convertedSubtotal->getMinorUnits());
-        self::assertSame(ReportRateBasis::MANUAL_OVERRIDE, $outcome->aggregate->rateDetails[0]->basis);
-        self::assertNull($outcome->aggregate->rateDetails[0]->rateDate);
-        self::assertSame('manual', $outcome->aggregate->rateDetails[0]->rateType);
+        self::assertSame(ExpenseReportProcessingStatus::GENERATED, $outcome->status);
+        self::assertNotNull($outcome->calculationResult);
+        self::assertSame('4936', $outcome->calculationResult->convertedSubtotal->getMinorUnits());
+        self::assertSame(ReportRateBasis::MANUAL_OVERRIDE, $outcome->calculationResult->rateDetails[0]->basis);
+        self::assertNull($outcome->calculationResult->rateDetails[0]->rateDate);
+        self::assertSame('manual', $outcome->calculationResult->rateDetails[0]->rateType->value);
     }
 
     public function testUsesHistoricalRateBeforeCurrentRateFallback(): void
@@ -135,13 +131,13 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
                 return $this->rateFound($date, '4');
             });
 
-        $outcome = $this->processor->generate($this->session(), 'ECB', $this->timezone);
+        $outcome = $this->processor->generate($this->snapshot());
 
-        self::assertSame(ExpenseReportGenerationStatus::GENERATED, $outcome->status);
-        self::assertNotNull($outcome->aggregate);
-        self::assertSame('4936', $outcome->aggregate->convertedSubtotal->getMinorUnits());
-        self::assertSame(ReportRateBasis::CURRENT_RATE_FALLBACK, $outcome->aggregate->rateDetails[0]->basis);
-        self::assertSame('2026-12-13', $outcome->aggregate->rateDetails[0]->rateDate?->format('Y-m-d'));
+        self::assertSame(ExpenseReportProcessingStatus::GENERATED, $outcome->status);
+        self::assertNotNull($outcome->calculationResult);
+        self::assertSame('4936', $outcome->calculationResult->convertedSubtotal->getMinorUnits());
+        self::assertSame(ReportRateBasis::CURRENT_RATE_FALLBACK, $outcome->calculationResult->rateDetails[0]->basis);
+        self::assertSame('2026-12-13', $outcome->calculationResult->rateDetails[0]->rateDate?->format('Y-m-d'));
     }
 
     public function testPublishesGenerationProgressAfterRatesAreResolved(): void
@@ -157,12 +153,12 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
             });
         $this->progressPublisher->expects(self::once())
             ->method('generationStarted')
-            ->willReturnCallback(static function (ExpenseReportSession $session) use (&$events): void {
-                self::assertSame('report:progress', $session->generationKey);
+            ->willReturnCallback(static function (\App\Reporting\Domain\Entity\ExpenseReportGenerationSnapshot $snapshot) use (&$events): void {
+                self::assertSame(2, $snapshot->revision);
                 $events[] = 'generation_started';
             });
 
-        $this->processor->generate($this->session()->withGeneration('report:progress', 0), 'ECB', $this->timezone);
+        $this->processor->generate($this->snapshot());
 
         self::assertSame(['rate_resolved', 'generation_started'], $events);
     }
@@ -175,10 +171,10 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
             ->willReturnCallback(static fn(CurrencyCode $source, CurrencyCode $target, DateTimeImmutable $date): ?ExchangeRateResolutionView
                 => null);
 
-        $outcome = $this->processor->generate($this->session(), 'ECB', $this->timezone);
+        $outcome = $this->processor->generate($this->snapshot());
 
-        self::assertSame(ExpenseReportGenerationStatus::RATE_UNAVAILABLE, $outcome->status);
-        self::assertNull($outcome->aggregate);
+        self::assertSame(ExpenseReportProcessingStatus::RATE_UNAVAILABLE, $outcome->status);
+        self::assertNull($outcome->calculationResult);
         self::assertSame([$this->eur], $outcome->unavailableCurrencies);
     }
 
@@ -188,15 +184,13 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         $this->rateResolver->expects(self::never())->method('resolve');
 
         $outcome = $this->processor->generate(
-            $this->session([ExpenseReportRateChoice::unconverted($this->eur, $this->pln)]),
-            'ECB',
-            $this->timezone,
+            $this->snapshot([ExpenseReportRateChoice::unconverted($this->eur, $this->pln)]),
         );
 
-        self::assertSame(ExpenseReportGenerationStatus::GENERATED, $outcome->status);
-        self::assertNotNull($outcome->aggregate);
-        self::assertSame(1, $outcome->aggregate->unconvertedExpenseCount);
-        self::assertSame('0', $outcome->aggregate->convertedSubtotal->getMinorUnits());
+        self::assertSame(ExpenseReportProcessingStatus::GENERATED, $outcome->status);
+        self::assertNotNull($outcome->calculationResult);
+        self::assertSame(1, $outcome->calculationResult->unconvertedExpenseCount);
+        self::assertSame('0', $outcome->calculationResult->convertedSubtotal->getMinorUnits());
     }
 
     public function testTechnicalRateFailureIsNotConvertedToUnavailableOutcome(): void
@@ -207,30 +201,31 @@ final class ExpenseReportGenerationProcessorTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('provider unavailable');
 
-        $this->processor->generate($this->session(), 'ECB', $this->timezone);
+        $this->processor->generate($this->snapshot());
     }
 
     /** @param list<ExpenseReportRateChoice> $rateChoices */
-    private function session(array $rateChoices = []): ExpenseReportSession
+    private function snapshot(array $rateChoices = [], ?string $provider = 'ECB'): ExpenseReportGenerationSnapshot
     {
-        return new ExpenseReportSession(
-            Uuid::v7()->toRfc4122(),
-            FamilyId::fromString(Uuid::v7()->toRfc4122()),
-            UserId::fromString(Uuid::v7()->toRfc4122()),
-            123456,
-            $this->pln,
-            new DateTimeImmutable('2026-12-01', new DateTimeZone('UTC')),
-            new DateTimeImmutable('2026-12-31', new DateTimeZone('UTC')),
-            ReportTimeGrouping::ENTIRE_PERIOD,
-            false,
-            false,
-            0,
-            $rateChoices,
-            null,
-            0,
-            null,
-            new DateTimeImmutable('2026-12-14', new DateTimeZone('UTC')),
+        $report = ExpenseReport::create(
+            FamilyId::generate(),
+            UserId::generate(),
+            new ExpenseReportSettings(
+                new ExpenseReportPeriod('2026-12-01', '2026-12-31'),
+                $this->pln,
+                $this->timezone,
+                $provider,
+                ReportTimeGrouping::ENTIRE_PERIOD,
+                false,
+                false,
+            ),
+            new DateTimeImmutable('2026-12-13T12:00:00+00:00'),
         );
+        foreach ($rateChoices as $choice) {
+            $report->chooseRate($choice, new DateTimeImmutable('2026-12-13T12:00:00+00:00'));
+        }
+
+        return $report->startGeneration(new DateTimeImmutable('2026-12-13T12:01:00+00:00'));
     }
 
     private function expense(

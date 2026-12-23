@@ -3,8 +3,8 @@
 namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Domain\ValueObject\FamilyId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Application\Query\FamilySummaryView;
 use App\Family\Application\Query\GetUserFamiliesQuery;

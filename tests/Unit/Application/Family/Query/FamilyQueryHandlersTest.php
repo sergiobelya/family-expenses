@@ -36,6 +36,7 @@ use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
 use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use PHPUnit\Framework\TestCase;
@@ -152,7 +153,14 @@ class FamilyQueryHandlersTest extends TestCase
         );
         $userId = UserId::generate();
         $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
-        $familyRepo->expects(self::once())->method('findById')->with($family->getId())->willReturn($family);
+        $familyRepo->expects(self::once())
+            ->method('findExpenseWriteSettings')
+            ->with($family->getId())
+            ->willReturn(new FamilyExpenseWriteSettings(
+                CurrencyCode::fromString('USD'),
+                Timezone::fromString('Europe/Warsaw'),
+                ExchangeRateProvider::fromString('NBP'),
+            ));
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
         $memberRepo->expects(self::once())->method('isMember')->with($family->getId(), $userId)->willReturn(true);
 
@@ -168,7 +176,7 @@ class FamilyQueryHandlersTest extends TestCase
         $familyId = FamilyId::generate();
         $userId = UserId::generate();
         $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
-        $familyRepo->expects(self::never())->method('findById');
+        $familyRepo->expects(self::never())->method('findExpenseWriteSettings');
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
         $memberRepo->expects(self::once())->method('isMember')->with($familyId, $userId)->willReturn(false);
 

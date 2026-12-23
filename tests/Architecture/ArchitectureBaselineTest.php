@@ -69,6 +69,21 @@ final class ArchitectureBaselineTest extends TestCase
         );
     }
 
+    public function testUnownedDeptracDependencyFailsValidation(): void
+    {
+        $dependency = [
+            'source' => 'App\\Presentation\\Telegram\\SomeFlow',
+            'target' => 'App\\Core\\Infrastructure\\Persistence\\SomeRepository',
+        ];
+
+        $errors = (new ArchitectureBaseline())->validate([], [], [], [$dependency]);
+
+        self::assertContains(
+            'Deptrac skip-baseline dependency has no owner entry: App\\Presentation\\Telegram\\SomeFlow → App\\Core\\Infrastructure\\Persistence\\SomeRepository',
+            $errors,
+        );
+    }
+
     public function testDeferredOwnerRequiresReasonAndValidRevisit(): void
     {
         $entry = [

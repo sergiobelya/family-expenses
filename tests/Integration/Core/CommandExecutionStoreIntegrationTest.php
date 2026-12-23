@@ -14,7 +14,34 @@ use Symfony\Component\Uid\Uuid;
 
 final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTestCase
 {
-    public function testReportOutcomeIsNotHiddenByMoreThanOneHundredOtherCommands(): void
+    public function testScopedUndeliveredLookupIndexIsCreated(): void
+    {
+        $connection = $this->database()->connection();
+        $indexName = 'idx_command_executions_undelivered_by_command_user_family';
+        $indexDefinition = $connection->fetchOne(
+            'SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = :index_name',
+            ['index_name' => $indexName],
+        );
+
+        self::assertIsString($indexDefinition);
+        $previousPosition = -1;
+        foreach (['command_type', 'requested_by_user_id', 'family_id', 'completed_at'] as $column) {
+            $position = strpos($indexDefinition, $column);
+            self::assertNotFalse($position);
+            self::assertGreaterThan($previousPosition, $position);
+            $previousPosition = (int) $position;
+        }
+        self::assertStringContainsString('completed_at IS NOT NULL', $indexDefinition);
+        self::assertStringContainsString('delivered_at IS NULL', $indexDefinition);
+
+        $legacyIndexDefinition = $connection->fetchOne(
+            'SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = :index_name',
+            ['index_name' => 'idx_command_executions_undelivered'],
+        );
+        self::assertFalse($legacyIndexDefinition);
+    }
+
+    public function testReportOutcomeIsNotHiddenByOtherCommandsOrFamilies(): void
     {
         $connection = $this->database()->connection();
         $firstCompletedAt = new DateTimeImmutable('2026-12-01T00:00:00+00:00');
@@ -22,22 +49,31 @@ final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTe
         for ($index = 0; $index < 101; ++$index) {
             $this->insertCompletedExecution(
                 ResolveExchangeRateMessage::TYPE,
-                ['private_chat_id' => 123456],
+                ['requested_by_user_id' => 'user-target', 'family_id' => 'family-target'],
                 'rate-' . $index,
                 $firstCompletedAt->modify(sprintf('+%d seconds', $index)),
             );
         }
 
+        for ($index = 0; $index < 101; ++$index) {
+            $this->insertCompletedExecution(
+                GenerateExpenseReportMessage::TYPE,
+                ['requested_by_user_id' => 'user-target', 'family_id' => 'family-other'],
+                'report-other-family-' . $index,
+                $firstCompletedAt->modify(sprintf('+%d seconds', 101 + $index)),
+            );
+        }
+
         $this->insertCompletedExecution(
             GenerateExpenseReportMessage::TYPE,
-            ['private_chat_id' => 654321],
+            ['requested_by_user_id' => 'user-other', 'family_id' => 'family-target'],
             'report-other-chat',
             $firstCompletedAt->modify('+101 seconds'),
         );
         $reportCompletedAt = $firstCompletedAt->modify('+102 seconds');
         $this->insertCompletedExecution(
             GenerateExpenseReportMessage::TYPE,
-            ['private_chat_id' => 123456],
+            ['requested_by_user_id' => 'user-target', 'family_id' => 'family-target'],
             'report-target',
             $reportCompletedAt,
         );
@@ -49,9 +85,10 @@ final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTe
         );
         self::assertNotContains('report-target', $globallyLimitedKeys);
 
-        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndChat(
+        $executions = (new DoctrineCommandExecutionStore($connection))->findUndeliveredForCommandAndUserAndFamily(
             GenerateExpenseReportMessage::TYPE,
-            123456,
+            'user-target',
+            'family-target',
         );
 
         self::assertCount(1, $executions);

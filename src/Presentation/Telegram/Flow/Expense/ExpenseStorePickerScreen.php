@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\Expense;
 use App\Catalog\Application\Query\ListStoresQuery;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Query\GetStoreIdsByLastPurchaseQuery;
 use App\Expense\Domain\Entity\ExpenseStore;

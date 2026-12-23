@@ -3,20 +3,18 @@
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Reporting\Application\Session\ExpenseReportGenerationService;
-use App\Reporting\Application\Session\ExpenseReportSession;
-use App\Reporting\Application\Session\ExpenseReportSessionService;
 
-final readonly class ExpenseReportResultFlow
+final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowInterface
 {
     public function __construct(
-        private ExpenseReportSessionService $sessions,
-        private ExpenseReportGenerationService $generation,
+        private ExpenseReportOutcomeDeliveryInterface $outcomeDelivery,
+        private ExpenseReportSessionPresenter $presenter,
         private ExpenseReportResultScreen $screen,
         private ExpenseReportSettingsFlow $settingsFlow,
         private ExpenseReportRateChoiceFlow $rateChoiceFlow,
     ) {}
 
+    #[\Override]
     public function handleCallback(
         string $action,
         ?string $value,
@@ -24,7 +22,13 @@ final readonly class ExpenseReportResultFlow
         ExpenseReportSession $session,
         int $messageId,
     ): bool {
-        return match ($action) {
+        $step = match ($action) {
+            'pg', 'rr' => ExpenseReportInteractionState::RESULT,
+            'rd' => ExpenseReportInteractionState::RATE_DETAILS,
+            'ex', 'csv', 'xl' => ExpenseReportInteractionState::EXPORT_CHOICES,
+            default => null,
+        };
+        $handled = match ($action) {
             'pg' => $this->showReportPage($session, $messageId, $value) !== null,
             'rd' => $this->showRateDetails($session, $messageId, $value) !== null,
             'rr' => $this->returnToReport($session, $messageId, $value),
@@ -36,8 +40,20 @@ final readonly class ExpenseReportResultFlow
             'st' => $this->showProcessing($session),
             default => false,
         };
+        if ($handled && $step !== null) {
+            $this->presenter->saveInteraction(
+                $context,
+                $session,
+                $step,
+                $messageId,
+                $this->interactionData($action, $value),
+            );
+        }
+
+        return $handled;
     }
 
+    #[\Override]
     public function renderCurrent(
         ExpenseReportSession $session,
         ?ExpenseReportInteractionState $state,
@@ -52,8 +68,6 @@ final readonly class ExpenseReportResultFlow
             } else {
                 $currentMessageId = $this->showReportPage($session, $currentMessageId, (string) ($state?->page() ?? 0));
             }
-            $this->storeProgressMessageId($session, $currentMessageId);
-
             return true;
         }
         if ($state?->step === ExpenseReportInteractionState::OUTCOME_ERROR) {
@@ -64,13 +78,10 @@ final readonly class ExpenseReportResultFlow
                 $state->messageKey() !== 'expense.report.settings_changed',
                 $state->hasRateChoices(),
             );
-            $this->storeProgressMessageId($session, $currentMessageId);
-
             return true;
         }
         if (
             $state?->step === ExpenseReportInteractionState::PROCESSING
-            && $session->generationKey !== null
         ) {
             $this->showProcessing($session);
 
@@ -126,8 +137,6 @@ final readonly class ExpenseReportResultFlow
         }
         $returnPage = $this->pageNumber($value);
         $messageId = $this->screen->showExportChoices($session, $returnPage, $messageId);
-        $this->storeProgressMessageId($session, $messageId);
-
         return $messageId;
     }
 
@@ -141,8 +150,6 @@ final readonly class ExpenseReportResultFlow
         }
         $returnPage = $this->pageNumber($value);
         $messageId = $this->screen->showExportUnavailable($session, $returnPage, $messageId);
-        $this->storeProgressMessageId($session, $messageId);
-
         return $messageId;
     }
 
@@ -151,7 +158,7 @@ final readonly class ExpenseReportResultFlow
         ExpenseReportSession $session,
         ?int $messageId,
     ): bool {
-        $this->settingsFlow->render($context, $session, $messageId);
+        $this->settingsFlow->startFrom($context, $session);
 
         return true;
     }
@@ -175,18 +182,23 @@ final readonly class ExpenseReportResultFlow
 
     private function showProcessing(ExpenseReportSession $session): bool
     {
-        if ($session->generationKey !== null) {
-            $this->generation->enqueueReservedGeneration($session);
-        }
-
-        return true;
+        return $this->outcomeDelivery->deliverCurrent($session);
     }
 
-    private function storeProgressMessageId(ExpenseReportSession $session, ?int $messageId): void
+    /** @return array<string, int> */
+    private function interactionData(string $action, ?string $value): array
     {
-        if ($messageId !== null) {
-            $this->sessions->updateProgressMessageId($session, $messageId);
+        if ($action === 'rd') {
+            [$page, $returnPage] = $this->pagePair($value);
+
+            return ['page' => $page, 'return_page' => $returnPage];
         }
+
+        $page = $this->pageNumber($value);
+
+        return $action === 'ex' || $action === 'csv' || $action === 'xl'
+            ? ['return_page' => $page]
+            : ['page' => $page];
     }
 
     private function pageNumber(?string $value): int

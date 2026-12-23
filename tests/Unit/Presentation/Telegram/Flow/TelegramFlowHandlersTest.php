@@ -8,9 +8,9 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\InvitationId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
@@ -211,7 +211,7 @@ class TelegramFlowHandlersTest extends TestCase
         $telegramClient = $this->createMock(TelegramApiClientInterface::class);
         $telegramClient->expects($this->atLeastOnce())->method('sendMessage');
 
-        $stateRepo = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepo = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
         $translator = $this->createTranslator();
         $mainMenuKb = new MainMenuKeyboard($translator);
@@ -439,7 +439,7 @@ class TelegramFlowHandlersTest extends TestCase
             });
 
         $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
-        $stateRepo = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepo = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $translator = $this->createTranslator();
 
         $handler = $this->createFamilySettingsFlowHandler(
@@ -480,7 +480,7 @@ class TelegramFlowHandlersTest extends TestCase
         $handler = $this->createFamilySettingsFlowHandler(
             $telegramClient,
             $this->createMock(MessageBusDispatcherInterface::class),
-            $this->createMock(UserInteractionStateRepository::class),
+            $this->createMock(UserInteractionStateRepositoryInterface::class),
             $translator,
         );
 
@@ -529,7 +529,7 @@ class TelegramFlowHandlersTest extends TestCase
         $handler = $this->createFamilySettingsFlowHandler(
             $telegramClient,
             $this->createMock(MessageBusDispatcherInterface::class),
-            $this->createMock(UserInteractionStateRepository::class),
+            $this->createMock(UserInteractionStateRepositoryInterface::class),
             $translator,
         );
         $family = Family::create('Smiths', new Timezone('UTC'), new CurrencyCode('USD'), new CurrencyCode('USD'));
@@ -605,7 +605,7 @@ class TelegramFlowHandlersTest extends TestCase
         $handler = $this->createFamilySettingsFlowHandler(
             $telegramClient,
             $this->createMock(MessageBusDispatcherInterface::class),
-            $this->createMock(UserInteractionStateRepository::class),
+            $this->createMock(UserInteractionStateRepositoryInterface::class),
             $translator,
         );
 
@@ -630,7 +630,7 @@ class TelegramFlowHandlersTest extends TestCase
             ->method('sendMessage')
             ->with(111, 'family.create.unsupported_provider', $this->anything());
 
-        $stateRepo = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepo = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepo->expects($this->never())->method('get');
         $stateRepo->expects($this->never())->method('set');
 
@@ -673,7 +673,7 @@ class TelegramFlowHandlersTest extends TestCase
                 return [];
             });
 
-        $stateRepo = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepo = $this->createMock(UserInteractionStateRepositoryInterface::class);
 
         $handler = new SettingsFlowHandler(
             $telegramClient,
@@ -727,7 +727,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         $messageBusDispatcher->expects(self::never())->method('dispatchQuery');
 
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->expects(self::once())->method('clear')->with(123456);
 
         $translator = $this->createTranslator();
@@ -803,7 +803,7 @@ class TelegramFlowHandlersTest extends TestCase
                 return [];
             });
 
-        $stateRepo = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepo = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepo->expects($this->never())->method('get');
         $savedStates = [];
         $stateRepo->expects($this->exactly(2))->method('set')->willReturnCallback(
@@ -854,7 +854,7 @@ class TelegramFlowHandlersTest extends TestCase
                 return [];
             });
 
-        $stateRepo = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepo = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepo->expects($this->never())->method('get');
         $savedStates = [];
         $stateRepo->expects($this->exactly(2))->method('set')->willReturnCallback(
@@ -946,7 +946,7 @@ class TelegramFlowHandlersTest extends TestCase
     private function createFamilySettingsFlowHandler(
         TelegramApiClientInterface&MockObject $telegramClient,
         MessageBusDispatcherInterface&MockObject $messageBus,
-        UserInteractionStateRepository&MockObject $stateRepo,
+        UserInteractionStateRepositoryInterface&MockObject $stateRepo,
         LocaleAwareInterface&TranslatorInterface $translator,
     ): FamilySettingsFlowHandler {
         $exceptionMapper = new MapExceptionToTranslatableMessage([]);

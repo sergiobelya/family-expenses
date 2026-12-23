@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseHistory;
 use App\Core\Application\Pagination\StalePaginationCursorException;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\ValueObject\ExpenseId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Command\DeleteExpenseCommand;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Domain\Exception\ExpenseNotAuthorException;

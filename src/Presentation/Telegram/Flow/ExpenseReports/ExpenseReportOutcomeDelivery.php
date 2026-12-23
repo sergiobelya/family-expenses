@@ -5,13 +5,18 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Reporting\Application\Message\GenerateExpenseReportMessage;
-use App\Reporting\Application\Session\ExpenseReportAggregateSerializer;
-use App\Reporting\Application\Session\ExpenseReportGenerationOutcome;
-use App\Reporting\Application\Session\ExpenseReportGenerationStatus;
-use App\Reporting\Application\Session\ExpenseReportSession;
-use App\Reporting\Application\Session\ExpenseReportSessionService;
+use App\Reporting\Application\Message\ExpenseReportProcessingStatus;
+use App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface;
+use App\Reporting\Application\Api\ExpenseReportServiceInterface;
+use App\Reporting\Application\Result\ExpenseReportView;
+use App\Reporting\Domain\ValueObject\ExpenseReportFailureReason;
+use App\Reporting\Domain\ValueObject\ExpenseReportId;
+use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -20,8 +25,11 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
 {
     public function __construct(
         private CommandExecutionStoreInterface $executions,
-        private ExpenseReportSessionService $sessions,
-        private ExpenseReportAggregateSerializer $aggregateSerializer,
+        private ExpenseReportServiceInterface $reports,
+        private ExpenseReportGenerationServiceInterface $generation,
+        private RedisExpenseReportTelegramStateRepository $telegramStates,
+        private UserInteractionStateRepositoryInterface $stateRepository,
+        private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportResultScreen $resultScreen,
         private ExpenseReportRateRequirementsFinder $requirementsFinder,
         private ClockInterface $clock,
@@ -37,24 +45,35 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
     }
 
     #[\Override]
-    public function deliverPendingForChat(int $chatId): bool
+    public function deliverPendingForUser(TelegramFamilyMemberContext $context): bool
     {
-        $delivered = false;
-        $executions = $this->executions->findUndeliveredForCommandAndChat(GenerateExpenseReportMessage::TYPE, $chatId);
+        $executions = $this->executions->findUndeliveredForCommandAndUserAndFamily(
+            GenerateExpenseReportMessage::TYPE,
+            (string) $context->user->getId(),
+            (string) $context->activeFamily->familyId,
+        );
         foreach ($executions as $execution) {
-            $delivered = $this->deliver($execution) || $delivered;
+            if ($this->deliver($execution, $context)) {
+                return true;
+            }
         }
 
-        return $delivered;
+        return false;
     }
 
     #[\Override]
     public function deliverCurrent(ExpenseReportSession $session): bool
     {
-        if ($session->generationKey === null) {
+        $generationRevision = $session->generationRevision
+            ?? ($session->status === ExpenseReportStatus::GENERATING ? $session->revision : null);
+        if ($generationRevision === null) {
             return false;
         }
-        $execution = $this->executions->findByIdempotencyKey($session->generationKey);
+        $key = GenerateExpenseReportMessage::idempotencyKeyFor(
+            ExpenseReportId::fromString($session->id),
+            $generationRevision,
+        );
+        $execution = $this->executions->findByIdempotencyKey($key);
         if ($execution === null || $execution->status === CommandExecutionStatus::PENDING) {
             return false;
         }
@@ -62,8 +81,10 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
         return $this->deliver($execution);
     }
 
-    private function deliver(CommandExecution $execution): bool
-    {
+    private function deliver(
+        CommandExecution $execution,
+        ?TelegramFamilyMemberContext $recoveryContext = null,
+    ): bool {
         if (
             $execution->commandType !== GenerateExpenseReportMessage::TYPE
             || $execution->deliveredAt !== null
@@ -74,35 +95,161 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
 
         try {
             $message = GenerateExpenseReportMessage::fromPayload($execution->requestPayload);
-            $session = $this->sessions->find(
-                $message->sessionId,
-                $message->familyId,
-                $message->requestedByUserId,
-                $message->privateChatId,
+            $status = null;
+            $unavailable = [];
+            if ($execution->status === CommandExecutionStatus::FAILED) {
+                $this->generation->markFailedAfterRetries(
+                    $message->reportId,
+                    $message->familyId,
+                    $message->requestedByUserId,
+                    $message->generationRevision,
+                    ExpenseReportFailureReason::PROCESSING_FAILED,
+                );
+                $view = $this->reports->find(
+                    (string) $message->reportId,
+                    $message->familyId,
+                    $message->requestedByUserId,
+                );
+                if (
+                    $view === null
+                    || !in_array($view->status, [ExpenseReportStatus::DRAFT, ExpenseReportStatus::FAILED], true)
+                    || $view->revision < $message->generationRevision + 1
+                ) {
+                    $this->markDelivered($execution);
+
+                    return false;
+                }
+            } else {
+                $payload = $execution->outcomePayload;
+                if ($payload === null) {
+                    throw new \UnexpectedValueException('Expense report execution has no outcome payload.');
+                }
+                $statusValue = $payload['status'] ?? null;
+                $status = is_string($statusValue) ? ExpenseReportProcessingStatus::tryFrom($statusValue) : null;
+                $unavailable = $payload['unavailable_currencies'] ?? [];
+                if ($status === null || !is_array($unavailable)) {
+                    throw new \UnexpectedValueException('Expense report execution outcome is malformed.');
+                }
+                $unavailable = array_values($unavailable);
+                if (in_array($status, [
+                    ExpenseReportProcessingStatus::SESSION_EXPIRED,
+                    ExpenseReportProcessingStatus::SESSION_CHANGED,
+                    ExpenseReportProcessingStatus::ACCESS_REVOKED,
+                ], true)) {
+                    $this->markDelivered($execution);
+
+                    return false;
+                }
+
+                $view = $this->reports->find(
+                    (string) $message->reportId,
+                    $message->familyId,
+                    $message->requestedByUserId,
+                );
+                if ($view === null) {
+                    $this->markDelivered($execution);
+
+                    return false;
+                }
+                if (
+                    $status === ExpenseReportProcessingStatus::RATE_UNAVAILABLE
+                    && $view->revision > $message->generationRevision + 1
+                ) {
+                    $status = ExpenseReportProcessingStatus::SETTINGS_CHANGED;
+                }
+                if (!$this->isCurrent($message, $status, $view->status, $view->revision)) {
+                    $this->markDelivered($execution);
+
+                    return false;
+                }
+            }
+
+            $storedTelegramState = $this->telegramStates->find(
+                (string) $message->reportId,
+                (string) $message->requestedByUserId,
             );
-            if ($session === null || !$this->isCurrent($execution, $message, $session)) {
+            $rebound = $storedTelegramState === null || !$storedTelegramState->familyId->equals($message->familyId);
+            $telegramState = $rebound
+                ? ($recoveryContext === null ? null : $this->presenter->createRecoveryDeliveryState($view, $recoveryContext))
+                : $storedTelegramState;
+            if ($telegramState === null) {
+                return false;
+            }
+
+            $interactionState = $rebound
+                ? null
+                : $this->stateRepository->get($telegramState->telegramUserId);
+            $interaction = ExpenseReportInteractionState::fromUserState($interactionState);
+            if ($interaction !== null && $interaction->sessionId() !== (string) $message->reportId) {
+                if ($recoveryContext === null) {
+                    return false;
+                }
+                $telegramState = $this->presenter->createRecoveryDeliveryState($view, $recoveryContext);
+                if ($telegramState === null) {
+                    return false;
+                }
+                $interactionState = null;
+                $interaction = null;
+            }
+            if ($interaction !== null && $interaction->step !== ExpenseReportInteractionState::PROCESSING) {
                 $this->markDelivered($execution);
 
                 return false;
             }
+            if ($interaction === null) {
+                $interactionState = null;
+            }
 
-            $messageId = $this->currentProgressMessageId($session);
             if ($execution->status === CommandExecutionStatus::FAILED) {
+                $session = $this->present($view, $telegramState, $interactionState);
+                if ($view->status === ExpenseReportStatus::DRAFT) {
+                    $messageId = $this->resultScreen->showFailure(
+                        $session,
+                        $telegramState->progressMessageId,
+                        'expense.report.settings_changed',
+                        false,
+                    );
+                    $this->saveDeliveryState(
+                        $telegramState,
+                        $session,
+                        ExpenseReportInteractionState::OUTCOME_ERROR,
+                        $messageId,
+                        ['message_key' => 'expense.report.settings_changed', 'has_rate_choices' => false],
+                    );
+                    $this->markDelivered($execution);
+
+                    return true;
+                }
                 $hasRateChoices = $this->requirementsFinder->find($session)->requirements !== [];
-                $this->showFailure($session, $messageId, 'expense.report.technical_failure', true, $hasRateChoices);
+                $messageId = $this->resultScreen->showFailure(
+                    $session,
+                    $telegramState->progressMessageId,
+                    'expense.report.technical_failure',
+                    true,
+                    $hasRateChoices,
+                );
+                $this->saveDeliveryState(
+                    $telegramState,
+                    $session,
+                    ExpenseReportInteractionState::OUTCOME_ERROR,
+                    $messageId,
+                    ['message_key' => 'expense.report.technical_failure', 'has_rate_choices' => $hasRateChoices],
+                );
                 $this->markDelivered($execution);
 
                 return true;
             }
 
-            $this->deliverOutcome($execution, $session, $messageId);
+            /** @var ExpenseReportProcessingStatus $status */
+            $session = $this->present($view, $telegramState, $interactionState);
+            $this->deliverOutcome($status, $unavailable, $session, $telegramState);
             $this->markDelivered($execution);
 
             return true;
         } catch (NotFamilyMemberException) {
             $this->markDelivered($execution);
 
-            return true;
+            return false;
         } catch (Throwable $exception) {
             $this->logger->error('Failed to deliver expense report outcome.', [
                 'idempotency_key' => $execution->idempotencyKey,
@@ -113,90 +260,98 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
         }
     }
 
+    /** @param list<mixed> $unavailable */
     private function deliverOutcome(
-        CommandExecution $execution,
+        ExpenseReportProcessingStatus $status,
+        array $unavailable,
         ExpenseReportSession $session,
-        ?int $messageId,
+        ExpenseReportTelegramState $telegramState,
     ): void {
-        $payload = $execution->outcomePayload;
-        if ($payload === null) {
-            throw new \UnexpectedValueException('Expense report execution has no outcome payload.');
-        }
-        $outcome = ExpenseReportGenerationOutcome::fromPayload($payload, $this->aggregateSerializer);
+        if ($status === ExpenseReportProcessingStatus::GENERATED && $session->result !== null) {
+            $messageId = $this->resultScreen->showReport($session, $session->result, 0, $telegramState->progressMessageId);
+            $this->saveDeliveryState($telegramState, $session, ExpenseReportInteractionState::RESULT, $messageId);
 
-        match ($outcome->status) {
-            ExpenseReportGenerationStatus::GENERATED => $this->deliverGenerated($session, $outcome, $messageId),
-            ExpenseReportGenerationStatus::RATE_UNAVAILABLE => $this->deliverRateUnavailable($session, $outcome, $messageId),
-            ExpenseReportGenerationStatus::SETTINGS_CHANGED => $this->showFailure(
-                $session,
-                $messageId,
-                'expense.report.settings_changed',
-                false,
-            ),
-            ExpenseReportGenerationStatus::ACCESS_REVOKED,
-            ExpenseReportGenerationStatus::SESSION_EXPIRED,
-            ExpenseReportGenerationStatus::SESSION_CHANGED => null,
-        };
-    }
-
-    private function deliverGenerated(
-        ExpenseReportSession $session,
-        ExpenseReportGenerationOutcome $outcome,
-        ?int $messageId,
-    ): void {
-        if ($outcome->aggregate === null) {
-            throw new \UnexpectedValueException('Generated expense report outcome has no aggregate.');
-        }
-        if ($session->result === null) {
-            throw new \UnexpectedValueException('Generated report result was not persisted to its session.');
-        }
-        $messageId = $this->resultScreen->showReport($session, $session->result, 0, $messageId);
-        $this->storeProgressMessageId($session, $messageId);
-    }
-
-    private function deliverRateUnavailable(
-        ExpenseReportSession $session,
-        ExpenseReportGenerationOutcome $outcome,
-        ?int $messageId,
-    ): void {
-        $currencies = array_map(static fn($currency): string => (string) $currency, $outcome->unavailableCurrencies);
-        $session = $this->sessions->saveUnavailableCurrencies($session, $currencies);
-        if ($session === null) {
             return;
         }
-        $requirements = $this->requirementsFinder->find($session);
-        $messageId = $this->resultScreen->showUnavailableChoices($session, $requirements, $currencies, $messageId);
-        $this->storeProgressMessageId($session, $messageId);
+        if ($status === ExpenseReportProcessingStatus::RATE_UNAVAILABLE && $session->status === ExpenseReportStatus::DRAFT) {
+            $currencies = array_values(array_filter($unavailable, is_string(...)));
+            $requirements = $this->requirementsFinder->find($session);
+            $messageId = $this->resultScreen->showUnavailableChoices(
+                $session,
+                $requirements,
+                $currencies,
+                $telegramState->progressMessageId,
+            );
+            $this->saveDeliveryState(
+                $telegramState,
+                $session,
+                ExpenseReportInteractionState::RATE_CHOICES,
+                $messageId,
+                ['unavailable_currencies' => $currencies],
+            );
+
+            return;
+        }
+        if ($status === ExpenseReportProcessingStatus::SETTINGS_CHANGED && $session->status === ExpenseReportStatus::DRAFT) {
+            $messageId = $this->resultScreen->showFailure(
+                $session,
+                $telegramState->progressMessageId,
+                'expense.report.settings_changed',
+                false,
+            );
+            $this->saveDeliveryState(
+                $telegramState,
+                $session,
+                ExpenseReportInteractionState::OUTCOME_ERROR,
+                $messageId,
+                ['message_key' => 'expense.report.settings_changed', 'has_rate_choices' => false],
+            );
+
+            return;
+        }
+
+        throw new \UnexpectedValueException('Report status does not match the persisted report state.');
     }
 
-    private function showFailure(
+    private function present(
+        ExpenseReportView $view,
+        ExpenseReportTelegramState $telegramState,
+        ?UserInteractionState $interactionState,
+    ): ExpenseReportSession {
+        return $this->presenter->presentForDelivery(
+            $view,
+            $telegramState,
+            $interactionState,
+        );
+    }
+
+    /** @param array<string, mixed> $extraData */
+    private function saveDeliveryState(
+        ExpenseReportTelegramState $telegramState,
         ExpenseReportSession $session,
-        ?int $messageId,
-        string $messageKey,
-        bool $retryable = true,
-        bool $hasRateChoices = false,
+        string $step,
+        int $messageId,
+        array $extraData = [],
     ): void {
-        $messageId = $this->resultScreen->showFailure($session, $messageId, $messageKey, $retryable, $hasRateChoices);
-        $this->storeProgressMessageId($session, $messageId);
+        $this->presenter->saveDeliveryInteraction($telegramState, $session, $step, $messageId, $extraData);
     }
 
     private function isCurrent(
-        CommandExecution $execution,
         GenerateExpenseReportMessage $message,
-        ExpenseReportSession $session,
+        ExpenseReportProcessingStatus $outcomeStatus,
+        ExpenseReportStatus $reportStatus,
+        int $reportRevision,
     ): bool {
-        return $session->generationKey === $execution->idempotencyKey
-            && $session->revision === $message->sessionRevision;
-    }
-
-    private function currentProgressMessageId(ExpenseReportSession $session): ?int
-    {
-        return $session->progressMessageId;
-    }
-
-    private function storeProgressMessageId(ExpenseReportSession $session, int $messageId): void
-    {
-        $this->sessions->updateProgressMessageId($session, $messageId);
+        return match ($outcomeStatus) {
+            ExpenseReportProcessingStatus::GENERATED
+                => $reportStatus === ExpenseReportStatus::GENERATED
+                    && $reportRevision === $message->generationRevision + 1,
+            ExpenseReportProcessingStatus::RATE_UNAVAILABLE
+                => $reportStatus === ExpenseReportStatus::DRAFT && $reportRevision === $message->generationRevision + 1,
+            ExpenseReportProcessingStatus::SETTINGS_CHANGED
+                => $reportStatus === ExpenseReportStatus::DRAFT && $reportRevision >= $message->generationRevision + 1,
+            default => false,
+        };
     }
 
     private function markDelivered(CommandExecution $execution): void

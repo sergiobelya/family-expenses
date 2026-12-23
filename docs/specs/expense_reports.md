@@ -16,7 +16,9 @@ Report content, currency conversion, and export rules are defined in the linked 
 
 ## 1. Interaction model
 
-- Use one editable report card for report settings, rate choices, and the current report page. Show the active family and reporting currency.
+- Use one editable draft card for report settings and rate choices, then a result card for the generated report. Show the active family and reporting currency.
+- Persist each draft setting and rate-choice change with its report. `Generate report` freezes that report's settings and choices; each new generation is a separate report record.
+- Keep report settings and results until the report or family is explicitly deleted. Redis stores only the short-lived Telegram report pointer and chat/progress-message IDs, not settings, rate choices, or results.
 - Scope report data to the selected family and period; verify membership when opening and acting on a report (NFR §1).
 - Use inline buttons for period selection, rate choices, pagination, and export. Answer every callback query.
 - Keep UI strings in localization resources under `expense.report.*`; English is the source language. Escape user-provided family, store, and category names in Telegram HTML.
@@ -32,10 +34,10 @@ Report content, currency conversion, and export rules are defined in the linked 
 | RP-03 Manual rate | Confirm rate | RP-02 Rate choices |
 | RP-02 Rate choices | Generate report | RP-06 Processing using selected pair choices |
 | RP-02 Rate choices | Use automatic rates for all pairs | RP-02 with automatic rates selected |
-| RP-04 Report | Change report settings | RP-01 prefilled with current settings |
+| RP-04 Report | Change report settings | RP-01 as a new draft with the same period/grouping and current family settings |
 | RP-04 Report | Export | RP-05 Export format choice |
 | RP-05 Export format choice | CSV / XLSX | RP-06 Processing, then deliver the file and return to RP-04 |
-| RP-04 Report | New report | RP-01 with default settings; new session |
+| RP-04 Report | New report | RP-01 with default settings; new report draft |
 | RP-06 Processing | Report generated | RP-04 Report |
 | RP-06 Processing | Confirmed rate unavailable | Return to RP-02 with selected choices preserved and unavailable pairs marked; offer manual rate, provider change, or continue unconverted |
 | RP-06 Processing | Technical rate-lookup failure | Return to RP-02 with selected choices preserved; show a distinct error and offer retry |
@@ -56,7 +58,7 @@ Show `📊 Reports · 👪 {family_name}` and the family's current reporting cur
 - `Time grouping` offers `Entire selected period`, `By month`, `By week`, and `By day`. Default to `By day` for periods up to one calendar month and `By month` for longer periods. Weeks run Monday through Sunday; first and last buckets may be partial at the selected-period boundaries. Aggregation follows Business Requirements §8.1.
 - `Group by category` and `Group by store` are independent optional toggles, both off by default. Row aggregation follows Business Requirements §8.1.
 - Reject a start date or month after its end. Do not change the family's reporting currency from this flow; its value is configured in Settings.
-- Use the selected family, period, time grouping, breakdowns, and reporting currency for the report; exclude soft-deleted expenses. Start report generation only when the user presses `Generate report`.
+- Use the selected family, period, time grouping, breakdowns, and reporting currency for the report; exclude soft-deleted expenses. Persist each change to the draft. Start report generation only when the user presses `Generate report`, then freeze its inputs.
 - If there are no expenses in the period, show `No expenses found for this period.` and offer to change the period.
 
 ### RP-02 — Resolve report rates
@@ -69,20 +71,20 @@ For each pair, show `{source} → {target}`, the number of expenses requiring a 
 
 - `Generate report` is the final action after rate choices and uses the selected rate choice for each pair.
 - `Use automatic rates for all pairs` selects automatic rates for every pair, regardless of manual choices, and stays on RP-02; it does not start generation.
-- After a confirmed unavailable rate, mark each affected pair and offer `Continue without conversion` for that pair; selecting it only changes the session choice. The user must press `Generate report` again to start processing.
+- After a confirmed unavailable rate, mark each affected pair and offer `Continue without conversion` for that pair; selecting it only changes the persisted report choice. The user must press `Generate report` again to start processing.
 - After `Generate report` is pressed, show `Checking rates…` while automatic rates are being retrieved; present technical lookup failures separately from confirmed rate unavailability (NFR §3). After the required rates are resolved, show `Generating report…` while the report worker builds the result.
 - Explain the manual rate's override scope before the user enters it. After confirming a rate, return to the pair list; the user can review or change each pair's choice before generating the report.
-- Resolve automatic rates under Business Requirements §§7.2, 7.6. If the provider is changed in Settings after a confirmed unavailable rate, retain all report-only manual rates and choices; retry automatic lookups with the new provider only for pairs still set to automatic, after the user presses `Generate report`.
+- Resolve automatic rates under Business Requirements §§7.2, 7.6. If the provider is changed in Settings while the report remains a draft, retain report-only manual rates and choices; retry automatic lookups with the current provider only for pairs still set to automatic, after the user presses `Generate report`.
 
 ### RP-03 — Enter report-only manual rate
 
-Prompt: `💱 Send the rate: how many {target} for 1 {source}?` Show the pair and override-all scope above the prompt. After entering a value, show a confirmation before applying it to the report session.
+Prompt: `💱 Send the rate: how many {target} for 1 {source}?` Show the pair and override-all scope above the prompt. After entering a value, show a confirmation before saving the choice to the report draft.
 
 **Controls:** `✅ Use this rate` · `✏️ Edit rate` · `⬅️ Back to rate choices` · `✖️ Cancel` (returns to the main menu without changing the saved choice).
 
 - Validate the positive decimal using [Add expense manual-rate rules](add_expense.md#65-manual-exchange-rate).
 - After confirmation, return to RP-02 with the pair marked `Report-only manual rate` and the entered value. The user may edit it before generating the report.
-- Keep this value only in the report session. Do not save it as an expense conversion or family setting.
+- Save this choice with the current report draft. Do not save it as an expense conversion, shared exchange rate, family setting, or global manual-rate record.
 
 ### RP-04 — Report
 
@@ -93,9 +95,9 @@ Show the selected period, reporting currency, total, and one table grouped by th
 - Show row amounts in the reporting currency. Order rows by time bucket, then store and category name when those dimensions are selected. Allocate converted expense totals by category as defined in Business Requirements §6.4.1. Display time buckets using the user's locale.
 - Paginate the table or rate-details list when it does not fit in one Telegram message; preserve row order and repeat the column headings on each page.
 - Include an `Export` action that opens CSV/XLSX format choices. Until P3-13/P3-14 implement file generation, choosing a format explains that export is not yet available and returns to the report without changing it.
-- Show active manual overrides and their currency pairs in the report summary. A report-only manual rate remains active throughout the 24-hour session, including when the user changes the period, paginates, or exports.
+- Show active manual overrides and their currency pairs in the report summary. Keep the applied rate and provenance with the generated report so all pages and exports from that report agree.
 - **Controls:** `◀️ Previous` · `Next ▶️` · `ℹ️ Rate details` · `⚙️ Change report settings` · `📤 Export` · `🆕 New report` · `⬅️ Main menu`.
-- Changing the period or grouping preserves report-only manual overrides. On regeneration, resolve any newly needed currency pairs before showing the report. `New report` starts a new session with default settings.
+- A generated report is immutable. `Change report settings` creates a new draft with the same period and grouping, current family settings, and automatic rate choices; it does not copy manual choices. A user may update settings and choices while that new draft is editable.
 
 ### RP-05 — Choose export format
 
@@ -107,7 +109,7 @@ Show the selected period, reporting currency, total, and one table grouped by th
 
 ### RP-06 — Processing report or export
 
-Show a visible progress message as soon as the user presses the final `Generate report` action or requests an export. `Review rate choices` only opens RP-02 and does not start generation. The progress card offers `Check report status`; its state distinguishes rate lookup from report generation and safely replays a retained final outcome. The progress state is required even when all required rates are already cached: report aggregation and file generation still run asynchronously.
+Show a visible progress message as soon as the user presses the final `Generate report` action or requests an export. `Review rate choices` only opens RP-02 and does not start generation. The Telegram interaction state stores the report pointer and progress-message ID; it does not contain report settings or results. The progress card offers `Check report status`; the persisted report status and result are authoritative. The progress state is required even when all required rates are already cached: report aggregation and file generation still run asynchronously.
 
 | Operation | Progress text | Success delivery |
 |---|---|---|
@@ -117,14 +119,14 @@ Show a visible progress message as soon as the user presses the final `Generate 
 - If automatic rates are still being resolved, show `Checking rates…`; once rate resolution finishes, show the operation's generation progress. Do not skip the progress state on cache hits.
 - On a technical rate-lookup failure, show a distinct error and return to RP-02 with the selected choices preserved; do not treat it as confirmed unavailability or silently continue with an incomplete total (NFR §3).
 - When rate resolution confirms that no applicable rate is available, return to RP-02 with the selected choices preserved and affected pairs marked unavailable. Offer `Enter manual rate`, `Change provider in Settings`, or `Continue with these expenses unconverted`; the last option updates the choices only, and the user must press `Generate report` again to start processing.
-- On report-generation failure, explain that the report was not produced, preserve the report settings/session, and offer a retry. Return to RP-02 when rate choices were active; if rate choices were skipped, return to RP-01 with the same settings and `Generate report` available. On export failure, keep the report card available and offer a retry.
-- Repeated taps while the same operation is pending must not start duplicate work; retain and display that operation's pending or final outcome. If Telegram cannot deliver the result, retain it for the user's next interaction (NFR §3).
+- On report-generation failure, explain that the report was not produced, preserve its settings and choices, and offer a retry using the same report. Return to RP-02 when rate choices were active; if rate choices were skipped, return to RP-01 with the same settings and `Generate report` available. On export failure, keep the report card available and offer a retry.
+- Repeated taps while the same operation is pending must not start duplicate work; retain and display that operation's pending or final outcome. If Telegram cannot deliver a still-current result or its short-lived pointer has expired, retain the outcome until the user next opens Reports in the same family; bind recovery to the current user and active family and send a new card when the old progress card is unavailable (NFR §3).
 
-## 4. Report session expiry
+## 4. Report retention and repeat behavior
 
-- Keep report-only manual rates for 24 hours from the last report-session change, following Business Requirements §7.6.
-- After expiry, do not imply the previous manual rate is recoverable. Ask the user to start a new report session and explain that fallback rates and totals may differ.
+- Report drafts, selected rate choices, generated results, and applied-rate provenance have no automatic expiry. They remain until the user deletes the report or the family is deleted.
+- Each run is a separate report. A new draft may copy the prior period and grouping parameters but starts with current family settings and automatic rate choices; manual rates from the previous report remain historical provenance and are not copied.
 
 ## 5. Coverage
 
-- Cover each period type and time grouping, category/store grouping choices, family scoping, saved and automatic rates, provider and current-rate fallbacks, technical lookup failures, report-only manual overrides, incomplete totals, pagination, report-setting changes within a session, expiry, and CSV/XLSX export.
+- Cover each period type and time grouping, category/store grouping choices, family/owner scoping, saved and automatic rates, provider and current-rate fallbacks, technical lookup failures, persisted report-only manual choices, incomplete totals, pagination, report immutability after generation, repeat-as-new-report behavior, delivery recovery, and CSV/XLSX export.

@@ -8,7 +8,7 @@ use App\Catalog\Domain\Entity\Category;
 use App\Catalog\Domain\Entity\Store;
 use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\StoreId;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use InvalidArgumentException;
 

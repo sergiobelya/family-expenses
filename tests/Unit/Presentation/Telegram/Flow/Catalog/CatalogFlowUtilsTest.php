@@ -4,9 +4,9 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\Catalog;
 
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -33,7 +33,7 @@ final class CatalogFlowUtilsTest extends TestCase
         );
         $previousState = new UserInteractionState(123456, CatalogFlowUtils::FLOW_NAME, 'list', ['message_id' => 9]);
 
-        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $states->expects(self::exactly(2))->method('get')->with(123456)->willReturn($previousState);
         $states->expects(self::once())->method('set')->with(self::callback(
             static fn(UserInteractionState $state): bool => $state->data['message_id'] === 10,

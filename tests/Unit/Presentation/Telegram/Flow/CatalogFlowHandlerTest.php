@@ -14,9 +14,9 @@ use App\Core\Domain\ValueObject\{
     Timezone,
     UserId
 };
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
@@ -47,7 +47,7 @@ final class CatalogFlowHandlerTest extends TestCase
 {
     private function createHandler(
         FamilyMemberRepositoryInterface $members,
-        UserInteractionStateRepository $states,
+        UserInteractionStateRepositoryInterface $states,
         TelegramApiClientInterface $telegram,
         TranslatorInterface $translator,
         ?CatalogEntryScreen $storeScreen = null,
@@ -95,7 +95,7 @@ final class CatalogFlowHandlerTest extends TestCase
             ->method('isMember')
             ->with($family->getId(), $user->getId())
             ->willReturn(true);
-        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $states->expects(self::never())->method('get');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
@@ -151,7 +151,7 @@ final class CatalogFlowHandlerTest extends TestCase
         ]);
         $members = $this->createMock(FamilyMemberRepositoryInterface::class);
         $members->expects(self::once())->method('isMember')->with($family->getId(), $user->getId())->willReturn(true);
-        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $states->expects(self::never())->method('get');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
@@ -199,7 +199,7 @@ final class CatalogFlowHandlerTest extends TestCase
             ->method('isMember')
             ->with($family->getId(), $user->getId())
             ->willReturn(true);
-        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $states->method('get')->willReturn(null);
         $states->expects(self::once())->method('set');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -275,7 +275,7 @@ final class CatalogFlowHandlerTest extends TestCase
             ->method('isMember')
             ->with($family->getId(), $user->getId())
             ->willReturn(true);
-        $states = $this->createMock(UserInteractionStateRepository::class);
+        $states = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $states->method('get')->willReturn(null);
         $states->expects(self::once())
             ->method('set')
@@ -331,7 +331,7 @@ final class CatalogFlowHandlerTest extends TestCase
             $family->getId(),
             $user->getId(),
         )->willReturn(true);
-        $stateRepository = $this->createMock(UserInteractionStateRepository::class);
+        $stateRepository = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $stateRepository->method('get')->willReturn(null);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $translator = $this->createMock(TranslatorInterface::class);

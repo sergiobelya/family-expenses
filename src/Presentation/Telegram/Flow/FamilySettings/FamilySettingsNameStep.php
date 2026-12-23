@@ -3,9 +3,9 @@
 namespace App\Presentation\Telegram\Flow\FamilySettings;
 
 use App\Core\Domain\Exception\InvalidValueException;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Family\Application\Command\UpdateFamilySettingsCommand;
 use App\Family\Domain\ValueObject\FamilyName;
 use App\Presentation\Telegram\CallbackActions;
@@ -21,7 +21,7 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private TranslatorInterface $translator,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
         private FamilySettingsRenderer $familySettingsRenderer,

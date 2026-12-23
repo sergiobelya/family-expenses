@@ -2,31 +2,31 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
-use App\Core\Application\CommandExecution\CommandExecutionStatus;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Expense\ManualExpenseRateParser;
-use App\Reporting\Application\Session\ExpenseReportGenerationService;
-use App\Reporting\Application\Session\ExpenseReportRateChoice;
-use App\Reporting\Application\Session\ExpenseReportSession;
-use App\Reporting\Application\Session\ExpenseReportSessionService;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface;
+use App\Reporting\Application\Api\ExpenseReportServiceInterface;
+use App\Reporting\Domain\ValueObject\ExpenseReportRateChoice;
+use App\Reporting\Domain\ValueObject\ExpenseReportId;
+use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use Throwable;
 
-final readonly class ExpenseReportRateChoiceFlow
+final readonly class ExpenseReportRateChoiceFlow implements ExpenseReportRateChoiceFlowInterface
 {
     public function __construct(
-        private ExpenseReportSessionService $sessions,
-        private ExpenseReportGenerationService $generation,
+        private ExpenseReportServiceInterface $reports,
+        private ExpenseReportGenerationServiceInterface $generation,
+        private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportRateRequirementsFinder $requirementsFinder,
         private ExpenseReportRateChoiceSelection $choiceSelection,
         private ExpenseReportScreen $screen,
         private ExpenseReportRateChoiceScreen $rateChoiceScreen,
         private ManualExpenseRateParser $rateParser,
-        private UserInteractionStateRepository $interactionStates,
         private ExpenseReportSettingsFlow $settingsFlow,
     ) {}
 
+    #[\Override]
     public function handleCallback(
         string $action,
         ?string $value,
@@ -42,12 +42,12 @@ final readonly class ExpenseReportRateChoiceFlow
 
                 return true;
             case 'a':
-                $updated = $this->choiceSelection->setAutomatic($session, $value) ?? $session;
+                $updated = $this->choiceSelection->setAutomatic($context, $session, $value) ?? $session;
                 $this->renderChoices($context, $updated, $messageId, $unavailableCurrencies);
 
                 return true;
             case 'u':
-                $updated = $this->choiceSelection->unconverted($session, $value, $unavailableCurrencies) ?? $session;
+                $updated = $this->choiceSelection->unconverted($context, $session, $value, $unavailableCurrencies) ?? $session;
                 $this->renderChoices($context, $updated, $messageId, $unavailableCurrencies);
 
                 return true;
@@ -61,7 +61,7 @@ final readonly class ExpenseReportRateChoiceFlow
 
                 return true;
             case 'aa':
-                $updated = $this->choiceSelection->setAutomaticForAll($session);
+                $updated = $this->choiceSelection->setAutomaticForAll($context, $session);
                 $this->renderChoices($context, $updated, $messageId, $unavailableCurrencies);
 
                 return true;
@@ -78,6 +78,7 @@ final readonly class ExpenseReportRateChoiceFlow
         return false;
     }
 
+    #[\Override]
     public function handleText(
         string $text,
         TelegramFamilyMemberContext $context,
@@ -135,6 +136,7 @@ final readonly class ExpenseReportRateChoiceFlow
     }
 
     /** @param list<string> $unavailableCurrencies */
+    #[\Override]
     public function renderChoices(
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
@@ -168,15 +170,20 @@ final readonly class ExpenseReportRateChoiceFlow
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         ?int $messageId,
-    ): ?ExpenseReportSession {
+    ): int {
         $messageId = $this->screen->showProgress($context, $session, $messageId);
-        $updated = $this->sessions->updateProgressMessageId($session, $messageId);
-        if ($updated === null) {
-            return null;
-        }
-        $this->saveState($context, ExpenseReportInteractionState::PROCESSING, $updated, $messageId);
+        $this->saveState(
+            $context,
+            ExpenseReportInteractionState::PROCESSING,
+            $session,
+            $messageId,
+            [
+                'generation_stage' => ExpenseReportGenerationStage::GENERATING->value,
+                'generation_revision' => $session->revision + 1,
+            ],
+        );
 
-        return $updated;
+        return $messageId;
     }
 
     public function startGeneration(
@@ -185,23 +192,14 @@ final readonly class ExpenseReportRateChoiceFlow
         ?int $messageId,
         bool $retry = false,
     ): void {
-        $reservation = $this->generation->reserveGeneration(
-            $session->id,
+        $progressMessageId = $this->showProgress($context, $session, $messageId);
+        $this->generation->generate(
+            ExpenseReportId::fromString($session->id),
             $session->familyId,
             $session->requestedByUserId,
-            $session->privateChatId,
+            $session->revision,
             retry: $retry,
         );
-        if (!$reservation->shouldShowProgress) {
-            return;
-        }
-
-        $progressSession = $this->showProgress($context, $reservation->session, $messageId);
-        if (!$reservation->requiresEnqueue || $progressSession === null) {
-            return;
-        }
-
-        $this->generation->enqueueReservedGeneration($progressSession);
     }
 
     /** @param list<string> $unavailableCurrencies */
@@ -253,11 +251,10 @@ final readonly class ExpenseReportRateChoiceFlow
 
             return;
         }
-        $updated = $this->sessions->setRateChoice(
+        $view = $this->reports->setRateChoice(
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
-            $session->privateChatId,
             $session->revision,
             ExpenseReportRateChoice::manual(
                 $requirement->sourceCurrency,
@@ -265,6 +262,7 @@ final readonly class ExpenseReportRateChoiceFlow
                 $this->rateParser->parse($rate),
             ),
         );
+        $updated = $this->presenter->present($view, $context, $session->timeGroupingExplicit);
         $this->renderChoices($context, $updated, $messageId, $updated->unavailableCurrencies);
     }
 
@@ -310,17 +308,11 @@ final readonly class ExpenseReportRateChoiceFlow
 
             return;
         }
-        $currentExecution = $this->sessions->findCurrentExecution(
-            $session->id,
-            $session->familyId,
-            $session->requestedByUserId,
-            $session->privateChatId,
-        );
         $this->startGeneration(
             $context,
             $session,
             $messageId,
-            retry: $currentExecution?->status === CommandExecutionStatus::FAILED,
+            retry: $session->status === ExpenseReportStatus::FAILED,
         );
     }
 
@@ -332,15 +324,6 @@ final readonly class ExpenseReportRateChoiceFlow
         int $messageId,
         array $extraData = [],
     ): void {
-        $this->interactionStates->set(new UserInteractionState(
-            $context->telegramUserId,
-            ExpenseReportInteractionState::FLOW,
-            $step,
-            array_merge([
-                'session_id' => $session->id,
-                'chat_id' => $context->chatId,
-                'message_id' => $messageId,
-            ], $extraData),
-        ));
+        $this->presenter->saveInteraction($context, $session, $step, $messageId, $extraData);
     }
 }

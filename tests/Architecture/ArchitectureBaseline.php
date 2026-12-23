@@ -41,6 +41,7 @@ final class ArchitectureBaseline
         }
 
         $baselineKeys = [];
+        $ownedDeptracDependencyKeys = [];
         $previousKey = null;
         foreach ($entries as $index => $entry) {
             $entryNumber = $index + 1;
@@ -58,11 +59,19 @@ final class ArchitectureBaseline
                 && isset($deptracDependencyKeys[self::dependencyKey($entry)])
             ) {
                 $actualKeys[$key] = true;
+                $ownedDeptracDependencyKeys[self::dependencyKey($entry)] = true;
             }
             if ($previousKey !== null && strcmp($previousKey, $key) > 0) {
                 $errors[] = sprintf('Baseline entry %d is out of sort order.', $entryNumber);
             }
             $previousKey = $key;
+        }
+
+        foreach (array_diff_key($deptracDependencyKeys, $ownedDeptracDependencyKeys) as $key => $_) {
+            $errors[] = sprintf(
+                'Deptrac skip-baseline dependency has no owner entry: %s',
+                str_replace("\0", ' → ', $key),
+            );
         }
 
         foreach (array_diff_key($actualKeys, $baselineKeys) as $key => $_) {

@@ -17,7 +17,7 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceScreen;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportScreen;
 use App\Reporting\Application\Projection\ExpenseReportRateRequirement;
 use App\Reporting\Application\Result\ExpenseReportRateRequirements;
-use App\Reporting\Application\Session\ExpenseReportSession;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSession;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -250,9 +250,12 @@ final class ExpenseReportScreenTest extends TestCase
             0,
             [],
             null,
-            0,
+            false,
+            'Family',
+            'en',
             null,
-            new DateTimeImmutable('2026-12-14T12:00:00+00:00'),
+            null,
+            [],
         );
     }
 }

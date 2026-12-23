@@ -3,9 +3,9 @@
 namespace App\Presentation\Telegram\Flow;
 
 use App\Core\Application\CurrencyCatalog;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionState;
-use App\Core\Infrastructure\Persistence\Redis\UserInteractionStateRepository;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
+use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Flow\FamilyCreation\FamilyConfirmStep;
@@ -33,7 +33,7 @@ final readonly class FamilyCreationWizardHandler implements UserContextFlowHandl
 
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
-        private UserInteractionStateRepository $stateRepository,
+        private UserInteractionStateRepositoryInterface $stateRepository,
         private MessageBusDispatcherInterface $messageBusDispatcher,
         private MainMenuKeyboard $mainMenuKeyboard,
         private TimezoneSelector $timezoneSelector,

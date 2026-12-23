@@ -5,7 +5,7 @@ namespace App\Presentation\Telegram\Flow\FamilySettings;
 use App\Core\Application\Currency;
 use App\Core\Application\CurrencyCatalog;
 use App\Core\Domain\ValueObject\CurrencyCode;
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Expense\ExpenseCurrencyOptions;

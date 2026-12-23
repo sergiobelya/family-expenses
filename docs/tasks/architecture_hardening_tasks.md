@@ -32,7 +32,7 @@ Tasks that make the boundary work verifiable and keep it from regressing.
   - Test both sides of the Collection rule with fixtures: a private `Collection` or `ArrayCollection` property mapped by the ORM is allowed; an unmapped property using either type is rejected; and a public or protected method signature or property exposing either type is rejected. The mapping check must use the project's actual ORM metadata or mapping declarations.
   - Baseline format: one committed file with a sorted list of entries without line numbers, so entries survive unrelated edits. Fields: `rule`, `source` (FQCN), `target` (FQCN), `owner`, and for deferred entries `reason` and `revisit`.
   - Owner values: either a task ID matching `AH-<number>[letter]` that exists in this backlog, or the literal `deferred`. A `deferred` entry requires a non-empty `reason` (one sentence on why no task owns it) and a `revisit` value (a task ID or a named review such as `AH-14 readiness review`); non-deferred entries must not carry `reason`.
-  - CI fails on an invalid or unknown owner, a deferred entry missing `reason` or `revisit`, a new violation absent from the baseline, and a stale entry that no longer occurs, so removal is enforced by the tool rather than trusted. A script prints open entries per owner and lists every deferred entry with its reason.
+  - CI fails on an invalid or unknown owner, a deferred entry missing `reason` or `revisit`, a new violation absent from the baseline, a Deptrac skip-baseline dependency without a matching owner entry, and a stale entry that no longer occurs, so additions and removals are enforced by the tool rather than trusted. A script prints open entries per owner and lists every deferred entry with its reason.
   - Initial owners, assigned when the baseline is generated:
     - Presentation → Catalog `Domain\Repository`: AH-05.
     - Presentation → Family/Identity repositories: `ResolveActiveFamilyForUser` → AH-06a; `JoinFamilyFlowHandler` → AH-06b; all other files → AH-06c.
@@ -42,7 +42,7 @@ Tasks that make the boundary work verifiable and keep it from regressing.
     - Currency → Family: AH-12.
   - A violation matching none of these gets a backlog owner or a `deferred` entry. A task is complete when no baseline entry names its ID; deferred entries never count as owned.
   - Test the rules against deliberately violating fixtures, including the Collection allow/deny cases above, and test the owner validation and stale-entry failure.
-  - Run the Deptrac and custom architecture checks in a dedicated CI job. Deptrac enforces dependency-graph rules and its skip-baseline. `bin/check-architecture.php` uses `nikic/php-parser` for Collection semantics and validates task ownership against Deptrac's skip-baseline; run via `composer architecture:deptrac` and `composer architecture:check`. Configurations and baselines are in `config/architecture/`.
+  - Run the Deptrac and custom architecture checks in a dedicated CI job. Deptrac enforces dependency-graph rules and its skip-baseline. `bin/check-architecture.php` uses `nikic/php-parser` for Collection semantics and verifies that every Deptrac skip-baseline edge has an owner entry, and every owner entry still exists; run via `composer architecture:deptrac` and `composer architecture:check`. Configurations and baselines are in `config/architecture/`.
   - Depends on: none.
 
 - [x] **AH-09 — Integration test harness (PostgreSQL)** · Priority: P2 · Estimate: 250–500 lines

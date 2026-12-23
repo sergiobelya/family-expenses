@@ -2,9 +2,9 @@
 
 namespace App\Presentation\Telegram\Console;
 
-use App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use App\Presentation\Telegram\TelegramPollingState;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
 use Psr\Clock\ClockInterface;
@@ -26,7 +26,7 @@ final class PollTelegramUpdatesCommand extends Command
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
         private TelegramUpdateProcessor $updateProcessor,
-        private TelegramUpdateInboxRepository $inboxRepository,
+        private TelegramUpdateInboxStoreInterface $inboxStore,
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
@@ -36,11 +36,11 @@ final class PollTelegramUpdatesCommand extends Command
     #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $latestUpdate = $this->inboxRepository->getLatestReceivedUpdate();
+        $latestUpdate = $this->inboxStore->getLatestReceivedUpdate();
         $initialOffset = $latestUpdate === null
             ? null
-            : $latestUpdate->getUpdateId() + ($latestUpdate->getProcessedAt() === null ? 0 : 1);
-        $pollingState = new TelegramPollingState($initialOffset, $latestUpdate?->getReceivedAt());
+            : $latestUpdate->updateId + ($latestUpdate->processedAt === null ? 0 : 1);
+        $pollingState = new TelegramPollingState($initialOffset, $latestUpdate?->receivedAt);
         $output->writeln('Telegram long polling started. Press Ctrl+C to stop.');
 
         while (true) {

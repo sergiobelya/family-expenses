@@ -2,8 +2,8 @@
 
 namespace App\Tests\Unit\Presentation\Telegram\Console;
 
-use App\Core\Infrastructure\Persistence\Doctrine\Entity\TelegramUpdateInbox;
-use App\Core\Infrastructure\Persistence\Doctrine\Repository\TelegramUpdateInboxRepository;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxEntry;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use App\Presentation\Telegram\Console\PollTelegramUpdatesCommand;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
@@ -101,10 +101,10 @@ final class PollTelegramUpdatesCommandTest extends TestCase
     public function testRestartRequestsRecordedButUnprocessedUpdateAgain(): void
     {
         $now = $this->date('2026-12-10 12:00:00');
-        $repository = $this->createMock(TelegramUpdateInboxRepository::class);
+        $repository = $this->createMock(TelegramUpdateInboxStoreInterface::class);
         $latestUpdate = null;
         $repository->method('getLatestReceivedUpdate')->willReturnCallback(
-            static function () use (&$latestUpdate): ?TelegramUpdateInbox {
+            static function () use (&$latestUpdate): ?TelegramUpdateInboxEntry {
                 return $latestUpdate;
             },
         );
@@ -115,7 +115,7 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $firstProcessor->expects(self::once())
             ->method('process')
             ->willReturnCallback(static function (TelegramUpdate $update) use (&$latestUpdate, $now): never {
-                $latestUpdate = new TelegramUpdateInbox($update->updateId, now: $now);
+                $latestUpdate = new TelegramUpdateInboxEntry($update->updateId, $now, null);
                 throw new RuntimeException('Crash after recording but before processing.');
             });
         $firstCommand = new PollTelegramUpdatesCommand(
@@ -138,8 +138,7 @@ final class PollTelegramUpdatesCommandTest extends TestCase
                 throw new RuntimeException('Stop after the retried update was processed.');
             }
 
-            $latestUpdate = new TelegramUpdateInbox($update->updateId, now: $now);
-            $latestUpdate->markAsProcessed($now);
+            $latestUpdate = new TelegramUpdateInboxEntry($update->updateId, $now, $now);
 
             return true;
         });
@@ -178,11 +177,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
 
     private function command(
         FakeTelegramApiClient $client,
-        ?TelegramUpdateInbox $latestUpdate,
+        ?TelegramUpdateInboxEntry $latestUpdate,
         TelegramUpdateProcessor $processor,
         ClockInterface $clock,
     ): PollTelegramUpdatesCommand {
-        $repository = $this->createMock(TelegramUpdateInboxRepository::class);
+        $repository = $this->createMock(TelegramUpdateInboxStoreInterface::class);
         $repository->method('getLatestReceivedUpdate')->willReturn($latestUpdate);
 
         return new PollTelegramUpdatesCommand($client, $processor, $repository, $clock, new NullLogger());
@@ -216,12 +215,9 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         return $clock;
     }
 
-    private function processedUpdate(int $updateId, DateTimeImmutable $receivedAt): TelegramUpdateInbox
+    private function processedUpdate(int $updateId, DateTimeImmutable $receivedAt): TelegramUpdateInboxEntry
     {
-        $inbox = new TelegramUpdateInbox($updateId, now: $receivedAt);
-        $inbox->markAsProcessed($receivedAt);
-
-        return $inbox;
+        return new TelegramUpdateInboxEntry($updateId, $receivedAt, $receivedAt);
     }
 
     private function date(string $date): DateTimeImmutable

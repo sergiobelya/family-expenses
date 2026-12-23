@@ -2,9 +2,11 @@
 
 namespace App\Reporting\Application\Message;
 
+use App\Core\Application\CommandExecution\CommandExecutionRequestPayloadKey;
 use App\Core\Application\Message\ReportingMessageInterface;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
+use App\Reporting\Domain\ValueObject\ExpenseReportId;
 use InvalidArgumentException;
 
 final readonly class GenerateExpenseReportMessage implements ReportingMessageInterface
@@ -12,15 +14,24 @@ final readonly class GenerateExpenseReportMessage implements ReportingMessageInt
     public const string TYPE = 'reports.generate';
 
     public function __construct(
-        public string $sessionId,
+        public ExpenseReportId $reportId,
         public FamilyId $familyId,
         public UserId $requestedByUserId,
-        public int $privateChatId,
-        public int $sessionRevision,
+        public int $generationRevision,
     ) {
-        if (trim($sessionId) === '' || $privateChatId <= 0 || $sessionRevision < 0) {
+        if ($generationRevision < 1) {
             throw new InvalidArgumentException('Invalid expense report generation request.');
         }
+    }
+
+    public function idempotencyKey(): string
+    {
+        return self::idempotencyKeyFor($this->reportId, $this->generationRevision);
+    }
+
+    public static function idempotencyKeyFor(ExpenseReportId $reportId, int $generationRevision): string
+    {
+        return 'reports.generate:' . $reportId . ':' . $generationRevision;
     }
 
     #[\Override]
@@ -34,28 +45,25 @@ final readonly class GenerateExpenseReportMessage implements ReportingMessageInt
     public function toPayload(): array
     {
         return [
-            'session_id' => $this->sessionId,
-            'family_id' => (string) $this->familyId,
-            'requested_by_user_id' => (string) $this->requestedByUserId,
-            'private_chat_id' => $this->privateChatId,
-            'session_revision' => $this->sessionRevision,
+            'report_id' => (string) $this->reportId,
+            CommandExecutionRequestPayloadKey::FAMILY_ID => (string) $this->familyId,
+            CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID => (string) $this->requestedByUserId,
+            'generation_revision' => $this->generationRevision,
         ];
     }
 
     /** @param array<string, mixed> $payload */
     public static function fromPayload(array $payload): self
     {
-        $chatId = $payload['private_chat_id'] ?? null;
-        $revision = $payload['session_revision'] ?? null;
-        if (!is_int($chatId) || !is_int($revision)) {
+        $revision = $payload['generation_revision'] ?? null;
+        if (!is_int($revision)) {
             throw new InvalidArgumentException('Invalid expense report generation payload.');
         }
 
         return new self(
-            self::requiredString($payload, 'session_id'),
-            FamilyId::fromString(self::requiredString($payload, 'family_id')),
-            UserId::fromString(self::requiredString($payload, 'requested_by_user_id')),
-            $chatId,
+            ExpenseReportId::fromString(self::requiredString($payload, 'report_id')),
+            FamilyId::fromString(self::requiredString($payload, CommandExecutionRequestPayloadKey::FAMILY_ID)),
+            UserId::fromString(self::requiredString($payload, CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID)),
             $revision,
         );
     }

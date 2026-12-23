@@ -2,7 +2,7 @@
 
 namespace App\Presentation\Telegram\Context;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Identity\Application\Command\EnsureUserExistsCommand;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\SupportedLanguages;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Telegram\Flow\FamilyInvitations;
 
-use App\Core\Infrastructure\Messenger\MessageBusDispatcherInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Query\FamilyInvitationView;
 use App\Family\Application\Query\GetFamilyInvitationsQuery;
 use App\Presentation\Telegram\CallbackActions;

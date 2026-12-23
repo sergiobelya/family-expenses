@@ -43,8 +43,8 @@ services:
             - '../src/Core/Application/Currency.php'
             - '../src/Core/Infrastructure/Outbox/OutboxEnvelope.php'
             - '../src/Core/Infrastructure/Persistence/Doctrine/Entity/'
-            - '../src/Core/Infrastructure/Persistence/Redis/UserInteractionState.php'
             - '../src/Presentation/Telegram/DTO/'
+            - '../src/Presentation/Telegram/Infrastructure/Persistence/Doctrine/Entity/'
             - '../src/Presentation/Telegram/Context/TelegramUserContext.php'
             - '../src/Presentation/Telegram/Context/TelegramFamilyMemberContext.php'
             - '../src/Kernel.php'
@@ -73,8 +73,31 @@ services:
     App\Reporting\Application\Query\ExpenseReportReadRepositoryInterface:
         alias: App\Reporting\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseReportReadRepository
 
-    App\Reporting\Application\Session\ExpenseReportSessionRepositoryInterface:
-        alias: App\Reporting\Infrastructure\Persistence\Redis\RedisExpenseReportSessionRepository
+    App\Reporting\Domain\Repository\ExpenseReportRepositoryInterface:
+        alias: App\Reporting\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseReportRepository
+
+    App\Reporting\Application\Api\ExpenseReportServiceInterface:
+        alias: App\Reporting\Application\Service\ExpenseReportService
+
+    App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface:
+        alias: App\Reporting\Application\Service\ExpenseReportGenerationService
+
+    App\Core\Application\Transaction\TransactionRunnerInterface:
+        alias: App\Core\Infrastructure\Persistence\Doctrine\DoctrineTransactionRunner
+
+    App\Core\Application\Messenger\MessageBusDispatcherInterface:
+        alias: App\Core\Infrastructure\Messenger\MessageBusDispatcher
+
+    App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository
+
+    App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore
+
+
+    App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository:
+        arguments:
+            $cache: '@cache.app'
 
     App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface:
         alias: App\Reporting\Infrastructure\Family\FamilyApplicationExpenseReportSettingsProvider
