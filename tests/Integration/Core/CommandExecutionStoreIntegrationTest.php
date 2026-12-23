@@ -14,6 +14,33 @@ use Symfony\Component\Uid\Uuid;
 
 final class CommandExecutionStoreIntegrationTest extends PostgreSqlIntegrationTestCase
 {
+    public function testScopedUndeliveredLookupIndexIsCreated(): void
+    {
+        $connection = $this->database()->connection();
+        $indexName = 'idx_command_executions_undelivered_by_command_user_family';
+        $indexDefinition = $connection->fetchOne(
+            'SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = :index_name',
+            ['index_name' => $indexName],
+        );
+
+        self::assertIsString($indexDefinition);
+        $previousPosition = -1;
+        foreach (['command_type', 'requested_by_user_id', 'family_id', 'completed_at'] as $column) {
+            $position = strpos($indexDefinition, $column);
+            self::assertNotFalse($position);
+            self::assertGreaterThan($previousPosition, $position);
+            $previousPosition = (int) $position;
+        }
+        self::assertStringContainsString('completed_at IS NOT NULL', $indexDefinition);
+        self::assertStringContainsString('delivered_at IS NULL', $indexDefinition);
+
+        $legacyIndexDefinition = $connection->fetchOne(
+            'SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = :index_name',
+            ['index_name' => 'idx_command_executions_undelivered'],
+        );
+        self::assertFalse($legacyIndexDefinition);
+    }
+
     public function testReportOutcomeIsNotHiddenByOtherCommandsOrFamilies(): void
     {
         $connection = $this->database()->connection();

@@ -5,6 +5,7 @@ namespace App\Core\Infrastructure\Persistence\Doctrine\Repository;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionConflictException;
 use App\Core\Application\CommandExecution\CommandExecutionNotFoundException;
+use App\Core\Application\CommandExecution\CommandExecutionRequestPayloadKey;
 use App\Core\Application\CommandExecution\CommandExecutionStartResult;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
@@ -91,8 +92,8 @@ final readonly class DoctrineCommandExecutionStore implements CommandExecutionSt
         $rows = $this->connection->fetchAllAssociative(
             'SELECT * FROM command_executions '
             . 'WHERE command_type = :command_type '
-            . "AND request_payload ->> 'requested_by_user_id' = :user_id "
-            . "AND request_payload ->> 'family_id' = :family_id "
+            . "AND request_payload ->> '" . CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID . "' = :user_id "
+            . "AND request_payload ->> '" . CommandExecutionRequestPayloadKey::FAMILY_ID . "' = :family_id "
             . 'AND completed_at IS NOT NULL AND delivered_at IS NULL '
             . 'ORDER BY completed_at ASC LIMIT :limit',
             [

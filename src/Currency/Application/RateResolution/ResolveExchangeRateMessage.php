@@ -2,6 +2,7 @@
 
 namespace App\Currency\Application\RateResolution;
 
+use App\Core\Application\CommandExecution\CommandExecutionRequestPayloadKey;
 use App\Core\Application\Message\InteractiveMessageInterface;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
@@ -43,8 +44,8 @@ final readonly class ResolveExchangeRateMessage implements InteractiveMessageInt
     public function toPayload(): array
     {
         return [
-            'family_id' => (string) $this->familyId,
-            'requested_by_user_id' => (string) $this->requestedByUserId,
+            CommandExecutionRequestPayloadKey::FAMILY_ID => (string) $this->familyId,
+            CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID => (string) $this->requestedByUserId,
             'source_currency' => (string) $this->sourceCurrency,
             'target_currency' => (string) $this->targetCurrency,
             'requested_rate_date' => $this->requestedRateDate->format('Y-m-d'),
@@ -57,8 +58,10 @@ final readonly class ResolveExchangeRateMessage implements InteractiveMessageInt
     public static function fromPayload(array $payload): self
     {
         return new self(
-            familyId: FamilyId::fromString(self::requiredString($payload, 'family_id')),
-            requestedByUserId: UserId::fromString(self::requiredString($payload, 'requested_by_user_id')),
+            familyId: FamilyId::fromString(self::requiredString($payload, CommandExecutionRequestPayloadKey::FAMILY_ID)),
+            requestedByUserId: UserId::fromString(
+                self::requiredString($payload, CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID),
+            ),
             sourceCurrency: CurrencyCode::fromString(self::requiredString($payload, 'source_currency')),
             targetCurrency: CurrencyCode::fromString(self::requiredString($payload, 'target_currency')),
             requestedRateDate: self::requestedRateDate($payload),

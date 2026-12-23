@@ -264,6 +264,7 @@ Audit snapshots must not have a hard foreign-key dependency on the audited entit
 - `created_at`
 - `completed_at` (nullable until final)
 - `delivered_at` (nullable until the outcome is shown)
+- Partial index for undelivered outcome recovery: `(command_type, request_payload ->> 'requested_by_user_id', request_payload ->> 'family_id', completed_at)` where `completed_at IS NOT NULL AND delivered_at IS NULL`
 
 Keep the final outcome durable until delivery is confirmed. Reusing an idempotency key with a different command or request is a conflict.
 Report-generation payloads contain the report, family, requesting-user, and generation-revision identifiers; they must not contain Telegram chat/message IDs or presentation language. Keep Telegram delivery pointers in the Telegram adapter's short-lived interaction state.

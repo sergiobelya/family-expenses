@@ -2,6 +2,7 @@
 
 namespace App\Reporting\Application\Message;
 
+use App\Core\Application\CommandExecution\CommandExecutionRequestPayloadKey;
 use App\Core\Application\Message\ReportingMessageInterface;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
@@ -45,8 +46,8 @@ final readonly class GenerateExpenseReportMessage implements ReportingMessageInt
     {
         return [
             'report_id' => (string) $this->reportId,
-            'family_id' => (string) $this->familyId,
-            'requested_by_user_id' => (string) $this->requestedByUserId,
+            CommandExecutionRequestPayloadKey::FAMILY_ID => (string) $this->familyId,
+            CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID => (string) $this->requestedByUserId,
             'generation_revision' => $this->generationRevision,
         ];
     }
@@ -61,8 +62,8 @@ final readonly class GenerateExpenseReportMessage implements ReportingMessageInt
 
         return new self(
             ExpenseReportId::fromString(self::requiredString($payload, 'report_id')),
-            FamilyId::fromString(self::requiredString($payload, 'family_id')),
-            UserId::fromString(self::requiredString($payload, 'requested_by_user_id')),
+            FamilyId::fromString(self::requiredString($payload, CommandExecutionRequestPayloadKey::FAMILY_ID)),
+            UserId::fromString(self::requiredString($payload, CommandExecutionRequestPayloadKey::REQUESTED_BY_USER_ID)),
             $revision,
         );
     }
