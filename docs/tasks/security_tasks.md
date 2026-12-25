@@ -9,7 +9,7 @@ Use the existing [Architecture Hardening Tasks](architecture_hardening_tasks.md)
 | Finding | Current status |
 | --- | --- |
 | Telegram bot token in HTTP and application error logs | Implemented: Telegram API errors redact the configured token in application logs and returned API data; transport failures return a generic description, and the `http_client` channel has a scoped redaction processor. Rotate any real token previously exposed in retained logs. |
-| Private chats only | Confirmed open. Business Requirements §5 limits use to private chats, but `TelegramUpdate` does not retain `chat.type` and the context resolver accepts updates with any chat type. |
+| Private chats only | Implemented at the shared Telegram update processor. Message and callback-query chat types are preserved; only `private` updates reach routing, while rejected updates are recorded as processed and callbacks are answered without a chat message. |
 | Family member cannot be removed | The capability is absent; the existing Family Management specification explicitly excludes removal and leaving a family from MVP. Treat this as deferred scope, not an implementation regression. `FamilyMemberStatus::INACTIVE` exists, but there is no deactivation use case or UI. |
 | Duplicate and poison updates | Confirmed open and already tracked by AH-02a/AH-02b (claim/checkpoint recovery) and AH-04a (quarantine). Do not create duplicate tasks here. |
 | Redis object deserialization | Confirmed hardening opportunity. `RedisCurrentDateRateCache` calls `unserialize()` with `allowed_classes => true`. Local Compose binds Redis to loopback without a password; production Redis configuration is not present in this repository. |
@@ -27,10 +27,11 @@ The webhook secret is already checked fail-closed with `hash_equals()`. The repo
   - Implemented with a Telegram-scoped redactor, a Monolog processor on `http_client`, and a generic transport-failure response; tests cover both logging paths.
   - Depends on: none.
 
-- [ ] **SR-02 — Enforce private-chat-only Telegram updates** · Priority: P2 · Estimate: 100–250 lines
+- [x] **SR-02 — Enforce private-chat-only Telegram updates** · Priority: P2 · Estimate: 100–250 lines
   - Preserve and validate `chat.type` for both message updates and callback-query messages. Reject non-private chats before user creation, context resolution, state access, or business dispatch; answer callback queries safely when rejecting a group callback.
   - Test private messages/callbacks continue to work and group, supergroup, and channel updates cause no application or Telegram-message side effects.
   - Keep the enforcement at the Telegram ingress boundary so every flow receives the same protection.
+  - Implemented in the shared update processor; rejected updates are marked processed so long polling advances, and callback queries are acknowledged without sending a message.
   - Depends on: none.
 
 - [ ] **SR-03 — Add an authorized family-member deactivation flow** · Priority: P2 · Estimate: 350–700 lines · Status: Deferred pending product policy

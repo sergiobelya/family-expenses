@@ -142,6 +142,8 @@ Support Telegram webhooks and long polling as interchangeable delivery adapters 
 
 The Telegram adapter maps messages and callback queries to application requests. It handles Telegram-specific formatting, keyboards, callback answers, and message delivery. Callback data carries relevant IDs when they fit; otherwise it carries a short opaque reference to server-side interaction state plus an action/revision. Resolve references and recheck authorization on the server; never treat callback data as authorization.
 
+Before user creation, interaction-state access, or flow dispatch, require `chat.type = private` for messages and callback-query messages. Record and mark other or missing chat types as processed without routing them; answer a rejected callback query without sending a chat message.
+
 Keep temporary Telegram interaction state in the Telegram-owned `UserInteractionState` and repository port, backed by the Redis adapter. Store the relevant family ID and revision when a flow is family-scoped. Reject stale actions and revalidate membership before applying them. The state is resumable across process restarts but is not a substitute for the business records it references. Expense draft ownership, storage, and save recovery follow §3.
 
 Process updates for one private chat in order so a delayed text reply cannot be applied to a later prompt. Do not block webhook acknowledgment on a slow external service or background command.
