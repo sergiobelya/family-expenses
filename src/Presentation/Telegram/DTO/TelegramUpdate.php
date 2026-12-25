@@ -21,6 +21,7 @@ final readonly class TelegramUpdate
         public ?string $callbackData,
         public ?int $callbackMessageId,
         public array $raw = [],
+        public ?string $chatType = null,
     ) {}
 
     /**
@@ -29,10 +30,11 @@ final readonly class TelegramUpdate
     public static function fromArray(array $data): self
     {
         $updateId = (int) ($data['update_id'] ?? 0);
-        $message = $data['message'] ?? null;
+        $message = $data['message'] ?? $data['channel_post'] ?? null;
         $callbackQuery = $data['callback_query'] ?? null;
 
         $chatId = null;
+        $chatType = null;
         $fromUserId = null;
         $fromUsername = null;
         $fromFirstName = null;
@@ -63,6 +65,7 @@ final readonly class TelegramUpdate
                 $chat = $cbMessage['chat'] ?? null;
                 if (is_array($chat)) {
                     $chatId = (int) ($chat['id'] ?? 0);
+                    $chatType = is_string($chat['type'] ?? null) ? $chat['type'] : null;
                 }
             }
         } elseif (is_array($message)) {
@@ -72,6 +75,7 @@ final readonly class TelegramUpdate
             $chat = $message['chat'] ?? null;
             if (is_array($chat)) {
                 $chatId = (int) ($chat['id'] ?? 0);
+                $chatType = is_string($chat['type'] ?? null) ? $chat['type'] : null;
             }
 
             $from = $message['from'] ?? null;
@@ -87,6 +91,7 @@ final readonly class TelegramUpdate
         return new self(
             updateId: $updateId,
             chatId: $chatId,
+            chatType: $chatType,
             fromUserId: $fromUserId,
             fromUsername: $fromUsername,
             fromFirstName: $fromFirstName,
@@ -114,11 +119,17 @@ final readonly class TelegramUpdate
         return $this->messageId !== null;
     }
 
+    public function isPrivateChat(): bool
+    {
+        return $this->chatType === 'private';
+    }
+
     public function withText(string $text): self
     {
         return new self(
             updateId: $this->updateId,
             chatId: $this->chatId,
+            chatType: $this->chatType,
             fromUserId: $this->fromUserId,
             fromUsername: $this->fromUsername,
             fromFirstName: $this->fromFirstName,
