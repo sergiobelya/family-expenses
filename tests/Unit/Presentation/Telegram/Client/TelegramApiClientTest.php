@@ -3,10 +3,14 @@
 namespace App\Tests\Unit\Presentation\Telegram\Client;
 
 use App\Presentation\Telegram\Client\TelegramApiClient;
+use App\Presentation\Telegram\Client\TelegramBotTokenRedactor;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 #[CoversClass(TelegramApiClient::class)]
@@ -108,6 +112,67 @@ final class TelegramApiClientTest extends TestCase
         $client->editMessageOrReplace(111, 51, 'Updated', [], 'Moved');
     }
 
+    public function testTransportFailureDoesNotExposeBotTokenInLogsOrResponse(): void
+    {
+        $botToken = '123456:sentinel-secret-token';
+        $transportError = sprintf(
+            'Operation timed out for "https://api.telegram.org/bot%s/sendMessage".',
+            $botToken,
+        );
+        $httpClient = new MockHttpClient(static function () use ($transportError): never {
+            throw new TransportException($transportError);
+        });
+        $handler = new TestHandler();
+        $logger = new Logger('app', [$handler]);
+        $client = new TelegramApiClient(
+            $botToken,
+            $httpClient,
+            new TelegramBotTokenRedactor($botToken),
+            $logger,
+        );
+
+        $response = $client->sendMessage(111, 'Hello');
+        $logs = json_encode(
+            array_map(static fn($record): array => $record->toArray(), $handler->getRecords()),
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertSame('Telegram API request failed.', $response['description']);
+        self::assertStringNotContainsString($botToken, $response['description']);
+        self::assertStringNotContainsString($botToken, $logs);
+        self::assertStringContainsString('[REDACTED]', $logs);
+    }
+
+    public function testApiErrorResponseDoesNotExposeBotTokenInLogsOrResponse(): void
+    {
+        $botToken = '123456:sentinel-secret-token';
+        $httpClient = new MockHttpClient(new MockResponse(
+            json_encode([
+                'ok' => false,
+                'description' => sprintf('Unauthorized: %s', $botToken),
+            ], JSON_THROW_ON_ERROR),
+            ['http_code' => 401],
+        ));
+        $handler = new TestHandler();
+        $logger = new Logger('app', [$handler]);
+        $client = new TelegramApiClient(
+            $botToken,
+            $httpClient,
+            new TelegramBotTokenRedactor($botToken),
+            $logger,
+        );
+
+        $response = $client->sendMessage(111, 'Hello');
+        $logs = json_encode(
+            array_map(static fn($record): array => $record->toArray(), $handler->getRecords()),
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertStringNotContainsString($botToken, $response['description']);
+        self::assertStringNotContainsString($botToken, $logs);
+        self::assertStringContainsString('[REDACTED]', $response['description']);
+    }
+
     /**
      * @param list<MockResponse> $responses
      * @param list<array{endpoint: string, payload: array<string, mixed>}> $requests
@@ -142,7 +207,11 @@ final class TelegramApiClientTest extends TestCase
             },
         );
 
-        return new TelegramApiClient('test-token', $httpClient);
+        return new TelegramApiClient(
+            'test-token',
+            $httpClient,
+            new TelegramBotTokenRedactor('test-token'),
+        );
     }
 
     /**
