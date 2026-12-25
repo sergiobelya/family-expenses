@@ -167,6 +167,14 @@ services:
         arguments:
             $botToken: '%app.telegram_bot_token%'
 
+    App\Presentation\Telegram\Client\TelegramBotTokenRedactor:
+        arguments:
+            $botToken: '%app.telegram_bot_token%'
+
+    App\Presentation\Telegram\Client\TelegramBotTokenRedactionProcessor:
+        tags:
+            - { name: monolog.processor, channel: http_client }
+
     App\Catalog\Domain\Repository\CatalogRepositoryInterface:
         alias: App\Catalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineCatalogRepository
 

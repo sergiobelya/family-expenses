@@ -8,7 +8,7 @@ Use the existing [Architecture Hardening Tasks](architecture_hardening_tasks.md)
 
 | Finding | Current status |
 | --- | --- |
-| Telegram bot token in HTTP and application error logs | Confirmed open. `TelegramApiClient::request()` places the token in the request URL, logs exception messages, and returns them as response descriptions; the `http_client` Monolog handler writes at `info`. |
+| Telegram bot token in HTTP and application error logs | Implemented: Telegram API errors redact the configured token in application logs and returned API data; transport failures return a generic description, and the `http_client` channel has a scoped redaction processor. Rotate any real token previously exposed in retained logs. |
 | Private chats only | Confirmed open. Business Requirements §5 limits use to private chats, but `TelegramUpdate` does not retain `chat.type` and the context resolver accepts updates with any chat type. |
 | Family member cannot be removed | The capability is absent; the existing Family Management specification explicitly excludes removal and leaving a family from MVP. Treat this as deferred scope, not an implementation regression. `FamilyMemberStatus::INACTIVE` exists, but there is no deactivation use case or UI. |
 | Duplicate and poison updates | Confirmed open and already tracked by AH-02a/AH-02b (claim/checkpoint recovery) and AH-04a (quarantine). Do not create duplicate tasks here. |
@@ -20,10 +20,11 @@ The webhook secret is already checked fail-closed with `hash_equals()`. The repo
 
 ## Tasks
 
-- [ ] **SR-01 — Redact Telegram bot tokens from logs and errors** · Priority: P1 · Estimate: 100–250 lines
+- [x] **SR-01 — Redact Telegram bot tokens from logs and errors** · Priority: P1 · Estimate: 100–250 lines
   - Prevent the token-bearing Bot API URL and raw transport exception messages from reaching the `http_client` channel, application logs, or response descriptions that can be shown to users. Prefer scoped logging/redaction over disabling useful HTTP diagnostics globally.
   - Add tests with a sentinel token and simulated transport failure that assert the token is absent from captured logs and returned error data.
   - If a real bot token was present in retained logs, rotate it through BotFather and restrict or purge exposed log copies as an operational follow-up.
+  - Implemented with a Telegram-scoped redactor, a Monolog processor on `http_client`, and a generic transport-failure response; tests cover both logging paths.
   - Depends on: none.
 
 - [ ] **SR-02 — Enforce private-chat-only Telegram updates** · Priority: P2 · Estimate: 100–250 lines

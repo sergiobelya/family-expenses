@@ -12,15 +12,18 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
 {
     private string $botToken;
     private HttpClientInterface $httpClient;
+    private TelegramBotTokenRedactor $tokenRedactor;
     private LoggerInterface $logger;
 
     public function __construct(
         string $botToken,
         HttpClientInterface $httpClient,
+        TelegramBotTokenRedactor $tokenRedactor,
         ?LoggerInterface $logger = null,
     ) {
         $this->botToken = $botToken;
         $this->httpClient = $httpClient;
+        $this->tokenRedactor = $tokenRedactor;
         $this->logger = $logger ?? new NullLogger();
     }
 
@@ -116,7 +119,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         try {
             $response = $this->editMessageText($chatId, $messageId, $text, $replyMarkup);
         } catch (Throwable $exception) {
-            $response = ['ok' => false, 'description' => $exception->getMessage()];
+            $response = ['ok' => false, 'description' => $this->tokenRedactor->redact($exception->getMessage())];
         }
 
         if (
@@ -184,7 +187,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
             ]);
 
             $statusCode = $response->getStatusCode();
-            $data = $response->toArray(false);
+            $data = $this->tokenRedactor->redactArray($response->toArray(false));
 
             if ($statusCode >= 400 || !($data['ok'] ?? false)) {
                 $this->logger->warning('Telegram API error response', [
@@ -198,10 +201,10 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         } catch (Throwable $e) {
             $this->logger->error('Failed to execute Telegram API request', [
                 'method' => $method,
-                'error' => $e->getMessage(),
+                'error' => $this->tokenRedactor->redact($e->getMessage()),
             ]);
 
-            return ['ok' => false, 'description' => $e->getMessage()];
+            return ['ok' => false, 'description' => 'Telegram API request failed.'];
         }
     }
 
@@ -281,7 +284,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         } catch (Throwable $exception) {
             $this->logger->warning('Unable to close replaced Telegram message', [
                 'message_id' => $messageId,
-                'exception' => $exception,
+                'error' => $this->tokenRedactor->redact($exception->getMessage()),
             ]);
         }
     }
@@ -300,7 +303,9 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         ) {
             $this->logger->warning('Unable to close replaced Telegram message', [
                 'message_id' => $messageId,
-                'description' => $response['description'] ?? 'unknown Telegram API error',
+                'description' => $this->tokenRedactor->redact(
+                    (string) ($response['description'] ?? 'unknown Telegram API error'),
+                ),
             ]);
         }
     }
