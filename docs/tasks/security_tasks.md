@@ -1,0 +1,67 @@
+# Security Review Remediation Tasks
+
+This backlog records follow-ups from the static security review of the repository on 2026-12-25. It describes repository evidence, not the state of any production deployment. Estimates cover changed application and test code; they exclude documentation and dependencies. Keep each task below roughly 1,000 changed lines.
+
+Use the existing [Architecture Hardening Tasks](architecture_hardening_tasks.md) for overlapping work; this list does not duplicate its update-processing tasks.
+
+## Current assessment
+
+| Finding | Current status |
+| --- | --- |
+| Telegram bot token in HTTP and application error logs | Confirmed open. `TelegramApiClient::request()` places the token in the request URL, logs exception messages, and returns them as response descriptions; the `http_client` Monolog handler writes at `info`. |
+| Private chats only | Confirmed open. Business Requirements §5 limits use to private chats, but `TelegramUpdate` does not retain `chat.type` and the context resolver accepts updates with any chat type. |
+| Family member cannot be removed | The capability is absent; the existing Family Management specification explicitly excludes removal and leaving a family from MVP. Treat this as deferred scope, not an implementation regression. `FamilyMemberStatus::INACTIVE` exists, but there is no deactivation use case or UI. |
+| Duplicate and poison updates | Confirmed open and already tracked by AH-02a/AH-02b (claim/checkpoint recovery) and AH-04a (quarantine). Do not create duplicate tasks here. |
+| Redis object deserialization | Confirmed hardening opportunity. `RedisCurrentDateRateCache` calls `unserialize()` with `allowed_classes => true`. Local Compose binds Redis to loopback without a password; production Redis configuration is not present in this repository. |
+| Environment files and production diagnostics | Local developer-specific settings are supplied through `.env.local`, which is ignored by Git and excluded from the Docker build context. Tracked `.env` and `.env.dev` may provide Dotenv defaults, but are not evidence of the values used by the local runtime. The tracked `.env.test` supplies test-environment defaults when `tests/bootstrap.php` boots Dotenv with `APP_ENV=test`; process-provided environment variables take precedence. These test values do not establish production configuration. Local Compose bind-mounts the project. Production deployment configuration is not present here, so verify how it supplies `APP_SECRET` and Redis credentials before deployment. Webhook failures log raw exception text and a full trace, and the production Docker stage has no dedicated PHP configuration. |
+| Rate limiting | No dedicated rate-limiter dependency, configuration, or source file was found in the reviewed repository. Confirm the abuse-prone operations and desired limits before selecting enforcement points. |
+
+The webhook secret is already checked fail-closed with `hash_equals()`. The repository also has a scheduled and change-triggered `composer audit --locked` workflow; a manual audit on 2026-12-25 reported no advisories. Neither requires a new remediation task.
+
+## Tasks
+
+- [ ] **SR-01 — Redact Telegram bot tokens from logs and errors** · Priority: P1 · Estimate: 100–250 lines
+  - Prevent the token-bearing Bot API URL and raw transport exception messages from reaching the `http_client` channel, application logs, or response descriptions that can be shown to users. Prefer scoped logging/redaction over disabling useful HTTP diagnostics globally.
+  - Add tests with a sentinel token and simulated transport failure that assert the token is absent from captured logs and returned error data.
+  - If a real bot token was present in retained logs, rotate it through BotFather and restrict or purge exposed log copies as an operational follow-up.
+  - Depends on: none.
+
+- [ ] **SR-02 — Enforce private-chat-only Telegram updates** · Priority: P2 · Estimate: 100–250 lines
+  - Preserve and validate `chat.type` for both message updates and callback-query messages. Reject non-private chats before user creation, context resolution, state access, or business dispatch; answer callback queries safely when rejecting a group callback.
+  - Test private messages/callbacks continue to work and group, supergroup, and channel updates cause no application or Telegram-message side effects.
+  - Keep the enforcement at the Telegram ingress boundary so every flow receives the same protection.
+  - Depends on: none.
+
+- [ ] **SR-03 — Add an authorized family-member deactivation flow** · Priority: P2 · Estimate: 350–700 lines · Status: Deferred pending product policy
+  - Before implementation, decide who may deactivate a member, whether members may deactivate themselves, how the last responsible member is protected, and whether rejoining requires a new invitation. Do not silently introduce role rules into the current all-members-can-manage-settings MVP.
+  - Add an Application use case that changes membership to inactive while preserving historical expenses and audit records; ensure every family-scoped query and command excludes inactive membership.
+  - Add authorization, stale/repeated-action, and historical-data tests; update Business Requirements and Family Management UI specification only after the policy is approved.
+  - Depends on: product decision; none technically.
+
+- [ ] **SR-04 — Notify family members when someone joins** · Priority: P3 · Estimate: 200–450 lines · Status: Deferred pending notification policy
+  - Decide which active members receive the notification, whether the joining member is excluded, and how delivery failures/retries behave. Use the existing `MemberJoined` event; do not send family data to a group chat because the supported interaction model is private-chat-only.
+  - Implement delivery through the agreed notification mechanism with recipient scoping and idempotent handling; do not make a committed join fail when notification delivery fails.
+  - Test recipient selection, no cross-family delivery, duplicate event handling, and delivery failure.
+  - Depends on: notification policy decision.
+
+- [ ] **SR-05 — Replace PHP object serialization in the current-rate Redis cache** · Priority: P3 · Estimate: 200–400 lines
+  - Replace `serialize()`/`unserialize()` payloads with a versioned JSON representation, or a narrowly defined safe format that never permits arbitrary class instantiation. Validate every field and treat malformed or unsupported cache entries as cache misses.
+  - Test round-trip fidelity for exact decimal values and dates, malformed payload handling, and that object payloads are never instantiated. Preserve the existing cache-key and expiry semantics or explicitly version them.
+  - Depends on: none.
+
+- [ ] **SR-06 — Complete production secret and PHP diagnostic hardening** · Priority: P2 before deployment · Estimate: 150–350 lines
+  - Complete this with [AH-14](architecture_hardening_tasks.md): production must inject a unique `APP_SECRET` and authenticated/network-restricted Redis credentials rather than relying on files excluded from the production image. The local loopback-only Redis setup is not evidence of production exposure.
+  - Add production PHP configuration with `zend.exception_ignore_args=On`. Keep detailed traces in restricted diagnostics only; never return raw exception text to Telegram users, and avoid logging secrets or request credentials.
+  - Test production configuration and verify representative exception logs do not include function arguments or secret values. Rotate any committed value if it was reused outside development.
+  - Depends on: AH-14.
+
+- [ ] **SR-07 — Define and apply rate limits to abuse-prone operations** · Priority: P3 · Estimate: 200–450 lines
+  - Inventory externally triggered operations with meaningful cost or abuse potential (for example, repeated invitation attempts and queued rate/report work), then choose limits that do not block normal household use. Prefer enforcement shared across application instances when deployed in parallel.
+  - Apply limits at a boundary that covers both message and callback paths; return a localized, non-sensitive response and avoid creating duplicate queued work while a limit is active.
+  - Test limit boundaries, expiry, user/family isolation, and behavior under parallel requests. Add the required limiter dependency only if the chosen design needs it.
+  - Depends on: rate-limit policy decision.
+
+## Existing tasks referenced
+
+- **Telegram update duplication and poison-update recovery:** complete AH-02a and AH-02b, then AH-04a, in [Architecture Hardening Tasks](architecture_hardening_tasks.md). Those tasks already cover atomic claim/lease, safe polling checkpoints, bounded attempts, durable quarantine, and continuation.
+- **Production runtime and secret injection:** complete AH-14; SR-06 adds the concrete `APP_SECRET`, Redis-authentication, and PHP diagnostic acceptance criteria identified by this review.
