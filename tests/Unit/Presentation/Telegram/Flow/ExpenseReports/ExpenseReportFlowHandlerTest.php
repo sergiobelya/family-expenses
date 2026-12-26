@@ -17,7 +17,7 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCallbackData;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportFlowHandler;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportOutcomeDeliveryInterface;
-use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCsvExportDeliveryInterface;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportExportDeliveryInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportRateChoiceFlowInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultFlowInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
@@ -68,7 +68,7 @@ final class ExpenseReportFlowHandlerTest extends TestCase
             $this->createMock(ExpenseReportRateChoiceFlowInterface::class),
             $this->createMock(ExpenseReportResultFlowInterface::class),
             $outcomeDelivery,
-            $this->createMock(ExpenseReportCsvExportDeliveryInterface::class),
+            $this->createMock(ExpenseReportExportDeliveryInterface::class),
             $translator,
         );
         $update = TelegramUpdate::fromArray([
@@ -171,7 +171,7 @@ final class ExpenseReportFlowHandlerTest extends TestCase
             $this->createMock(ExpenseReportRateChoiceFlowInterface::class),
             $this->createMock(ExpenseReportResultFlowInterface::class),
             $this->createMock(ExpenseReportOutcomeDeliveryInterface::class),
-            $this->createMock(ExpenseReportCsvExportDeliveryInterface::class),
+            $this->createMock(ExpenseReportExportDeliveryInterface::class),
             $translator,
         );
         $context = new TelegramFamilyMemberContext(
@@ -274,8 +274,8 @@ final class ExpenseReportFlowHandlerTest extends TestCase
             ->willReturn($report);
         $presenter = $this->createMock(ExpenseReportSessionPresenterInterface::class);
         $presenter->expects(self::once())->method('present')->willReturn($session);
-        $csvDelivery = $this->createMock(ExpenseReportCsvExportDeliveryInterface::class);
-        $csvDelivery->expects(self::once())
+        $exportDelivery = $this->createMock(ExpenseReportExportDeliveryInterface::class);
+        $exportDelivery->expects(self::once())
             ->method('retry')
             ->with(
                 $context,
@@ -299,7 +299,7 @@ final class ExpenseReportFlowHandlerTest extends TestCase
             $this->createMock(ExpenseReportRateChoiceFlowInterface::class),
             $this->createMock(ExpenseReportResultFlowInterface::class),
             $this->createMock(ExpenseReportOutcomeDeliveryInterface::class),
-            $csvDelivery,
+            $exportDelivery,
             $translator,
         );
         $update = TelegramUpdate::fromArray([
@@ -311,6 +311,105 @@ final class ExpenseReportFlowHandlerTest extends TestCase
                 'data' => $callbackData->build('cr', (string) $reportId, 4, '2'),
             ],
         ]);
+
+        $handler->handle($update, $context, $interactionState);
+    }
+
+    public function testXlsxCallbackStartsExportFromFormatChoices(): void
+    {
+        $family = Family::create(
+            'Family',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('PLN'),
+            CurrencyCode::fromString('PLN'),
+        );
+        $user = new User(123456);
+        $familyId = $family->getId();
+        $userId = $user->getId();
+        $reportId = ExpenseReportId::fromString(Uuid::v7()->toRfc4122());
+        $report = new ExpenseReportView(
+            $reportId,
+            $familyId,
+            $userId,
+            CurrencyCode::fromString('PLN'),
+            new DateTimeImmutable('2026-12-01', new DateTimeZone('UTC')),
+            new DateTimeImmutable('2026-12-31', new DateTimeZone('UTC')),
+            ReportTimeGrouping::DAY,
+            false,
+            false,
+            4,
+            [],
+            ExpenseReportStatus::GENERATED,
+            null,
+            null,
+        );
+        $session = new ExpenseReportSession(
+            (string) $reportId,
+            $familyId,
+            $userId,
+            123456,
+            CurrencyCode::fromString('PLN'),
+            new DateTimeImmutable('2026-12-01', new DateTimeZone('UTC')),
+            new DateTimeImmutable('2026-12-31', new DateTimeZone('UTC')),
+            ReportTimeGrouping::DAY,
+            false,
+            false,
+            4,
+            [],
+            null,
+            false,
+            'Family',
+            'en',
+            null,
+            501,
+            [],
+            ExpenseReportStatus::GENERATED,
+        );
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123456, 123456),
+            FamilySettingsView::fromFamily($family),
+        );
+        $interactionState = new UserInteractionState(
+            123456,
+            ExpenseReportInteractionState::FLOW,
+            ExpenseReportInteractionState::EXPORT_CHOICES,
+            ['report_id' => (string) $reportId, 'report_revision' => 4, 'return_page' => 2],
+        );
+        $callbackData = new ExpenseReportCallbackData();
+        $update = TelegramUpdate::fromArray([
+            'update_id' => 3,
+            'callback_query' => [
+                'id' => 'callback-id',
+                'from' => ['id' => 123456],
+                'message' => ['message_id' => 501, 'chat' => ['id' => 123456]],
+                'data' => $callbackData->build('xl', (string) $reportId, 4, '2'),
+            ],
+        ]);
+        $telegramClient = $this->createMock(TelegramApiClientInterface::class);
+        $telegramClient->expects(self::once())->method('answerCallbackQuery')->with('callback-id');
+        $reports = $this->createMock(ExpenseReportServiceInterface::class);
+        $reports->expects(self::once())->method('find')->willReturn($report);
+        $presenter = $this->createMock(ExpenseReportSessionPresenterInterface::class);
+        $presenter->expects(self::once())->method('present')->willReturn($session);
+        $resultFlow = $this->createMock(ExpenseReportResultFlowInterface::class);
+        $resultFlow->expects(self::once())
+            ->method('handleCallback')
+            ->with('xl', '2', $context, $session, 501)
+            ->willReturn(true);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $id): string => $id);
+        $handler = new ExpenseReportFlowHandler(
+            $telegramClient,
+            $reports,
+            $presenter,
+            $callbackData,
+            $this->createMock(ExpenseReportSettingsFlowInterface::class),
+            $this->createMock(ExpenseReportRateChoiceFlowInterface::class),
+            $resultFlow,
+            $this->createMock(ExpenseReportOutcomeDeliveryInterface::class),
+            $this->createMock(ExpenseReportExportDeliveryInterface::class),
+            $translator,
+        );
 
         $handler->handle($update, $context, $interactionState);
     }

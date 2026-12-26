@@ -12,7 +12,9 @@ use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Export\ExpenseReportCsvExporter;
-use App\Reporting\Application\Message\ExportExpenseReportCsvMessage;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
+use App\Reporting\Application\Export\ExpenseReportXlsxExporterInterface;
+use App\Reporting\Application\Message\ExportExpenseReportMessage;
 use App\Reporting\Application\Result\ExpenseReportView;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use Psr\Log\LoggerInterface;
@@ -21,12 +23,13 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 use UnexpectedValueException;
 
-final readonly class ExpenseReportCsvExportOutcomeDelivery
+final readonly class ExpenseReportExportOutcomeDelivery
 {
     public function __construct(
         private CommandExecutionStoreInterface $executions,
         private ExpenseReportServiceInterface $reports,
         private ExpenseReportCsvExporter $csvExporter,
+        private ExpenseReportXlsxExporterInterface $xlsxExporter,
         private RedisExpenseReportTelegramStateRepository $telegramStates,
         private UserInteractionStateRepositoryInterface $interactionStates,
         private ExpenseReportSessionPresenterInterface $presenter,
@@ -44,7 +47,7 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
         }
 
         try {
-            $message = ExportExpenseReportCsvMessage::fromPayload($execution->requestPayload);
+            $message = ExportExpenseReportMessage::fromPayload($execution->requestPayload, $execution->commandType);
             $view = $this->reports->find((string) $message->reportId, $message->familyId, $message->requestedByUserId);
             if ($view === null) {
                 $this->markDelivered($execution);
@@ -67,8 +70,9 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
 
             return false;
         } catch (Throwable $exception) {
-            $this->logger->error('Failed to deliver expense report CSV export.', [
+            $this->logger->error('Failed to deliver expense report export.', [
                 'idempotency_key' => $execution->idempotencyKey,
+                'format' => $execution->commandType,
                 'exception_class' => $exception::class,
             ]);
 
@@ -78,14 +82,14 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
 
     private function isDeliverable(CommandExecution $execution): bool
     {
-        return $execution->commandType === ExportExpenseReportCsvMessage::TYPE
+        return ExpenseReportExportFormat::tryFromCommandType($execution->commandType) !== null
             && $execution->deliveredAt === null
             && $execution->status !== CommandExecutionStatus::PENDING;
     }
 
     private function hasFileOutcome(
         CommandExecution $execution,
-        ExportExpenseReportCsvMessage $message,
+        ExportExpenseReportMessage $message,
         ExpenseReportView $view,
     ): bool {
         return $execution->status !== CommandExecutionStatus::FAILED
@@ -97,9 +101,9 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
 
     private function resolveTarget(
         ExpenseReportView $view,
-        ExportExpenseReportCsvMessage $message,
+        ExportExpenseReportMessage $message,
         ?TelegramFamilyMemberContext $recoveryContext,
-    ): ?ExpenseReportCsvDeliveryTarget {
+    ): ?ExpenseReportExportDeliveryTarget {
         $matchingContext = $this->matchingRecoveryContext($recoveryContext, $message);
         $telegramState = $this->telegramStates->find((string) $message->reportId, (string) $message->requestedByUserId);
         $currentState = $this->currentInteractionState($telegramState, $matchingContext);
@@ -110,7 +114,8 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
                 ExpenseReportInteractionState::EXPORT_ERROR,
             ], true)
             && $interaction->sessionId() === (string) $message->reportId
-            && $interaction->exportRequestId() === $message->exportRequestId;
+            && $interaction->exportRequestId() === $message->exportRequestId
+            && $interaction->exportFormat() === $message->format;
 
         if ($telegramState === null && $matchingContext !== null) {
             $telegramState = $this->presenter->createRecoveryDeliveryState($view, $matchingContext);
@@ -130,7 +135,7 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
             ))
         );
 
-        return new ExpenseReportCsvDeliveryTarget(
+        return new ExpenseReportExportDeliveryTarget(
             $telegramState,
             $currentState,
             $chatId,
@@ -156,7 +161,7 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
 
     private function matchingRecoveryContext(
         ?TelegramFamilyMemberContext $context,
-        ExportExpenseReportCsvMessage $message,
+        ExportExpenseReportMessage $message,
     ): ?TelegramFamilyMemberContext {
         if (
             $context === null
@@ -172,31 +177,47 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
     private function deliverFile(
         CommandExecution $execution,
         ExpenseReportView $view,
-        ExportExpenseReportCsvMessage $message,
-        ExpenseReportCsvDeliveryTarget $target,
+        ExportExpenseReportMessage $message,
+        ExpenseReportExportDeliveryTarget $target,
     ): bool {
         if ($view->result === null) {
-            throw new UnexpectedValueException('Generated expense report has no result for CSV export.');
+            throw new UnexpectedValueException('Generated expense report has no result for export.');
         }
 
         $filename = sprintf(
-            'expense-report-%s-%s.csv',
+            'expense-report-%s-%s.%s',
             $view->periodStart->format('Y-m-d'),
             $view->periodEnd->format('Y-m-d'),
+            $message->format->extension(),
         );
-        $contents = $this->csvExporter->export($view->result);
-        $response = $this->telegram->sendDocument($target->chatId, $filename, $contents);
-        if (($response['ok'] ?? false) !== true) {
-            $this->logger->warning('Telegram did not accept an expense report CSV export.', [
+        try {
+            $contents = match ($message->format) {
+                ExpenseReportExportFormat::CSV => $this->csvExporter->export($view->result),
+                ExpenseReportExportFormat::XLSX => $this->xlsxExporter->export($view->result),
+            };
+        } catch (Throwable $exception) {
+            $this->logger->error('Unable to prepare expense report export file.', [
                 'idempotency_key' => $execution->idempotencyKey,
+                'format' => $message->format->value,
+                'exception_class' => $exception::class,
             ]);
             if ($target->canUpdateCard && $target->telegramState !== null) {
                 $this->showFailureCard($view, $message, $target, true);
             } else {
-                $this->sendFailureNotice($target);
+                $this->sendFailureNotice($target, $message->format);
             }
+            $this->markDelivered($execution);
 
-            return false;
+            return true;
+        }
+
+        try {
+            $response = $this->telegram->sendDocument($target->chatId, $filename, $contents, $message->format->mimeType());
+        } catch (Throwable $exception) {
+            return $this->handleDeliveryFailure($execution, $view, $message, $target, $exception);
+        }
+        if (($response['ok'] ?? false) !== true) {
+            return $this->handleDeliveryFailure($execution, $view, $message, $target);
         }
 
         $this->markDelivered($execution);
@@ -207,11 +228,32 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
         return true;
     }
 
+    private function handleDeliveryFailure(
+        CommandExecution $execution,
+        ExpenseReportView $view,
+        ExportExpenseReportMessage $message,
+        ExpenseReportExportDeliveryTarget $target,
+        ?Throwable $exception = null,
+    ): bool {
+        $this->logger->warning('Telegram did not accept an expense report export.', [
+            'idempotency_key' => $execution->idempotencyKey,
+            'format' => $message->format->value,
+            'exception_class' => $exception !== null ? $exception::class : null,
+        ]);
+        if ($target->canUpdateCard && $target->telegramState !== null) {
+            $this->showFailureCard($view, $message, $target, true, true);
+        } else {
+            $this->sendFailureNotice($target, $message->format, true);
+        }
+
+        return false;
+    }
+
     private function deliverFailure(
         CommandExecution $execution,
         ExpenseReportView $view,
-        ExportExpenseReportCsvMessage $message,
-        ExpenseReportCsvDeliveryTarget $target,
+        ExportExpenseReportMessage $message,
+        ExpenseReportExportDeliveryTarget $target,
     ): bool {
         $retryable = $execution->status === CommandExecutionStatus::FAILED
             && $view->status === ExpenseReportStatus::GENERATED
@@ -220,7 +262,7 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
         if ($target->canUpdateCard && $target->telegramState !== null) {
             $this->showFailureCard($view, $message, $target, $retryable);
         } else {
-            $this->sendFailureNotice($target);
+            $this->sendFailureNotice($target, $message->format);
         }
         $this->markDelivered($execution);
 
@@ -229,47 +271,69 @@ final readonly class ExpenseReportCsvExportOutcomeDelivery
 
     private function showFailureCard(
         ExpenseReportView $view,
-        ExportExpenseReportCsvMessage $message,
-        ExpenseReportCsvDeliveryTarget $target,
+        ExportExpenseReportMessage $message,
+        ExpenseReportExportDeliveryTarget $target,
         bool $retryable,
+        bool $deliveryFailure = false,
     ): void {
         $telegramState = $target->telegramState;
         if ($telegramState === null) {
-            throw new UnexpectedValueException('CSV export failure has no Telegram state to update.');
+            throw new UnexpectedValueException('Export failure has no Telegram state to update.');
         }
 
         $session = $this->presenter->presentForDelivery($view, $telegramState, $target->interactionState);
         $messageId = $this->resultScreen->showExportFailure(
             $session,
             $target->returnPage,
+            $message->format,
             $telegramState->progressMessageId,
             $retryable,
+            $deliveryFailure,
         );
         $this->presenter->saveDeliveryInteraction(
             $telegramState,
             $session,
             ExpenseReportInteractionState::EXPORT_ERROR,
             $messageId,
-            ['return_page' => $target->returnPage, 'export_request_id' => $message->exportRequestId],
+            [
+                'return_page' => $target->returnPage,
+                'export_request_id' => $message->exportRequestId,
+                'export_format' => $message->format->value,
+                'export_delivery_failed' => $deliveryFailure,
+            ],
         );
     }
 
-    private function sendFailureNotice(ExpenseReportCsvDeliveryTarget $target): void
-    {
+    private function sendFailureNotice(
+        ExpenseReportExportDeliveryTarget $target,
+        ExpenseReportExportFormat $format,
+        bool $deliveryFailure = false,
+    ): void {
+        $messageKey = match ([$format, $deliveryFailure]) {
+            [ExpenseReportExportFormat::CSV, false] => 'expense.report.export_failed',
+            [ExpenseReportExportFormat::XLSX, false] => 'expense.report.export_xlsx_failed',
+            [ExpenseReportExportFormat::CSV, true] => 'expense.report.export_delivery_failed',
+            [ExpenseReportExportFormat::XLSX, true] => 'expense.report.export_xlsx_delivery_failed',
+        };
         $response = $this->telegram->sendMessage(
             $target->chatId,
-            $this->translator->trans('expense.report.export_failed', [], null, $target->language),
+            $this->translator->trans(
+                $messageKey,
+                [],
+                null,
+                $target->language,
+            ),
         );
         if (($response['ok'] ?? false) !== true) {
-            throw new \RuntimeException('Unable to deliver the expense report CSV export failure notice.');
+            throw new \RuntimeException('Unable to deliver the expense report export failure notice.');
         }
     }
 
-    private function restoreReportCard(ExpenseReportView $view, ExpenseReportCsvDeliveryTarget $target): void
+    private function restoreReportCard(ExpenseReportView $view, ExpenseReportExportDeliveryTarget $target): void
     {
         $telegramState = $target->telegramState;
         if ($telegramState === null) {
-            throw new UnexpectedValueException('CSV export has no Telegram state for report-card recovery.');
+            throw new UnexpectedValueException('Export has no Telegram state for report-card recovery.');
         }
 
         $session = $this->presenter->presentForDelivery($view, $telegramState, $target->interactionState);

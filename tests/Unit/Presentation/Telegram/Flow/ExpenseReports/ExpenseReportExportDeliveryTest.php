@@ -12,8 +12,8 @@ use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\UserId;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCallbackData;
-use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCsvExportDelivery;
-use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCsvExportOutcomeDelivery;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportExportDelivery;
+use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportExportOutcomeDelivery;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportInteractionState;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultPaginator;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultScreen;
@@ -24,10 +24,13 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramState;
 use App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
-use App\Reporting\Application\Api\ExpenseReportCsvExportServiceInterface;
+use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Export\ExpenseReportCsvExporter;
-use App\Reporting\Application\Message\ExportExpenseReportCsvMessage;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
+use App\Reporting\Application\Export\ExpenseReportXlsxExporter;
+use App\Reporting\Application\Export\ExpenseReportXlsxExporterInterface;
+use App\Reporting\Application\Message\ExportExpenseReportMessage;
 use App\Reporting\Application\Result\ExpenseReportAggregate;
 use App\Reporting\Application\Result\ExpenseReportView;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
@@ -37,12 +40,13 @@ use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ExpenseReportCsvExportDeliveryTest extends TestCase
+final class ExpenseReportExportDeliveryTest extends TestCase
 {
     public function testFailedWorkerOutcomeShowsRetryAndMarksOutcomeDelivered(): void
     {
@@ -58,20 +62,56 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
         self::assertSame(['cr', 'rr'], $this->callbackActions($keyboard));
     }
 
+    public function testXlsxTelegramRejectionUsesXlsxDeliveryMetadata(): void
+    {
+        $keyboard = $this->deliverExportOutcome(
+            CommandExecutionStatus::SUCCEEDED,
+            false,
+            ExpenseReportExportFormat::XLSX,
+        );
+
+        self::assertSame(['cr', 'rr'], $this->callbackActions($keyboard));
+    }
+
+    public function testXlsxSuccessSendsWorkbookAndMarksOutcomeDelivered(): void
+    {
+        $keyboard = $this->deliverExportOutcome(
+            CommandExecutionStatus::SUCCEEDED,
+            true,
+            ExpenseReportExportFormat::XLSX,
+        );
+
+        self::assertContains('ex', $this->callbackActions($keyboard));
+    }
+
+    public function testXlsxPreparationFailureShowsRetryAndMarksErrorNoticeDelivered(): void
+    {
+        $keyboard = $this->deliverExportOutcome(
+            CommandExecutionStatus::SUCCEEDED,
+            null,
+            ExpenseReportExportFormat::XLSX,
+            true,
+        );
+
+        self::assertSame(['cr', 'rr'], $this->callbackActions($keyboard));
+    }
+
     /** @return array<string, mixed>|null */
     private function deliverExportOutcome(
         CommandExecutionStatus $executionStatus,
         ?bool $documentAccepted,
+        ExpenseReportExportFormat $format = ExpenseReportExportFormat::CSV,
+        bool $xlsxExportFails = false,
     ): ?array {
         $familyId = FamilyId::fromString(Uuid::v7()->toRfc4122());
         $userId = UserId::fromString(Uuid::v7()->toRfc4122());
         $reportId = ExpenseReportId::fromString(Uuid::v7()->toRfc4122());
         $requestId = str_repeat('e', 32);
-        $message = new ExportExpenseReportCsvMessage($reportId, $familyId, $userId, 3, $requestId);
+        $message = new ExportExpenseReportMessage($format, $reportId, $familyId, $userId, 3, $requestId);
         $execution = new CommandExecution(
             CommandExecutionId::fromString(Uuid::v7()->toRfc4122()),
             $message->idempotencyKey(),
-            ExportExpenseReportCsvMessage::TYPE,
+            $message->getCommandType(),
             $message->toPayload(),
             $executionStatus,
             $executionStatus === CommandExecutionStatus::FAILED
@@ -129,6 +169,7 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
             'report_revision' => 3,
             'export_request_id' => $requestId,
             'return_page' => 2,
+            'export_format' => $format->value,
         ]);
         $interactionStates = $this->createMock(UserInteractionStateRepositoryInterface::class);
         $interactionStates->expects(self::once())->method('get')->with(123456)->willReturn($interactionState);
@@ -160,15 +201,32 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
             ->method('presentForDelivery')
             ->with($view, $telegramState, $interactionState)
             ->willReturn($session);
-        $presenter->expects(self::once())
-            ->method('saveDeliveryInteraction')
-            ->with(
-                $telegramState,
-                $session,
-                ExpenseReportInteractionState::EXPORT_ERROR,
-                88,
-                ['return_page' => 2, 'export_request_id' => $requestId],
-            );
+        if ($documentAccepted === true) {
+            $presenter->expects(self::once())
+                ->method('saveDeliveryInteraction')
+                ->with(
+                    $telegramState,
+                    $session,
+                    ExpenseReportInteractionState::RESULT,
+                    88,
+                    ['page' => 2],
+                );
+        } else {
+            $presenter->expects(self::once())
+                ->method('saveDeliveryInteraction')
+                ->with(
+                    $telegramState,
+                    $session,
+                    ExpenseReportInteractionState::EXPORT_ERROR,
+                    88,
+                    [
+                        'return_page' => 2,
+                        'export_request_id' => $requestId,
+                        'export_format' => $format->value,
+                        'export_delivery_failed' => $documentAccepted === false,
+                    ],
+                );
+        }
 
         $keyboard = null;
         $telegram = $this->createMock(TelegramApiClientInterface::class);
@@ -177,21 +235,37 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
         } else {
             $telegram->expects(self::once())
                 ->method('sendDocument')
-                ->with(654321, 'expense-report-2026-03-01-2026-03-31.csv', self::isType('string'))
+                ->with(
+                    654321,
+                    'expense-report-2026-03-01-2026-03-31.' . $format->extension(),
+                    $format === ExpenseReportExportFormat::XLSX
+                        ? self::callback(static fn(string $contents): bool => str_starts_with($contents, 'PK'))
+                        : self::isType('string'),
+                    $format->mimeType(),
+                )
                 ->willReturn(['ok' => $documentAccepted]);
         }
+        $failureKey = $xlsxExportFails
+            ? 'expense.report.export_xlsx_failed'
+            : ($executionStatus === CommandExecutionStatus::FAILED
+            ? ($format === ExpenseReportExportFormat::CSV
+                ? 'expense.report.export_failed'
+                : 'expense.report.export_xlsx_failed')
+            : ($format === ExpenseReportExportFormat::CSV
+                ? 'expense.report.export_delivery_failed'
+                : 'expense.report.export_xlsx_delivery_failed'));
         $telegram->expects(self::once())
             ->method('editMessageOrReplace')
             ->with(
                 654321,
                 77,
-                'expense.report.export_failed',
+                $documentAccepted === true ? self::isType('string') : $failureKey,
                 self::callback(static function (array $replyMarkup) use (&$keyboard): bool {
                     $keyboard = $replyMarkup;
 
                     return true;
                 }),
-                'expense.report.export_failed',
+                $documentAccepted === true ? self::isType('string') : $failureKey,
             )
             ->willReturn(88);
         $translator = $this->createMock(TranslatorInterface::class);
@@ -208,7 +282,7 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
             ->method('findByIdempotencyKey')
             ->with($message->idempotencyKey())
             ->willReturn($execution);
-        if ($executionStatus === CommandExecutionStatus::FAILED) {
+        if ($executionStatus === CommandExecutionStatus::FAILED || $documentAccepted === true || $xlsxExportFails) {
             $executions->expects(self::once())
                 ->method('markDelivered')
                 ->with($message->idempotencyKey(), self::isInstanceOf(DateTimeImmutable::class));
@@ -218,10 +292,19 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
         $reports = $this->createMock(ExpenseReportServiceInterface::class);
         $reports->expects(self::once())->method('find')->willReturn($view);
 
-        $outcomeDelivery = new ExpenseReportCsvExportOutcomeDelivery(
+        $xlsxExporter = $this->createMock(ExpenseReportXlsxExporterInterface::class);
+        if ($xlsxExportFails) {
+            $xlsxExporter->expects(self::once())
+                ->method('export')
+                ->willThrowException(new RuntimeException('Workbook rendering failed.'));
+        } elseif ($format === ExpenseReportExportFormat::XLSX) {
+            $xlsxExporter = new ExpenseReportXlsxExporter();
+        }
+        $outcomeDelivery = new ExpenseReportExportOutcomeDelivery(
             $executions,
             $reports,
             new ExpenseReportCsvExporter(),
+            $xlsxExporter,
             $telegramStates,
             $interactionStates,
             $presenter,
@@ -231,9 +314,9 @@ final class ExpenseReportCsvExportDeliveryTest extends TestCase
             $translator,
             new NullLogger(),
         );
-        $delivery = new ExpenseReportCsvExportDelivery(
+        $delivery = new ExpenseReportExportDelivery(
             $executions,
-            $this->createMock(ExpenseReportCsvExportServiceInterface::class),
+            $this->createMock(ExpenseReportExportServiceInterface::class),
             $reports,
             $interactionStates,
             $presenter,

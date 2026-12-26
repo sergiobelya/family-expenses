@@ -7,22 +7,23 @@ use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
-use App\Reporting\Application\Api\ExpenseReportCsvExportServiceInterface;
+use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
-use App\Reporting\Application\Message\ExportExpenseReportCsvMessage;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
+use App\Reporting\Application\Message\ExportExpenseReportMessage;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 
-final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvExportDeliveryInterface
+final readonly class ExpenseReportExportDelivery implements ExpenseReportExportDeliveryInterface
 {
     public function __construct(
         private CommandExecutionStoreInterface $executions,
-        private ExpenseReportCsvExportServiceInterface $exports,
+        private ExpenseReportExportServiceInterface $exports,
         private ExpenseReportServiceInterface $reports,
         private UserInteractionStateRepositoryInterface $interactionStates,
         private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportResultScreen $resultScreen,
-        private ExpenseReportCsvExportOutcomeDelivery $outcomeDelivery,
+        private ExpenseReportExportOutcomeDelivery $outcomeDelivery,
     ) {}
 
     #[\Override]
@@ -42,11 +43,18 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
             return $currentExport;
         }
 
-        foreach ($this->executions->findUndeliveredForCommandAndUserAndFamily(
-            ExportExpenseReportCsvMessage::TYPE,
-            (string) $context->user->getId(),
-            (string) $context->activeFamily->familyId,
-        ) as $execution) {
+        $executions = [];
+        foreach (ExpenseReportExportFormat::cases() as $format) {
+            foreach ($this->executions->findUndeliveredForCommandAndUserAndFamily(
+                $format->commandType(),
+                (string) $context->user->getId(),
+                (string) $context->activeFamily->familyId,
+            ) as $execution) {
+                $executions[] = $execution;
+            }
+        }
+        usort($executions, static fn(CommandExecution $a, CommandExecution $b): int => $a->completedAt <=> $b->completedAt);
+        foreach ($executions as $execution) {
             $this->outcomeDelivery->deliver($execution, $context);
 
             return true;
@@ -64,20 +72,22 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
     ): void {
         $reportId = $state->sessionId();
         $requestId = $state->exportRequestId();
-        if ($reportId === null || $requestId === null || $reportId !== $session->id) {
+        $format = $state->exportFormat();
+        if ($reportId === null || $requestId === null || $format === null || $reportId !== $session->id) {
             return;
         }
 
         $this->exports->request(
+            $format,
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
             $session->revision,
             $requestId,
         );
-        $execution = $this->findExecution($reportId, $requestId);
+        $execution = $this->findExecution($format, $reportId, $requestId);
         if ($execution === null || $execution->status === CommandExecutionStatus::PENDING) {
-            $this->showProgress($context, $session, $state, $requestId, $messageId);
+            $this->showProgress($context, $session, $state, $format, $requestId, $messageId);
 
             return;
         }
@@ -94,23 +104,25 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
     ): void {
         $reportId = $state->sessionId();
         $requestId = $state->exportRequestId();
+        $format = $state->exportFormat();
         if (
             $state->step !== ExpenseReportInteractionState::EXPORT_ERROR
             || $reportId === null
             || $requestId === null
+            || $format === null
             || $reportId !== $session->id
         ) {
             return;
         }
 
-        $execution = $this->findExecution($reportId, $requestId);
+        $execution = $this->findExecution($format, $reportId, $requestId);
         if ($execution !== null && $execution->deliveredAt === null) {
-            $this->retryExistingExport($execution, $context, $session, $state, $requestId, $messageId);
+            $this->retryExistingExport($execution, $context, $session, $state, $format, $requestId, $messageId);
 
             return;
         }
 
-        $this->startExport($context, $session, $state, bin2hex(random_bytes(16)), $messageId);
+        $this->startExport($context, $session, $state, $format, bin2hex(random_bytes(16)), $messageId);
     }
 
     private function retryExistingExport(
@@ -118,6 +130,7 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         ExpenseReportInteractionState $state,
+        ExpenseReportExportFormat $format,
         string $requestId,
         int $messageId,
     ): void {
@@ -127,18 +140,20 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
             return;
         }
 
-        $this->startExport($context, $session, $state, $requestId, $messageId);
+        $this->startExport($context, $session, $state, $format, $requestId, $messageId);
     }
 
     private function startExport(
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         ExpenseReportInteractionState $state,
+        ExpenseReportExportFormat $format,
         string $requestId,
         int $messageId,
     ): void {
-        $this->showProgress($context, $session, $state, $requestId, $messageId);
+        $this->showProgress($context, $session, $state, $format, $requestId, $messageId);
         $this->exports->request(
+            $format,
             $session->id,
             $session->familyId,
             $session->requestedByUserId,
@@ -163,7 +178,8 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
 
         $reportId = $state->sessionId();
         $requestId = $state->exportRequestId();
-        if ($reportId === null || $requestId === null) {
+        $format = $state->exportFormat();
+        if ($reportId === null || $requestId === null || $format === null) {
             return null;
         }
 
@@ -177,13 +193,14 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
         }
 
         $this->exports->request(
+            $format,
             $reportId,
             $context->activeFamily->familyId,
             $context->user->getId(),
             $report->revision,
             $requestId,
         );
-        $execution = $this->findExecution($reportId, $requestId);
+        $execution = $this->findExecution($format, $reportId, $requestId);
         if ($execution !== null && $execution->status !== CommandExecutionStatus::PENDING) {
             $this->outcomeDelivery->deliver($execution, $context);
         }
@@ -191,9 +208,13 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
         return true;
     }
 
-    private function findExecution(string $reportId, string $requestId): ?CommandExecution
-    {
-        return $this->executions->findByIdempotencyKey(ExportExpenseReportCsvMessage::idempotencyKeyFor(
+    private function findExecution(
+        ExpenseReportExportFormat $format,
+        string $reportId,
+        string $requestId,
+    ): ?CommandExecution {
+        return $this->executions->findByIdempotencyKey(ExportExpenseReportMessage::idempotencyKeyFor(
+            $format,
             ExpenseReportId::fromString($reportId),
             $requestId,
         ));
@@ -203,16 +224,22 @@ final readonly class ExpenseReportCsvExportDelivery implements ExpenseReportCsvE
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         ExpenseReportInteractionState $state,
+        ExpenseReportExportFormat $format,
         string $requestId,
         int $messageId,
     ): void {
-        $progressMessageId = $this->resultScreen->showExportProgress($session, $state->returnPage(), $messageId);
+        $progressMessageId = $this->resultScreen->showExportProgress($session, $state->returnPage(), $format, $messageId);
         $this->presenter->saveInteraction(
             $context,
             $session,
             ExpenseReportInteractionState::EXPORT_PROCESSING,
             $progressMessageId,
-            ['return_page' => $state->returnPage(), 'export_request_id' => $requestId],
+            [
+                'return_page' => $state->returnPage(),
+                'export_request_id' => $requestId,
+                'export_format' => $format->value,
+                'export_delivery_failed' => false,
+            ],
         );
     }
 }

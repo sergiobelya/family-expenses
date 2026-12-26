@@ -5,14 +5,15 @@ namespace App\Reporting\Application\Service;
 use App\Core\Application\Message\AsyncCommandQueueInterface;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
-use App\Reporting\Application\Api\ExpenseReportCsvExportServiceInterface;
+use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Exception\ExpenseReportConflictException;
-use App\Reporting\Application\Message\ExportExpenseReportCsvMessage;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
+use App\Reporting\Application\Message\ExportExpenseReportMessage;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 
-final readonly class ExpenseReportCsvExportService implements ExpenseReportCsvExportServiceInterface
+final readonly class ExpenseReportExportService implements ExpenseReportExportServiceInterface
 {
     public function __construct(
         private ExpenseReportServiceInterface $reports,
@@ -21,6 +22,7 @@ final readonly class ExpenseReportCsvExportService implements ExpenseReportCsvEx
 
     #[\Override]
     public function request(
+        ExpenseReportExportFormat $format,
         string $reportId,
         FamilyId $familyId,
         UserId $requestedByUserId,
@@ -38,7 +40,8 @@ final readonly class ExpenseReportCsvExportService implements ExpenseReportCsvEx
             throw ExpenseReportConflictException::changed();
         }
 
-        $message = new ExportExpenseReportCsvMessage(
+        $message = new ExportExpenseReportMessage(
+            $format,
             $id,
             $familyId,
             $requestedByUserId,
