@@ -7,7 +7,8 @@ use App\Family\Application\Command\JoinFamilyByInvitationHandler;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Invitation;
-use App\Family\Domain\Entity\InvitationUse;
+use App\Family\Domain\Enum\FamilyMemberStatus;
+use App\Family\Domain\Event\MemberJoined;
 use App\Family\Domain\Exception\InvitationExpiredException;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
 use App\Family\Domain\Exception\InvitationRevokedException;
@@ -36,9 +37,13 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
      */
     private function createDependencies(): array
     {
+        $familyRepository = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepository->method('lockForMembershipMutation')->willReturn(true);
+        $familyMemberRepository = $this->createMock(FamilyMemberRepositoryInterface::class);
+
         return [
-            $this->createMock(FamilyRepositoryInterface::class),
-            $this->createMock(FamilyMemberRepositoryInterface::class),
+            $familyRepository,
+            $familyMemberRepository,
             $this->createMock(InvitationRepositoryInterface::class),
             $this->createMock(InvitationUseRepositoryInterface::class),
             new InvitationTokenHasher(),
@@ -58,7 +63,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invRepo->method('findByTokenHashForUpdate')->with($tokenHash)->willReturn($invitation);
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
-        $memberRepo->method('isMember')->willReturn(false);
+        $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
         $useRepo->method('insertIfUnderLimit')->willReturn(true);
 
         $memberRepo->expects($this->once())->method('save')->with($this->isInstanceOf(FamilyMember::class));
@@ -85,7 +90,9 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invRepo->method('findByTokenHashForUpdate')->with($tokenHash)->willReturn($invitation);
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
-        $memberRepo->method('isMember')->with($family->getId(), $userId)->willReturn(true);
+        $memberRepo->method('findByFamilyAndUserIncludingInactive')->with($family->getId(), $userId)->willReturn(
+            FamilyMember::join($family->getId(), $userId),
+        );
 
         // No new invitation use or member saved!
         $useRepo->expects($this->never())->method('insertIfUnderLimit');
@@ -97,6 +104,43 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $this->assertTrue($family->getId()->equals($result->familyId));
         $this->assertTrue($result->alreadyMember);
+    }
+
+    public function testJoinWithNewInvitationReactivatesExistingMembership(): void
+    {
+        [$familyRepo, $memberRepo, $invRepo, $useRepo, $tokenGen] = $this->createDependencies();
+        $userId = new UserId(Uuid::v7());
+        $family = Family::create('My Family', new Timezone('Europe/Warsaw'), new CurrencyCode('PLN'), new CurrencyCode('PLN'));
+        $rawToken = 'token123';
+        $tokenHash = $tokenGen->hash($rawToken);
+        $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 2);
+        $joinedAt = new \DateTimeImmutable('2026-01-01T10:00:00+00:00');
+        $membership = FamilyMember::join(
+            familyId: $family->getId(),
+            userId: $userId,
+            status: FamilyMemberStatus::INACTIVE,
+            now: $joinedAt,
+        );
+        iterator_to_array($membership->releaseEvents());
+
+        $invRepo->method('findByTokenHashForUpdate')->with($tokenHash)->willReturn($invitation);
+        $familyRepo->method('findById')->with($family->getId())->willReturn($family);
+        $memberRepo->method('findByFamilyAndUserIncludingInactive')->with($family->getId(), $userId)->willReturn($membership);
+        $useRepo->method('insertIfUnderLimit')->willReturn(true);
+        $memberRepo->expects($this->once())->method('save')->with($this->identicalTo($membership));
+
+        $handler = new JoinFamilyByInvitationHandler($familyRepo, $memberRepo, $invRepo, $useRepo, $tokenGen);
+        $result = $handler(new JoinFamilyByInvitationCommand($rawToken, $userId));
+
+        self::assertFalse($result->alreadyMember);
+        self::assertTrue($family->getId()->equals($result->familyId));
+        self::assertTrue($membership->isActive());
+        self::assertGreaterThan($joinedAt, $membership->getJoinedAt());
+        $events = array_values(iterator_to_array($membership->releaseEvents()));
+        self::assertCount(1, $events);
+        self::assertInstanceOf(MemberJoined::class, $events[0]);
+        self::assertNotNull($events[0]->invitationId);
+        self::assertTrue($invitation->getId()->equals($events[0]->invitationId));
     }
 
     public function testJoinRevokedThrowsException(): void
@@ -113,7 +157,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invRepo->method('findByTokenHashForUpdate')->willReturn($invitation);
         $familyRepo->method('findById')->willReturn($family);
-        $memberRepo->method('isMember')->willReturn(false);
+        $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
 
         $handler = new JoinFamilyByInvitationHandler($familyRepo, $memberRepo, $invRepo, $useRepo, $tokenGen);
 
@@ -134,7 +178,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invRepo->method('findByTokenHashForUpdate')->willReturn($invitation);
         $familyRepo->method('findById')->willReturn($family);
-        $memberRepo->method('isMember')->willReturn(false);
+        $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
         $useRepo->method('insertIfUnderLimit')->willReturn(false); // Insert failed
         $useRepo->method('countByInvitationId')->willReturn(1); // Count equals maxUses (1)
 
@@ -163,7 +207,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invRepo->method('findByTokenHashForUpdate')->willReturn($invitation);
         $familyRepo->method('findById')->willReturn($family);
-        $memberRepo->method('isMember')->willReturn(false);
+        $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
 
         $handler = new JoinFamilyByInvitationHandler($familyRepo, $memberRepo, $invRepo, $useRepo, $tokenGen);
 

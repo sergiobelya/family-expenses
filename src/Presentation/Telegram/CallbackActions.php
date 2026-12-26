@@ -51,6 +51,9 @@ final readonly class CallbackActions
     // ── Family Members ────────────────────────────────────────────────────────
 
     public const string FAMILY_MEMBERS = 'family:members';
+    public const string FAMILY_MEMBER_DEACTIVATE_PREFIX = 'family:member:deactivate:';
+    public const string FAMILY_MEMBER_DEACTIVATE_CONFIRM_PREFIX = 'family:member:confirm:';
+    public const string FAMILY_MEMBER_DEACTIVATE_CANCEL_PREFIX = 'family:member:cancel:';
 
     // ── Family Invitations ────────────────────────────────────────────────────
 

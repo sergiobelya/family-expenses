@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Family\Application\Command;
+
+use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Family\Domain\Exception\CannotDeactivateLastFamilyMemberException;
+use App\Family\Domain\Exception\FamilyMemberNotFoundException;
+use App\Family\Domain\Exception\FamilyNotFoundException;
+use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
+use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+#[AsMessageHandler(bus: 'command.bus')]
+final readonly class DeactivateFamilyMemberHandler
+{
+    public function __construct(
+        private FamilyRepositoryInterface $familyRepository,
+        private FamilyMemberRepositoryInterface $familyMemberRepository,
+    ) {}
+
+    public function __invoke(DeactivateFamilyMemberCommand $command): DeactivateFamilyMemberResult
+    {
+        $familyId = $command->familyId;
+        if (!$this->familyRepository->lockForMembershipMutation($familyId)) {
+            throw FamilyNotFoundException::withId((string) $familyId);
+        }
+
+        if (!$this->familyMemberRepository->isMember($familyId, $command->deactivatedByUserId)) {
+            throw NotFamilyMemberException::forFamily(
+                (string) $familyId,
+                (string) $command->deactivatedByUserId,
+            );
+        }
+
+        $member = $this->familyMemberRepository->findActiveByFamilyAndMemberId($familyId, $command->memberId);
+        if ($member === null) {
+            throw FamilyMemberNotFoundException::create();
+        }
+
+        if ($this->familyMemberRepository->countActiveByFamily($familyId) <= 1) {
+            throw CannotDeactivateLastFamilyMemberException::create();
+        }
+
+        $member->deactivate($command->deactivatedByUserId);
+        $this->familyMemberRepository->save($member);
+
+        return new DeactivateFamilyMemberResult($member->getUserId());
+    }
+}

@@ -9,7 +9,7 @@ Phase 1–3 design is in [system_design.md](system_design.md); Phase 4 design is
 - Verify family membership for all family-scoped reads and writes.
 - Include the relevant family and entity identifiers in callback payloads where needed; on every action, validate that the acting user is still a member of that specific family and authorized for that entity. Do not rely only on a mutable “active family” value or on hidden buttons.
 - Centralize permission decisions in an authorization/service layer.
-- Keep a change history for important mutations, including expense edits/deletions, store and category creation/renaming/physical deletion, store-alias creation/changes/deletion, manual exchange-rate changes, reporting-currency changes, and relevant settings changes.
+- Keep a change history for important mutations, including expense edits/deletions, store and category creation/renaming/physical deletion, store-alias creation/changes/deletion, family-member deactivation/reactivation, manual exchange-rate changes, reporting-currency changes, and relevant settings changes.
 - Never rely on hidden buttons alone for security; validate authorization on the server for every mutation.
 
 ## 2. Suggested Data Model
@@ -40,11 +40,11 @@ This is a logical model; names and normalization can be adjusted during implemen
 - `id`
 - `family_id`
 - `user_id`
-- `status` (active in MVP)
+- `status` (`active` or `inactive`)
 - `joined_at`
 - `created_at`
 
-Unique constraint: (`family_id`, `user_id`). Leaving/removing membership is out of scope for MVP.
+Unique constraint: (`family_id`, `user_id`). Deactivation retains the membership record and historical references; a new valid invitation reactivates that record. Every family-data query and authorization check must exclude inactive membership unless it explicitly handles rejoining.
 
 **Expense**
 - `id`
