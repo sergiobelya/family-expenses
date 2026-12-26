@@ -5,6 +5,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
 use App\Reporting\Application\Projection\ExpenseReportRateRequirement;
 use App\Reporting\Application\Result\ExpenseReportAggregate;
 use App\Reporting\Application\Result\ExpenseReportRateDetail;
@@ -122,23 +123,13 @@ final readonly class ExpenseReportResultScreen
         return $this->display($session, $messageId, $text, $keyboard->toArray());
     }
 
-    public function showExportUnavailable(ExpenseReportSession $session, int $returnPage, ?int $messageId): int
-    {
-        $keyboard = new InlineKeyboardBuilder();
-        $this->addButton($keyboard, $session, 'expense.report.back_to_export', 'ex', (string) $returnPage);
-        $keyboard->row();
-        $this->addButton($keyboard, $session, 'expense.report.back_to_report', 'rr', (string) $returnPage);
 
-        return $this->display(
-            $session,
-            $messageId,
-            $this->trans('expense.report.export_unavailable', $session),
-            $keyboard->toArray(),
-        );
-    }
-
-    public function showExportProgress(ExpenseReportSession $session, int $returnPage, ?int $messageId): int
-    {
+    public function showExportProgress(
+        ExpenseReportSession $session,
+        int $returnPage,
+        ExpenseReportExportFormat $format,
+        ?int $messageId,
+    ): int {
         $keyboard = new InlineKeyboardBuilder();
         $this->addButton($keyboard, $session, 'expense.report.check_status', 'st', (string) $returnPage);
         $keyboard->row();
@@ -147,7 +138,12 @@ final readonly class ExpenseReportResultScreen
         return $this->display(
             $session,
             $messageId,
-            $this->trans('expense.report.export_preparing', $session),
+            $this->trans(
+                $format === ExpenseReportExportFormat::CSV
+                    ? 'expense.report.export_preparing'
+                    : 'expense.report.export_xlsx_preparing',
+                $session,
+            ),
             $keyboard->toArray(),
         );
     }
@@ -155,12 +151,22 @@ final readonly class ExpenseReportResultScreen
     public function showExportFailure(
         ExpenseReportSession $session,
         int $returnPage,
+        ExpenseReportExportFormat $format,
         ?int $messageId,
         bool $retryable = true,
+        bool $deliveryFailure = false,
     ): int {
         $keyboard = new InlineKeyboardBuilder();
         if ($retryable) {
-            $this->addButton($keyboard, $session, 'expense.report.export_retry', 'cr', (string) $returnPage);
+            $this->addButton(
+                $keyboard,
+                $session,
+                $format === ExpenseReportExportFormat::CSV
+                    ? 'expense.report.export_retry'
+                    : 'expense.report.export_xlsx_retry',
+                'cr',
+                (string) $returnPage,
+            );
             $keyboard->row();
         }
         $this->addButton($keyboard, $session, 'expense.report.back_to_report', 'rr', (string) $returnPage);
@@ -168,7 +174,18 @@ final readonly class ExpenseReportResultScreen
         return $this->display(
             $session,
             $messageId,
-            $this->trans($retryable ? 'expense.report.export_failed' : 'expense.report.export_stale', $session),
+            $this->trans(
+                !$retryable
+                    ? 'expense.report.export_stale'
+                    : ($deliveryFailure
+                        ? ($format === ExpenseReportExportFormat::CSV
+                            ? 'expense.report.export_delivery_failed'
+                            : 'expense.report.export_xlsx_delivery_failed')
+                        : ($format === ExpenseReportExportFormat::CSV
+                            ? 'expense.report.export_failed'
+                            : 'expense.report.export_xlsx_failed')),
+                $session,
+            ),
             $keyboard->toArray(),
         );
     }

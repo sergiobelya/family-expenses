@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
 
 final readonly class ExpenseReportInteractionState
 {
@@ -115,6 +116,18 @@ final readonly class ExpenseReportInteractionState
         return is_string($requestId) && preg_match('/\A[a-f0-9]{32}\z/', $requestId) === 1
             ? $requestId
             : null;
+    }
+
+    public function exportFormat(): ?ExpenseReportExportFormat
+    {
+        $format = $this->data['export_format'] ?? ExpenseReportExportFormat::CSV->value;
+
+        return is_string($format) ? ExpenseReportExportFormat::tryFrom($format) : null;
+    }
+
+    public function isExportDeliveryFailure(): bool
+    {
+        return ($this->data['export_delivery_failed'] ?? false) === true;
     }
 
     /** @return list<string> */

@@ -18,6 +18,7 @@ use App\Reporting\Application\Result\ExpenseReportRateDetail;
 use App\Reporting\Application\Result\ExpenseReportRateRequirements;
 use App\Reporting\Application\Projection\ExpenseReportRateRequirement;
 use App\Reporting\Application\Result\ExpenseReportRow;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSession;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
@@ -52,15 +53,17 @@ final class ExpenseReportResultScreenTest extends TestCase
             unavailableCurrencies: [],
         );
         $keyboards = [];
+        $texts = [];
         $telegram = $this->createMock(TelegramApiClientInterface::class);
-        $telegram->expects(self::exactly(3))
+        $telegram->expects(self::exactly(8))
             ->method('sendMessage')
             ->willReturnCallback(static function (
                 int|string $chatId,
                 string $text,
                 ?array $replyMarkup,
-            ) use (&$keyboards): array {
+            ) use (&$keyboards, &$texts): array {
                 $keyboards[] = $replyMarkup;
+                $texts[] = $text;
 
                 return ['ok' => true, 'result' => ['message_id' => 801]];
             });
@@ -73,13 +76,33 @@ final class ExpenseReportResultScreenTest extends TestCase
             new ExpenseReportResultTextBuilder($translator),
         );
 
-        $screen->showExportProgress($session, 2, null);
-        $screen->showExportFailure($session, 2, null);
-        $screen->showExportFailure($session, 2, null, false);
+        $screen->showExportProgress($session, 2, ExpenseReportExportFormat::CSV, null);
+        $screen->showExportFailure($session, 2, ExpenseReportExportFormat::CSV, null);
+        $screen->showExportFailure($session, 2, ExpenseReportExportFormat::CSV, null, false);
+        $screen->showExportProgress($session, 2, ExpenseReportExportFormat::XLSX, null);
+        $screen->showExportFailure($session, 2, ExpenseReportExportFormat::XLSX, null);
+        $screen->showExportFailure($session, 2, ExpenseReportExportFormat::XLSX, null, false);
+        $screen->showExportFailure($session, 2, ExpenseReportExportFormat::CSV, null, true, true);
+        $screen->showExportFailure($session, 2, ExpenseReportExportFormat::XLSX, null, true, true);
 
         self::assertSame(['st', 'rr'], $this->actions($keyboards[0]));
         self::assertSame(['cr', 'rr'], $this->actions($keyboards[1]));
         self::assertSame(['rr'], $this->actions($keyboards[2]));
+        self::assertSame(['st', 'rr'], $this->actions($keyboards[3]));
+        self::assertSame(['cr', 'rr'], $this->actions($keyboards[4]));
+        self::assertSame(['rr'], $this->actions($keyboards[5]));
+        self::assertSame(['cr', 'rr'], $this->actions($keyboards[6]));
+        self::assertSame(['cr', 'rr'], $this->actions($keyboards[7]));
+        self::assertSame([
+            'expense.report.export_preparing',
+            'expense.report.export_failed',
+            'expense.report.export_stale',
+            'expense.report.export_xlsx_preparing',
+            'expense.report.export_xlsx_failed',
+            'expense.report.export_stale',
+            'expense.report.export_delivery_failed',
+            'expense.report.export_xlsx_delivery_failed',
+        ], $texts);
     }
 
     public function testIncompleteReportShowsEscapedRowsRepeatedHeadingsAndReportActions(): void

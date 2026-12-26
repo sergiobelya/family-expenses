@@ -3,11 +3,13 @@
 namespace App\Reporting\Application\Message;
 
 use App\Core\Application\Message\AsyncCommandHandlerInterface;
+use App\Reporting\Application\Export\ExpenseReportExportFormat;
+use App\Reporting\Domain\Entity\ExpenseReport;
 use App\Reporting\Domain\Repository\ExpenseReportRepositoryInterface;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use InvalidArgumentException;
 
-final readonly class ExportExpenseReportCsvHandler implements AsyncCommandHandlerInterface
+final readonly class ExportExpenseReportHandler implements AsyncCommandHandlerInterface
 {
     public function __construct(
         private ExpenseReportRepositoryInterface $reports,
@@ -16,7 +18,7 @@ final readonly class ExportExpenseReportCsvHandler implements AsyncCommandHandle
     #[\Override]
     public function supports(string $commandType): bool
     {
-        return $commandType === ExportExpenseReportCsvMessage::TYPE;
+        return ExpenseReportExportFormat::tryFromCommandType($commandType) !== null;
     }
 
     /**
@@ -26,18 +28,14 @@ final readonly class ExportExpenseReportCsvHandler implements AsyncCommandHandle
     #[\Override]
     public function prepare(array $payload, string $idempotencyKey): array
     {
-        $message = ExportExpenseReportCsvMessage::fromPayload($payload);
+        $commandType = explode(':', $idempotencyKey, 2)[0];
+        $message = ExportExpenseReportMessage::fromPayload($payload, $commandType);
         if ($message->idempotencyKey() !== $idempotencyKey) {
-            throw new InvalidArgumentException('Expense report CSV export idempotency key does not match the command.');
+            throw new InvalidArgumentException('Expense report export idempotency key does not match the command.');
         }
 
         $report = $this->reports->find($message->familyId, $message->requestedByUserId, $message->reportId);
-        if (
-            $report === null
-            || $report->getStatus() !== ExpenseReportStatus::GENERATED
-            || $report->getRevision() !== $message->reportRevision
-            || $report->getResult() === null
-        ) {
+        if (!$this->isCurrentReport($message, $report)) {
             return ['request' => $message->toPayload(), 'status' => 'report_changed'];
         }
 
@@ -54,24 +52,28 @@ final readonly class ExportExpenseReportCsvHandler implements AsyncCommandHandle
         $request = $preparedData['request'] ?? null;
         $status = $preparedData['status'] ?? null;
         if (!is_array($request) || !is_string($status)) {
-            throw new InvalidArgumentException('Invalid prepared expense report CSV export.');
+            throw new InvalidArgumentException('Invalid prepared expense report export.');
         }
 
-        $message = ExportExpenseReportCsvMessage::fromPayload($request);
+        $commandType = explode(':', $idempotencyKey, 2)[0];
+        $message = ExportExpenseReportMessage::fromPayload($request, $commandType);
         if ($message->idempotencyKey() !== $idempotencyKey) {
-            throw new InvalidArgumentException('Expense report CSV export idempotency key does not match the command.');
+            throw new InvalidArgumentException('Expense report export idempotency key does not match the command.');
         }
 
         $report = $this->reports->find($message->familyId, $message->requestedByUserId, $message->reportId);
-        if (
-            $status !== 'ready'
-            || $report === null
-            || $report->getStatus() !== ExpenseReportStatus::GENERATED
-            || $report->getRevision() !== $message->reportRevision
-        ) {
+        if ($status !== 'ready' || !$this->isCurrentReport($message, $report)) {
             return ['status' => 'report_changed'];
         }
 
         return ['status' => 'ready'];
+    }
+
+    private function isCurrentReport(ExportExpenseReportMessage $message, ?ExpenseReport $report): bool
+    {
+        return $report !== null
+            && $report->getStatus() === ExpenseReportStatus::GENERATED
+            && $report->getRevision() === $message->reportRevision
+            && $report->getResult() !== null;
     }
 }

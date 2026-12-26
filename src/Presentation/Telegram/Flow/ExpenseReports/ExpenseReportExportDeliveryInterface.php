@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
-interface ExpenseReportCsvExportDeliveryInterface
+interface ExpenseReportExportDeliveryInterface
 {
     public function deliverByIdempotencyKey(string $idempotencyKey): void;
 

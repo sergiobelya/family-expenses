@@ -38,6 +38,44 @@ final class TelegramApiClientTest extends TestCase
         self::assertStringContainsString('111', $request['options']['body']);
         self::assertStringContainsString('filename="expense-report-2026-03.csv"', $request['options']['body']);
         self::assertStringContainsString("12.34,PLN\r\n", $request['options']['body']);
+        self::assertStringContainsString('Content-Type: text/csv; charset=utf-8', $request['options']['body']);
+    }
+
+    public function testSendXlsxDocumentUsesSpreadsheetMimeType(): void
+    {
+        $request = null;
+        $httpClient = new MockHttpClient(static function (string $method, string $url, array $options) use (&$request): MockResponse {
+            $request = ['method' => $method, 'url' => $url, 'options' => $options];
+
+            return new MockResponse('{"ok":true}');
+        });
+        $client = new TelegramApiClient('test-token', $httpClient, new TelegramBotTokenRedactor('test-token'));
+
+        $client->sendDocument(
+            111,
+            'expense-report-2026-03.xlsx',
+            'xlsx-bytes',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+
+        self::assertIsArray($request);
+        self::assertStringContainsString(
+            'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $request['options']['body'],
+        );
+    }
+
+    public function testSendDocumentRejectsUntrustedContentType(): void
+    {
+        $client = new TelegramApiClient(
+            'test-token',
+            new MockHttpClient(static fn(): MockResponse => new MockResponse('{"ok":true}')),
+            new TelegramBotTokenRedactor('test-token'),
+        );
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $client->sendDocument(111, 'report.xlsx', 'content', "text/plain\r\nX-Injected: yes");
     }
 
     public function testSendDocumentRejectsUnsafeFilename(): void

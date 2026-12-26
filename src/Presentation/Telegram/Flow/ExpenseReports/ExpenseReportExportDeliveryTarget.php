@@ -4,7 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 
-final readonly class ExpenseReportCsvDeliveryTarget
+final readonly class ExpenseReportExportDeliveryTarget
 {
     public function __construct(
         public ?ExpenseReportTelegramState $telegramState,

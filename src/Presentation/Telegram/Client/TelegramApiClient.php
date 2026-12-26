@@ -53,10 +53,21 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
     }
 
     #[\Override]
-    public function sendDocument(int|string $chatId, string $filename, string $contents): array
-    {
+    public function sendDocument(
+        int|string $chatId,
+        string $filename,
+        string $contents,
+        string $contentType = 'text/csv; charset=utf-8',
+    ): array {
         if (preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\z/', $filename) !== 1) {
             throw new InvalidArgumentException('Telegram document filename is invalid.');
+        }
+        if (!in_array($contentType, [
+            'application/octet-stream',
+            'text/csv; charset=utf-8',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ], true)) {
+            throw new InvalidArgumentException('Telegram document content type is invalid.');
         }
 
         $boundary = 'telegram-' . bin2hex(random_bytes(16));
@@ -65,7 +76,7 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
             . $chatId . "\r\n"
             . '--' . $boundary . "\r\n"
             . 'Content-Disposition: form-data; name="document"; filename="' . $filename . '"' . "\r\n"
-            . 'Content-Type: text/csv; charset=utf-8' . "\r\n\r\n"
+            . 'Content-Type: ' . $contentType . "\r\n\r\n"
             . $contents . "\r\n"
             . '--' . $boundary . "--\r\n";
 

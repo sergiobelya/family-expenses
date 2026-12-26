@@ -22,7 +22,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
         private ExpenseReportRateChoiceFlowInterface $rateChoiceFlow,
         private ExpenseReportResultFlowInterface $resultFlow,
         private ExpenseReportOutcomeDeliveryInterface $outcomeDelivery,
-        private ExpenseReportCsvExportDeliveryInterface $csvExportDelivery,
+        private ExpenseReportExportDeliveryInterface $exportDelivery,
         private TranslatorInterface $translator,
     ) {}
 
@@ -59,7 +59,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
         }
         if ($update->text === '/reports' || $update->text === $this->trans('main_menu.reports', $context)) {
             if ($this->outcomeDelivery->deliverPendingForUser($context)
-                || $this->csvExportDelivery->deliverPendingForUser($context)) {
+                || $this->exportDelivery->deliverPendingForUser($context)) {
                 return;
             }
             $this->settingsFlow->start($context);
@@ -106,7 +106,8 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
             return;
         }
         if (
-            ($callback->action === 'csv' && $interactionState?->step !== ExpenseReportInteractionState::EXPORT_CHOICES)
+            (in_array($callback->action, ['csv', 'xl'], true)
+                && $interactionState?->step !== ExpenseReportInteractionState::EXPORT_CHOICES)
             || ($callback->action === 'cr' && $interactionState?->step !== ExpenseReportInteractionState::EXPORT_ERROR)
         ) {
             $this->answerStale($update, $context);
@@ -126,7 +127,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
         }
         if ($callback->action === 'st') {
             if ($interactionState?->step === ExpenseReportInteractionState::EXPORT_PROCESSING) {
-                $this->csvExportDelivery->checkStatus($context, $session, $interactionState, $messageId);
+                $this->exportDelivery->checkStatus($context, $session, $interactionState, $messageId);
 
                 return;
             }
@@ -135,7 +136,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
             }
         }
         if ($callback->action === 'cr') {
-            $this->csvExportDelivery->retry($context, $session, $interactionState, $messageId);
+            $this->exportDelivery->retry($context, $session, $interactionState, $messageId);
 
             return;
         }
