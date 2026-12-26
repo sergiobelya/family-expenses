@@ -322,8 +322,8 @@ Business Requirements §6.2: stores are created only in the Stores section, and 
 
 1. The draft status becomes Paused (reason `store_creation`); expiry follows Business Requirements §6.2.1.
 2. The bot opens the Stores section's create form as a new message, carrying the return context (Appendix A). When started from a no-results search, prefill the name with the exact trimmed search query and show it as editable.
-3. After the store is created, the Stores flow offers `↩️ Back to expense`. The bot re-anchors the card, **selects the new store**, and continues at AE-06.
-4. Alternatively, the user taps `Continue creating expense` (or `/add`) → AE-00 → AE-02 to reopen the paused draft. The new store is then available in the list but is **not** selected automatically unless the Stores flow's `Back to expense` action is used.
+3. After the store is created, the Stores flow offers `↩️ Back to expense`. If the new store still exists in the active family, the bot re-anchors the card, **selects the new store with its current default category**, and continues at AE-06. If it was deleted, the draft resumes at AE-05 and asks the user to select a store.
+4. Alternatively, the user taps `Continue creating expense` (or `/add`) → AE-00 → AE-02 to reopen the paused draft. If the new store still exists in the active family, it is selected with its current default category and the draft continues at AE-06, just as when using `Back to expense`. If it was deleted before resuming, the draft returns to AE-05 and asks the user to select a store.
 5. If the draft expired meanwhile → AE-17.
 
 ### AE-06 — Enter amount

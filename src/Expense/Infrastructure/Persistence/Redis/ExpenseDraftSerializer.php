@@ -102,6 +102,12 @@ final readonly class ExpenseDraftSerializer
                 : null,
             cancelAwaitingInput: isset($state['cancel_awaiting_input']) ? (string) $state['cancel_awaiting_input'] : null,
             cancelReturnStep: isset($state['cancel_return_step']) ? (string) $state['cancel_return_step'] : null,
+            pendingCreatedStoreId: isset($state['pending_created_store_id'])
+                ? StoreId::fromString((string) $state['pending_created_store_id'])
+                : null,
+            pendingCreatedStoreDefaultCategoryId: isset($state['pending_created_store_default_category_id'])
+                ? CategoryId::fromString((string) $state['pending_created_store_default_category_id'])
+                : null,
         );
     }
 
@@ -194,6 +200,8 @@ final readonly class ExpenseDraftSerializer
             'cancel_previous_step' => $state->cancelPreviousStep?->value,
             'cancel_awaiting_input' => $state->cancelAwaitingInput,
             'cancel_return_step' => $state->cancelReturnStep,
+            'pending_created_store_id' => $state->pendingCreatedStoreId?->toRfc4122(),
+            'pending_created_store_default_category_id' => $state->pendingCreatedStoreDefaultCategoryId?->toRfc4122(),
             'draft_updated_at' => $state->draftUpdatedAt === null ? null : $this->formatDate($state->draftUpdatedAt),
         ];
     }

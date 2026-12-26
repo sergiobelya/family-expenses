@@ -23,6 +23,7 @@ final readonly class ExpenseStoreCreationHandoff
         ExpenseDraftSession $draftSession,
         ?string $prefillName = null,
     ): void {
+        $draftSession->interaction->clearPendingCreatedStore();
         $draftSession->interaction->setStep(ExpenseDraftStep::STORE, null, 'store');
         $this->draftService->pauseDraft(
             $draftSession->draft,

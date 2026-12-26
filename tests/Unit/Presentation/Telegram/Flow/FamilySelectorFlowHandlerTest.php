@@ -178,12 +178,13 @@ final class FamilySelectorFlowHandlerTest extends TestCase
         TranslatorInterface $translator,
     ): ExpenseDraftEntry {
         $callbackData = new ExpenseDraftCallbackData();
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegramClient, $translator, new MoneyAmountFormatter()),
             $callbackData,
             $telegramClient,
             $translator,
-            $this->createMock(MessageBusDispatcherInterface::class),
+            $messageBus,
             new MoneyAmountFormatter(),
         );
         $stepRouter = new AddExpenseStepRouter([]);
@@ -193,6 +194,7 @@ final class FamilySelectorFlowHandlerTest extends TestCase
 
         return new ExpenseDraftEntry(
             $draftService,
+            $messageBus,
             $interactionRepository,
             $screen,
             $draftCard,

@@ -2,6 +2,9 @@
 
 namespace App\Presentation\Telegram\Flow\Expense;
 
+use App\Catalog\Application\Query\GetStoreQuery;
+use App\Catalog\Domain\Entity\Store;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Expense\Application\ExpenseDraftService;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
@@ -13,6 +16,7 @@ final readonly class ExpenseDraftEntry
 {
     public function __construct(
         private ExpenseDraftService $draftService,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseDraftInteractionStateRepositoryInterface $interactionStateRepository,
         private ExpenseDraftScreen $screen,
         private ExpenseDraftCard $draftCard,
@@ -183,6 +187,27 @@ final readonly class ExpenseDraftEntry
 
     private function resumeSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
+        $createdStoreId = $session->interaction->pendingCreatedStoreId;
+        if ($createdStoreId !== null) {
+            if ($session->interaction->currentStep === ExpenseDraftStep::STORE) {
+                /** @var Store|null $store */
+                $store = $this->messageBusDispatcher->dispatchQuery(new GetStoreQuery(
+                    $context->activeFamily->familyId,
+                    $context->user->getId(),
+                    $createdStoreId,
+                ));
+
+                if ($store !== null) {
+                    $session->draft->setStore(
+                        $store->getId(),
+                        $store->getDefaultCategoryId(),
+                    );
+                    $session->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');
+                }
+            }
+            $session->interaction->clearPendingCreatedStore();
+        }
+
         if ($session->draft->status === ExpenseDraftStatus::PAUSED) {
             $this->draftService->resumeDraft(
                 $session->draft,

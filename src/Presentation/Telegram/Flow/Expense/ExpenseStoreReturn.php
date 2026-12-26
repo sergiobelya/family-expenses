@@ -86,6 +86,7 @@ final readonly class ExpenseStoreReturn
                 $context->user->getId(),
                 $context->activeFamily->familyId,
             );
+            $interaction->clearPendingCreatedStore();
             $interaction->setStep(ExpenseDraftStep::STORE);
             $this->draftCard->render(
                 $context,
@@ -102,6 +103,7 @@ final readonly class ExpenseStoreReturn
             $context->activeFamily->familyId,
         );
         $draft->setStore($store->getId(), $store->getDefaultCategoryId());
+        $interaction->clearPendingCreatedStore();
         $interaction->setStep(
             ExpenseDraftStep::tryFrom((string) ($returnContext['return_step'] ?? '')) ?? ExpenseDraftStep::AMOUNT,
             'amount',

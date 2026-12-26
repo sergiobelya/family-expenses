@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\Expense;
 
 use App\Core\Domain\ValueObject\CategoryId;
+use App\Core\Domain\ValueObject\StoreId;
 use DateTimeImmutable;
 
 final class ExpenseDraftInteractionState
@@ -25,6 +26,8 @@ final class ExpenseDraftInteractionState
         public ?ExpenseDraftStep $cancelPreviousStep = null,
         public ?string $cancelAwaitingInput = null,
         public ?string $cancelReturnStep = null,
+        public ?StoreId $pendingCreatedStoreId = null,
+        public ?CategoryId $pendingCreatedStoreDefaultCategoryId = null,
     ) {}
 
     public static function createNew(
@@ -83,6 +86,31 @@ final class ExpenseDraftInteractionState
         }
 
         $this->storeSearchQuery = $query;
+        $this->recordInteractionChange();
+    }
+
+    public function setPendingCreatedStore(StoreId $storeId, ?CategoryId $defaultCategoryId): void
+    {
+        if (
+            $this->pendingCreatedStoreId?->equals($storeId) === true
+            && $this->sameCategoryId($this->pendingCreatedStoreDefaultCategoryId, $defaultCategoryId)
+        ) {
+            return;
+        }
+
+        $this->pendingCreatedStoreId = $storeId;
+        $this->pendingCreatedStoreDefaultCategoryId = $defaultCategoryId;
+        $this->recordInteractionChange();
+    }
+
+    public function clearPendingCreatedStore(): void
+    {
+        if ($this->pendingCreatedStoreId === null && $this->pendingCreatedStoreDefaultCategoryId === null) {
+            return;
+        }
+
+        $this->pendingCreatedStoreId = null;
+        $this->pendingCreatedStoreDefaultCategoryId = null;
         $this->recordInteractionChange();
     }
 
@@ -174,5 +202,14 @@ final class ExpenseDraftInteractionState
     {
         $this->cardRevision++;
         $this->updatedAt = new DateTimeImmutable();
+    }
+
+    private function sameCategoryId(?CategoryId $first, ?CategoryId $second): bool
+    {
+        if ($first === null || $second === null) {
+            return $first === $second;
+        }
+
+        return $first->equals($second);
     }
 }

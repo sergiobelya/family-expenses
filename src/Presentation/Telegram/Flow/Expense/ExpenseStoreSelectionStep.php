@@ -121,6 +121,7 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
             }
 
             $this->answerCallback($update);
+            $draft->interaction->clearPendingCreatedStore();
             $draft->draft->setStore($store->getId(), $store->getDefaultCategoryId());
             if ($draft->interaction->returnStep === 'review') {
                 if (!$draft->draft->categoryCustomized) {
