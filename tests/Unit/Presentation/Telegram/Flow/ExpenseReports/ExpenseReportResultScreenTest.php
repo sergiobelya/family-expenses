@@ -28,6 +28,60 @@ use Symfony\Component\Uid\Uuid;
 
 final class ExpenseReportResultScreenTest extends TestCase
 {
+    public function testCsvExportProgressAndFailureOfferStatusAndRetryActions(): void
+    {
+        $session = new ExpenseReportSession(
+            Uuid::v7()->toRfc4122(),
+            FamilyId::generate(),
+            UserId::generate(),
+            123456,
+            CurrencyCode::fromString('PLN'),
+            new DateTimeImmutable('2026-03-01T00:00:00+00:00'),
+            new DateTimeImmutable('2026-03-31T00:00:00+00:00'),
+            ReportTimeGrouping::DAY,
+            false,
+            false,
+            3,
+            [],
+            null,
+            false,
+            'Family',
+            language: 'en',
+            generationStage: null,
+            progressMessageId: null,
+            unavailableCurrencies: [],
+        );
+        $keyboards = [];
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::exactly(3))
+            ->method('sendMessage')
+            ->willReturnCallback(static function (
+                int|string $chatId,
+                string $text,
+                ?array $replyMarkup,
+            ) use (&$keyboards): array {
+                $keyboards[] = $replyMarkup;
+
+                return ['ok' => true, 'result' => ['message_id' => 801]];
+            });
+        $translator = $this->translator();
+        $screen = new ExpenseReportResultScreen(
+            $telegram,
+            $translator,
+            new ExpenseReportCallbackData(),
+            new ExpenseReportResultPaginator(),
+            new ExpenseReportResultTextBuilder($translator),
+        );
+
+        $screen->showExportProgress($session, 2, null);
+        $screen->showExportFailure($session, 2, null);
+        $screen->showExportFailure($session, 2, null, false);
+
+        self::assertSame(['st', 'rr'], $this->actions($keyboards[0]));
+        self::assertSame(['cr', 'rr'], $this->actions($keyboards[1]));
+        self::assertSame(['rr'], $this->actions($keyboards[2]));
+    }
+
     public function testIncompleteReportShowsEscapedRowsRepeatedHeadingsAndReportActions(): void
     {
         $aggregate = new ExpenseReportAggregate(

@@ -120,7 +120,7 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implement RP-04/RP-06 report presentation, progress/result delivery, stable pagination, rate details, incomplete-total notices, and new-report navigation.
   - Verify that displayed pages and metadata use the same persisted report result and that Telegram delivery failures retain the outcome for a later interaction.
   - Implemented: localized result summaries, byte-bounded pagination, rate/source details, incomplete totals, and export-format entry point. Success/failure outcomes are recovered from `CommandExecution` and the report; if a Telegram pointer expires, the next `/reports` interaction can rebind a still-current outcome using the matching user and active family. Redis holds only Telegram delivery pointers.
-  - Added explicit `Continue without conversion` for confirmed unavailable pairs and localized progress/result/export states. CSV/XLSX generation remains in P3-13/P3-14.
+  - Added explicit `Continue without conversion` for confirmed unavailable pairs and localized progress/result/export states. CSV generation is implemented in P3-13; XLSX remains in P3-14.
   - Covered page boundaries/order, callback page values, result rendering/escaping, progress text, unconverted choice, outcome delivery, and Telegram pointer serialization.
   - Depends on: P3-10, P3-11, P3-17, P3-18.
 
@@ -138,9 +138,10 @@ Estimates are initial ranges for changed application and test code; they exclude
   - Implemented: report services and workers use durable reports; repeats use new report IDs; Telegram delivery maps persisted outcomes to temporary report/user chat pointers.
   - Depends on: P3-00, P3-10, P3-17.
 
-- [ ] **P3-13 — CSV export** · Estimate: 250–500 lines
+- [x] **P3-13 — CSV export** · Estimate: 700–950 lines
   - Generate CSV from the report aggregate, including required period, currency, totals, rows, conversion metadata, and incomplete-result disclosure; do not export individual expenses or per-person totals.
   - Cover escaping, decimal formatting, supported metadata, and export failure/retry behavior.
+  - Implemented: exact-decimal aggregate CSV generation, formula-safe cells and RFC-4180 records, asynchronous reporting-outbox processing, Telegram document delivery/recovery, and localized progress/failure/retry UI. The durable execution outcome stores status only; CSV bytes are regenerated from the persisted report result for delivery/recovery. CSV includes period, reporting currency, selected grouping, subtotal/counts, aggregate rows, applied-rate provenance, and explicit incomplete-total disclosure; it never includes individual expenses or per-person totals.
   - Depends on: P3-12, P3-17, P3-18.
 
 - [ ] **P3-14 — XLSX export** · Estimate: 300–650 lines

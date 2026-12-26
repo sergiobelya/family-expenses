@@ -21,6 +21,9 @@ interface TelegramApiClientInterface
         bool $disableNotification = false,
     ): array;
 
+    /** @return array<string, mixed> */
+    public function sendDocument(int|string $chatId, string $filename, string $contents): array;
+
     /**
      * @param array<string, mixed>|null $replyMarkup
      * @return array<string, mixed>

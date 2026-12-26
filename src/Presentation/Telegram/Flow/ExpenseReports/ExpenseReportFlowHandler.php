@@ -22,6 +22,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
         private ExpenseReportRateChoiceFlowInterface $rateChoiceFlow,
         private ExpenseReportResultFlowInterface $resultFlow,
         private ExpenseReportOutcomeDeliveryInterface $outcomeDelivery,
+        private ExpenseReportCsvExportDeliveryInterface $csvExportDelivery,
         private TranslatorInterface $translator,
     ) {}
 
@@ -57,7 +58,8 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
             return;
         }
         if ($update->text === '/reports' || $update->text === $this->trans('main_menu.reports', $context)) {
-            if ($this->outcomeDelivery->deliverPendingForUser($context)) {
+            if ($this->outcomeDelivery->deliverPendingForUser($context)
+                || $this->csvExportDelivery->deliverPendingForUser($context)) {
                 return;
             }
             $this->settingsFlow->start($context);
@@ -103,6 +105,14 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
 
             return;
         }
+        if (
+            ($callback->action === 'csv' && $interactionState?->step !== ExpenseReportInteractionState::EXPORT_CHOICES)
+            || ($callback->action === 'cr' && $interactionState?->step !== ExpenseReportInteractionState::EXPORT_ERROR)
+        ) {
+            $this->answerStale($update, $context);
+
+            return;
+        }
         $messageId = $update->callbackMessageId
             ?? $interactionState?->messageId();
         if ($messageId === null) {
@@ -114,7 +124,19 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
         if ($update->callbackQueryId !== null) {
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
-        if ($callback->action === 'st' && $this->outcomeDelivery->deliverCurrent($session)) {
+        if ($callback->action === 'st') {
+            if ($interactionState?->step === ExpenseReportInteractionState::EXPORT_PROCESSING) {
+                $this->csvExportDelivery->checkStatus($context, $session, $interactionState, $messageId);
+
+                return;
+            }
+            if ($this->outcomeDelivery->deliverCurrent($session)) {
+                return;
+            }
+        }
+        if ($callback->action === 'cr') {
+            $this->csvExportDelivery->retry($context, $session, $interactionState, $messageId);
+
             return;
         }
 

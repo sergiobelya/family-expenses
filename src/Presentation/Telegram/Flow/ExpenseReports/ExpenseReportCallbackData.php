@@ -7,7 +7,7 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class ExpenseReportCallbackData
 {
-    private const array ACTIONS = ['t', 'mo', 'mr', 'd', 'g', 's', 'c', 'r', 'x', 'a', 'm', 'mc', 'me', 'aa', 'b', 'p', 'y', 'pg', 'rd', 'rr', 'cs', 'nr', 're', 'st', 'ex', 'csv', 'xl', 'u'];
+    private const array ACTIONS = ['t', 'mo', 'mr', 'd', 'g', 's', 'c', 'r', 'x', 'a', 'm', 'mc', 'me', 'aa', 'b', 'p', 'y', 'pg', 'rd', 'rr', 'cs', 'nr', 're', 'st', 'ex', 'csv', 'xl', 'u', 'cr'];
 
     public function build(string $action, string $sessionId, int $revision, ?string $value = null): string
     {
