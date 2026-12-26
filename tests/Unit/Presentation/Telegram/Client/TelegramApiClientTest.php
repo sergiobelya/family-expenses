@@ -16,6 +16,43 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[CoversClass(TelegramApiClient::class)]
 final class TelegramApiClientTest extends TestCase
 {
+    public function testSendDocumentUsesMultipartFormData(): void
+    {
+        $request = null;
+        $httpClient = new MockHttpClient(static function (string $method, string $url, array $options) use (&$request): MockResponse {
+            $request = ['method' => $method, 'url' => $url, 'options' => $options];
+
+            return new MockResponse('{"ok":true,"result":{"message_id":72}}');
+        });
+        $client = new TelegramApiClient('test-token', $httpClient, new TelegramBotTokenRedactor('test-token'));
+
+        $response = $client->sendDocument(111, 'expense-report-2026-03.csv', "Report\r\nAmount,PLN\r\n12.34,PLN\r\n");
+
+        self::assertTrue($response['ok']);
+        self::assertIsArray($request);
+        self::assertSame('POST', $request['method']);
+        self::assertStringEndsWith('/sendDocument', $request['url']);
+        $contentType = $request['options']['normalized_headers']['content-type'][0] ?? '';
+        self::assertStringStartsWith('Content-Type: multipart/form-data; boundary=', $contentType);
+        self::assertStringContainsString('name="chat_id"', $request['options']['body']);
+        self::assertStringContainsString('111', $request['options']['body']);
+        self::assertStringContainsString('filename="expense-report-2026-03.csv"', $request['options']['body']);
+        self::assertStringContainsString("12.34,PLN\r\n", $request['options']['body']);
+    }
+
+    public function testSendDocumentRejectsUnsafeFilename(): void
+    {
+        $client = new TelegramApiClient(
+            'test-token',
+            new MockHttpClient(static fn(): MockResponse => new MockResponse('{"ok":true}')),
+            new TelegramBotTokenRedactor('test-token'),
+        );
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $client->sendDocument(111, '../report.csv', 'content');
+    }
+
     public function testSendMessageCanDisableNotifications(): void
     {
         $requests = [];

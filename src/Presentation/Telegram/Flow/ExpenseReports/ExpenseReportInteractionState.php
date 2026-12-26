@@ -23,6 +23,8 @@ final readonly class ExpenseReportInteractionState
     public const string RATE_DETAILS = 'rate_details';
     public const string OUTCOME_ERROR = 'outcome_error';
     public const string EXPORT_CHOICES = 'export_choices';
+    public const string EXPORT_PROCESSING = 'export_processing';
+    public const string EXPORT_ERROR = 'export_error';
 
     /**
      * @param array<string, mixed> $data
@@ -104,6 +106,15 @@ final readonly class ExpenseReportInteractionState
     public function hasRateChoices(): bool
     {
         return ($this->data['has_rate_choices'] ?? null) === true;
+    }
+
+    public function exportRequestId(): ?string
+    {
+        $requestId = $this->data['export_request_id'] ?? null;
+
+        return is_string($requestId) && preg_match('/\A[a-f0-9]{32}\z/', $requestId) === 1
+            ? $requestId
+            : null;
     }
 
     /** @return list<string> */

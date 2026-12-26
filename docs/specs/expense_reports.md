@@ -36,7 +36,8 @@ Report content, currency conversion, and export rules are defined in the linked 
 | RP-02 Rate choices | Use automatic rates for all pairs | RP-02 with automatic rates selected |
 | RP-04 Report | Change report settings | RP-01 as a new draft with the same period/grouping and current family settings |
 | RP-04 Report | Export | RP-05 Export format choice |
-| RP-05 Export format choice | CSV / XLSX | RP-06 Processing, then deliver the file and return to RP-04 |
+| RP-05 Export format choice | CSV | RP-06 Processing, then deliver the file and return to RP-04 |
+| RP-05 Export format choice | XLSX | Explain that XLSX is unavailable and return to RP-04 |
 | RP-04 Report | New report | RP-01 with default settings; new report draft |
 | RP-06 Processing | Report generated | RP-04 Report |
 | RP-06 Processing | Confirmed rate unavailable | Return to RP-02 with selected choices preserved and unavailable pairs marked; offer manual rate, provider change, or continue unconverted |
@@ -94,7 +95,7 @@ Show the selected period, reporting currency, total, and one table grouped by th
 - Show historical, current-rate fallback, broader-source fallback, saved, and report-only manual rate bases clearly. `Rate details` lists the applied rates with their currency pair, value, basis, date, configured provider, effective source, and fallback status (Business Requirements §§7.2, 7.6). This is rate metadata, not a report grouping dimension.
 - Show row amounts in the reporting currency. Order rows by time bucket, then store and category name when those dimensions are selected. Allocate converted expense totals by category as defined in Business Requirements §6.4.1. Display time buckets using the user's locale.
 - Paginate the table or rate-details list when it does not fit in one Telegram message; preserve row order and repeat the column headings on each page.
-- Include an `Export` action that opens CSV/XLSX format choices. Until P3-13/P3-14 implement file generation, choosing a format explains that export is not yet available and returns to the report without changing it.
+- Include an `Export` action that opens CSV/XLSX format choices. CSV queues an asynchronous file export; XLSX remains unavailable until P3-14 and returns to the report without changing it.
 - Show active manual overrides and their currency pairs in the report summary. Keep the applied rate and provenance with the generated report so all pages and exports from that report agree.
 - **Controls:** `◀️ Previous` · `Next ▶️` · `ℹ️ Rate details` · `⚙️ Change report settings` · `📤 Export` · `🆕 New report` · `⬅️ Main menu`.
 - A generated report is immutable. `Change report settings` creates a new draft with the same period and grouping, current family settings, and automatic rate choices; it does not copy manual choices. A user may update settings and choices while that new draft is editable.
@@ -106,6 +107,9 @@ Show the selected period, reporting currency, total, and one table grouped by th
 - Export the selected period, reporting currency, total, time grouping, and the same aggregate rows and columns as the displayed report. Do not include individual expense rows; users view them in History (Business Requirements §9).
 - Include applied-rate metadata in the export as in `Rate details`, including configured provider, effective source, fallback status, basis, date, and rate; include the pair and override-all scope for report-only manual rates. Disclose unconverted expenses.
 - Exports use the same rate choices as the displayed report. Generating an export creates no domain records and always runs in a worker, including when every rate is cached.
+- Choosing `CSV` starts the worker and immediately shows `Preparing CSV export…`; after the file is delivered, return the existing report card. If preparation fails, preserve the report and offer `Retry CSV export` as a new export request. If Telegram rejects the file, show a delivery error and retry delivery of the same undelivered outcome; do not mark it delivered until the file is accepted.
+- Build the CSV from the persisted report result when delivering or recovering the export; do not store file bytes in the durable command outcome.
+- Choosing `XLSX` explains that this format is not yet available and returns to the report without changing it.
 
 ### RP-06 — Processing report or export
 
@@ -114,12 +118,12 @@ Show a visible progress message as soon as the user presses the final `Generate 
 | Operation | Progress text | Success delivery |
 |---|---|---|
 | Generate report | `Generating report…` | Update the progress card to RP-04; if Telegram cannot edit it, send the report as a new card. |
-| Generate CSV/XLSX | `Preparing {format} export…` | Send the completed file in the private chat, then return to the existing RP-04 report card. |
+| Generate CSV | `Preparing CSV export…` | Send the completed file in the private chat, then return to the existing RP-04 report card. |
 
 - If automatic rates are still being resolved, show `Checking rates…`; once rate resolution finishes, show the operation's generation progress. Do not skip the progress state on cache hits.
 - On a technical rate-lookup failure, show a distinct error and return to RP-02 with the selected choices preserved; do not treat it as confirmed unavailability or silently continue with an incomplete total (NFR §3).
 - When rate resolution confirms that no applicable rate is available, return to RP-02 with the selected choices preserved and affected pairs marked unavailable. Offer `Enter manual rate`, `Change provider in Settings`, or `Continue with these expenses unconverted`; the last option updates the choices only, and the user must press `Generate report` again to start processing.
-- On report-generation failure, explain that the report was not produced, preserve its settings and choices, and offer a retry using the same report. Return to RP-02 when rate choices were active; if rate choices were skipped, return to RP-01 with the same settings and `Generate report` available. On export failure, keep the report card available and offer a retry.
+- On report-generation failure, explain that the report was not produced, preserve its settings and choices, and offer a retry using the same report. Return to RP-02 when rate choices were active; if rate choices were skipped, return to RP-01 with the same settings and `Generate report` available. On CSV preparation failure, keep the report card available and offer a new export request. On Telegram delivery failure, show an explicit error and keep the ready outcome undelivered until a retry successfully sends the file.
 - Repeated taps while the same operation is pending must not start duplicate work; retain and display that operation's pending or final outcome. If Telegram cannot deliver a still-current result or its short-lived pointer has expired, retain the outcome until the user next opens Reports in the same family; bind recovery to the current user and active family and send a new card when the old progress card is unavailable (NFR §3).
 
 ## 4. Report retention and repeat behavior
@@ -129,4 +133,4 @@ Show a visible progress message as soon as the user presses the final `Generate 
 
 ## 5. Coverage
 
-- Cover each period type and time grouping, category/store grouping choices, family/owner scoping, saved and automatic rates, provider and current-rate fallbacks, technical lookup failures, persisted report-only manual choices, incomplete totals, pagination, report immutability after generation, repeat-as-new-report behavior, delivery recovery, and CSV/XLSX export.
+- Cover each period type and time grouping, category/store grouping choices, family/owner scoping, saved and automatic rates, provider and current-rate fallbacks, technical lookup failures, persisted report-only manual choices, incomplete totals, pagination, report immutability after generation, repeat-as-new-report behavior, delivery recovery, and CSV export; add XLSX coverage with P3-14.

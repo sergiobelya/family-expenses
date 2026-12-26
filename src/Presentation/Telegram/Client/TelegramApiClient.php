@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Client;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Throwable;
@@ -49,6 +50,29 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
         }
 
         return $this->request('sendMessage', $payload);
+    }
+
+    #[\Override]
+    public function sendDocument(int|string $chatId, string $filename, string $contents): array
+    {
+        if (preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\z/', $filename) !== 1) {
+            throw new InvalidArgumentException('Telegram document filename is invalid.');
+        }
+
+        $boundary = 'telegram-' . bin2hex(random_bytes(16));
+        $body = '--' . $boundary . "\r\n"
+            . 'Content-Disposition: form-data; name="chat_id"' . "\r\n\r\n"
+            . $chatId . "\r\n"
+            . '--' . $boundary . "\r\n"
+            . 'Content-Disposition: form-data; name="document"; filename="' . $filename . '"' . "\r\n"
+            . 'Content-Type: text/csv; charset=utf-8' . "\r\n\r\n"
+            . $contents . "\r\n"
+            . '--' . $boundary . "--\r\n";
+
+        return $this->requestWithOptions('sendDocument', [
+            'body' => $body,
+            'headers' => ['Content-Type' => 'multipart/form-data; boundary=' . $boundary],
+        ]);
     }
 
     #[\Override]
@@ -178,13 +202,20 @@ readonly class TelegramApiClient implements TelegramApiClientInterface
      */
     private function request(string $method, array $payload, int $timeout = 10): array
     {
+        return $this->requestWithOptions($method, ['json' => $payload], $timeout);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    private function requestWithOptions(string $method, array $options, int $timeout = 10): array
+    {
         $url = sprintf('https://api.telegram.org/bot%s/%s', $this->botToken, $method);
 
         try {
-            $response = $this->httpClient->request('POST', $url, [
-                'json' => $payload,
-                'timeout' => $timeout,
-            ]);
+            $options['timeout'] = $timeout;
+            $response = $this->httpClient->request('POST', $url, $options);
 
             $statusCode = $response->getStatusCode();
             $data = $this->tokenRedactor->redactArray($response->toArray(false));
