@@ -17,6 +17,7 @@ use App\Presentation\Telegram\CallbackActions;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Uid\Uuid;
 
 final class StoreEntryScreen implements CatalogEntryScreen
@@ -26,11 +27,13 @@ final class StoreEntryScreen implements CatalogEntryScreen
     public function __construct(
         private CatalogFlowUtils $utils,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
+        private ?StoreCreationReturnObserverInterface $storeCreationReturnObserver = null,
     ) {
         $this->nameInput = new StoreNameInputHandler(
             $this->utils,
             $this->exceptionToTranslation,
             $this->getListCallback(),
+            $this->storeCreationReturnObserver,
         );
     }
 
@@ -212,7 +215,14 @@ final class StoreEntryScreen implements CatalogEntryScreen
         $familyId = $context->activeFamily->familyId;
         try {
             $this->utils->runCommand(new DeleteStoreCommand($familyId, new StoreId($id), $context->user->getId()));
-        } catch (CatalogEntryNotFoundException) {
+        } catch (CatalogEntryNotFoundException|HandlerFailedException $exception) {
+            if (
+                $exception instanceof HandlerFailedException
+                && $exception->getWrappedExceptions(CatalogEntryNotFoundException::class, true) === []
+            ) {
+                throw $exception;
+            }
+
             $this->renderList($context, 0, 'catalog.unavailable');
             return;
         }

@@ -19,6 +19,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Context\TelegramUserContext;
 use App\Presentation\Telegram\Flow\Catalog\CatalogFlowUtils;
 use App\Presentation\Telegram\Flow\Catalog\StoreNameInputHandler;
+use App\Presentation\Telegram\Flow\Catalog\StoreCreationReturnObserverInterface;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -26,6 +27,65 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class StoreNameInputHandlerTest extends TestCase
 {
+    public function testCreatedStoreIsReportedToExpenseReturnObserver(): void
+    {
+        $family = Family::create(
+            'Smiths',
+            Timezone::fromString('UTC'),
+            CurrencyCode::fromString('USD'),
+            CurrencyCode::fromString('USD'),
+        );
+        $user = new User(123456);
+        $context = new TelegramFamilyMemberContext(
+            new TelegramUserContext($user, 'en', 123456, 111),
+            FamilySettingsView::fromFamily($family),
+        );
+        $name = 'Apteka Galla';
+        $createdStore = Store::create($family->getId(), StoreName::fromString($name), $user->getId());
+        $returnContext = [
+            'user_id' => (string) $user->getId(),
+            'family_id' => (string) $family->getId(),
+            'telegram_user_id' => 123456,
+            'chat_id' => 111,
+            'draft_token' => 'draft-token',
+            'return_step' => 'amount',
+        ];
+        $commandBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $commandBus->expects(self::once())
+            ->method('dispatchQuery')
+            ->with(self::isInstanceOf(FindStoreNameConflictQuery::class))
+            ->willReturn(null);
+        $commandBus->expects(self::once())
+            ->method('dispatchCommand')
+            ->with(self::isInstanceOf(CreateStoreCommand::class))
+            ->willReturn($createdStore);
+        $observer = $this->createMock(StoreCreationReturnObserverInterface::class);
+        $observer->expects(self::once())
+            ->method('onStoreCreated')
+            ->with($context, $returnContext, $createdStore->getId(), null);
+        $utils = new CatalogFlowUtils(
+            $this->createMock(TelegramApiClientInterface::class),
+            $this->createMock(UserInteractionStateRepositoryInterface::class),
+            $commandBus,
+            $this->createMock(TranslatorInterface::class),
+        );
+        $handler = new StoreNameInputHandler(
+            $utils,
+            new MapExceptionToTranslatableMessage([]),
+            'catalog:list:store',
+            $observer,
+        );
+
+        $handler->process(
+            $context,
+            ['type' => 'store', 'operation' => 'create', 'value' => $name, 'expense_return_context' => $returnContext],
+            $name,
+            static function (): void {},
+            static function (): void {},
+            true,
+        );
+    }
+
     public function testConfirmedSimilarStoreNameIsCreatedWithoutRepeatingSimilaritySearch(): void
     {
         $this->assertConfirmedNameIsSaved('create');

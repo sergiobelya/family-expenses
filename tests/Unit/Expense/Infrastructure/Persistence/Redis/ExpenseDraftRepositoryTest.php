@@ -2,7 +2,9 @@
 
 namespace App\Tests\Unit\Expense\Infrastructure\Persistence\Redis;
 
+use App\Core\Domain\ValueObject\CategoryId;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftConcurrencyException;
@@ -93,6 +95,26 @@ final class ExpenseDraftRepositoryTest extends TestCase
         $repository->save($draft);
 
         self::assertSame($repository->find($userId, $familyId)?->persistenceRevision, $draft->persistenceRevision);
+    }
+
+    public function testPendingCreatedStoreSelectionRoundTripsWithInteractionState(): void
+    {
+        $userId = UserId::generate();
+        $familyId = FamilyId::generate();
+        $repository = new ExpenseDraftRepository(new RecordingPredisClient(), new ExpenseDraftSerializer());
+        $draft = ExpenseDraft::createNew($userId, $familyId, new DateTimeImmutable());
+        $repository->save($draft);
+        $interaction = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
+        $interaction->setPendingCreatedStore($storeId, $categoryId);
+
+        $repository->saveInteractionState($draft, $interaction);
+        $restored = $repository->findInteractionState($userId, $familyId);
+
+        self::assertNotNull($restored);
+        self::assertEquals($storeId, $restored->pendingCreatedStoreId);
+        self::assertEquals($categoryId, $restored->pendingCreatedStoreDefaultCategoryId);
     }
 
     public function testConcurrentDraftAndInteractionWritesRejectStaleRevisions(): void

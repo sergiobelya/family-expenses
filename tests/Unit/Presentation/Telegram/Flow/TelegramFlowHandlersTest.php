@@ -907,12 +907,13 @@ class TelegramFlowHandlersTest extends TestCase
     ): ExpenseDraftEntry {
         $draftService = $this->createDraftService($draftRepository);
         $callbackData = new ExpenseDraftCallbackData();
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
         $screen = new ExpenseDraftScreen(
             new ExpenseCardRenderer($telegramClient, $translator, new MoneyAmountFormatter()),
             $callbackData,
             $telegramClient,
             $translator,
-            $this->createMock(MessageBusDispatcherInterface::class),
+            $messageBus,
             new MoneyAmountFormatter(),
         );
         $stepRouter = new AddExpenseStepRouter([]);
@@ -922,6 +923,7 @@ class TelegramFlowHandlersTest extends TestCase
 
         return new ExpenseDraftEntry(
             $draftService,
+            $messageBus,
             $interactionRepository,
             $screen,
             $draftCard,

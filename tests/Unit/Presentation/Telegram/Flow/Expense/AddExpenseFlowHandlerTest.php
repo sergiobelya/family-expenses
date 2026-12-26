@@ -8,17 +8,22 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Catalog\Application\Query\GetStoreQuery;
+use App\Catalog\Domain\Entity\Store;
+use App\Catalog\Domain\ValueObject\StoreName;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Expense\Application\Draft\ExpenseDraft;
 use App\Expense\Application\Draft\ExpenseDraftRepositoryInterface;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\ExpenseDraftService;
+use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
+use App\Expense\Domain\Entity\ExpenseStore;
 use App\Expense\Domain\Entity\ExpenseSaveAttempt;
 use App\Expense\Domain\Repository\ExpenseSaveAttemptRepositoryInterface;
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
@@ -57,6 +62,57 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AddExpenseFlowHandlerTest extends TestCase
 {
+    public function testContinueAfterCreatedStoreWasDeletedKeepsDraftAtStoreSelection(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context);
+        $storeId = StoreId::generate();
+        $categoryId = CategoryId::generate();
+        $draft->interaction->setStep(ExpenseDraftStep::STORE, null, 'store');
+        $draft->interaction->setPendingCreatedStore($storeId, $categoryId);
+        $draft->interaction->setCardMessage(40);
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::atLeastOnce())->method('save');
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::once())
+            ->method('dispatchQuery')
+            ->with(self::callback(
+                fn(GetStoreQuery $query): bool
+                => $query->familyId->equals($context->activeFamily->familyId)
+                    && $query->requestedByUserId->equals($context->user->getId())
+                    && $query->storeId->equals($storeId),
+            ))
+            ->willReturn(null);
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::exactly(2))
+            ->method('sendMessage')
+            ->willReturn(['result' => ['message_id' => 42]]);
+        $telegram->expects(self::once())
+            ->method('editMessageText')
+            ->with(111, 40, 'expense.add.card.moved', ['inline_keyboard' => []]);
+
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            messageBus: $messageBus,
+            session: $draft,
+        );
+        $handler->handle($this->message('main_menu.continue_expense'), $context);
+
+        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->draft->status);
+        self::assertNull($draft->draft->storeId);
+        self::assertNull($draft->draft->defaultCategoryId);
+        self::assertSame(ExpenseDraftStep::STORE, $draft->interaction->currentStep);
+        self::assertSame('store', $draft->interaction->returnStep);
+        self::assertNull($draft->interaction->pendingCreatedStoreId);
+        self::assertNull($draft->interaction->pendingCreatedStoreDefaultCategoryId);
+    }
+
     public function testSupportsAddCommandAndExpenseMenuLabels(): void
     {
         $translator = $this->createTranslator();
@@ -596,7 +652,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $handler->handle($this->callbackUpdate($callbackData, 51), $context);
     }
 
-    public function testContinueResumesPausedDraftAndMovesTheCard(): void
+    public function testContinueResumesPausedDraftAndUsesCurrentStoreDefaultCategory(): void
     {
         $context = $this->createContext();
         $draft = ExpenseDraftSession::createNew($context);
@@ -640,6 +696,63 @@ final class AddExpenseFlowHandlerTest extends TestCase
         self::assertNull($sentMessages[0]['reply_markup']);
         self::assertSame("\u{2063}", $sentMessages[1]['text']);
         self::assertSame((new MainMenuKeyboard($this->createTranslator()))->build(true), $sentMessages[1]['reply_markup']);
+    }
+
+    public function testContinueAfterStoreCreationSelectsTheCreatedStoreAndResumesAtAmount(): void
+    {
+        $context = $this->createContext();
+        $draft = ExpenseDraftSession::createNew($context);
+        $storeId = StoreId::generate();
+        $staleCategoryId = CategoryId::generate();
+        $currentCategoryId = CategoryId::generate();
+        $draft->interaction->setStep(ExpenseDraftStep::STORE, null, 'store');
+        $draft->interaction->setPendingCreatedStore($storeId, $staleCategoryId);
+        $draft->interaction->setCardMessage(40);
+        $draft->draft->setStatus(ExpenseDraftStatus::PAUSED);
+        $draft->interaction->synchronizeWithDraft($draft->draft->updatedAt);
+
+        $repository = $this->createMock(ExpenseDraftRepositoryInterface::class);
+        $repository->method('find')->willReturn($draft->draft);
+        $repository->expects(self::atLeastOnce())->method('save');
+        $store = Store::create(
+            $context->activeFamily->familyId,
+            StoreName::fromString('New store'),
+            $context->user->getId(),
+            $storeId,
+        );
+        $store->setDefaultCategory($currentCategoryId, $context->user->getId());
+        $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+        $messageBus->expects(self::exactly(2))
+            ->method('dispatchQuery')
+            ->willReturnCallback(fn(object $query): mixed => match (true) {
+                $query instanceof GetStoreQuery => $store,
+                $query instanceof GetExpenseStoreQuery => new ExpenseStore($storeId, 'New store', $context->activeFamily->familyId),
+                default => null,
+            });
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::exactly(2))
+            ->method('sendMessage')
+            ->willReturn(['result' => ['message_id' => 42]]);
+        $telegram->expects(self::once())
+            ->method('editMessageText')
+            ->with(111, 40, 'expense.add.card.moved', ['inline_keyboard' => []]);
+
+        $handler = $this->createHandler(
+            $repository,
+            $telegram,
+            $this->createTranslator(),
+            messageBus: $messageBus,
+            session: $draft,
+        );
+        $handler->handle($this->message('main_menu.continue_expense'), $context);
+
+        self::assertSame(ExpenseDraftStatus::ACTIVE, $draft->draft->status);
+        self::assertSame($storeId, $draft->draft->storeId);
+        self::assertSame($currentCategoryId, $draft->draft->defaultCategoryId);
+        self::assertSame(ExpenseDraftStep::AMOUNT, $draft->interaction->currentStep);
+        self::assertSame('amount', $draft->interaction->awaitingInput);
+        self::assertNull($draft->interaction->pendingCreatedStoreId);
+        self::assertNull($draft->interaction->pendingCreatedStoreDefaultCategoryId);
     }
 
     public function testContinueReanchorsDraftUsingTheRendererForItsSavedStep(): void
@@ -1034,6 +1147,7 @@ final class AddExpenseFlowHandlerTest extends TestCase
         $replyKeyboardUpdater = new ExpenseDraftReplyKeyboardUpdater($telegram, $mainMenuKeyboard, $translator);
         $draftEntry = new ExpenseDraftEntry(
             $draftService,
+            $messageBus,
             $interactionRepository,
             $screen,
             $draftCard,

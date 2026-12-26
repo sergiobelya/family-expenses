@@ -26,6 +26,7 @@ final class StoreNameInputHandler
         private CatalogFlowUtils $utils,
         private MapExceptionToTranslatableMessage $exceptionToTranslation,
         private string $listCallback,
+        private ?StoreCreationReturnObserverInterface $storeCreationReturnObserver = null,
     ) {}
 
     /**
@@ -190,6 +191,19 @@ final class StoreNameInputHandler
 
         if (!$created instanceof Store) {
             throw new RuntimeException('Catalog entry was not persisted after a successful command.');
+        }
+        $returnContext = $data['expense_return_context'] ?? null;
+        if (
+            ($data['operation'] ?? 'create') !== 'rename'
+            && is_array($returnContext)
+            && $this->storeCreationReturnObserver !== null
+        ) {
+            $this->storeCreationReturnObserver->onStoreCreated(
+                $context,
+                $returnContext,
+                $created->getId(),
+                $created->getDefaultCategoryId(),
+            );
         }
         $renderDetails($context, $created->getId()->toUuid(), 'catalog.saved');
     }
