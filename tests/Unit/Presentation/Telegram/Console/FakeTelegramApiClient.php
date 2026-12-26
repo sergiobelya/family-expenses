@@ -52,6 +52,12 @@ final class FakeTelegramApiClient implements TelegramApiClientInterface
     }
 
     #[\Override]
+    public function sendDocument(int|string $chatId, string $filename, string $contents): array
+    {
+        throw new LogicException('Document sending is not used by polling tests.');
+    }
+
+    #[\Override]
     public function editMessageText(
         int|string $chatId,
         int $messageId,

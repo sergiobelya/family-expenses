@@ -82,6 +82,9 @@ services:
     App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface:
         alias: App\Reporting\Application\Service\ExpenseReportGenerationService
 
+    App\Reporting\Application\Api\ExpenseReportCsvExportServiceInterface:
+        alias: App\Reporting\Application\Service\ExpenseReportCsvExportService
+
     App\Core\Application\Transaction\TransactionRunnerInterface:
         alias: App\Core\Infrastructure\Persistence\Doctrine\DoctrineTransactionRunner
 

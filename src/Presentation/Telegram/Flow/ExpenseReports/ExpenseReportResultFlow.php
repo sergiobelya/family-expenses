@@ -3,6 +3,7 @@
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Reporting\Application\Api\ExpenseReportCsvExportServiceInterface;
 
 final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowInterface
 {
@@ -12,6 +13,7 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         private ExpenseReportResultScreen $screen,
         private ExpenseReportSettingsFlow $settingsFlow,
         private ExpenseReportRateChoiceFlow $rateChoiceFlow,
+        private ExpenseReportCsvExportServiceInterface $csvExport,
     ) {}
 
     #[\Override]
@@ -25,7 +27,7 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         $step = match ($action) {
             'pg', 'rr' => ExpenseReportInteractionState::RESULT,
             'rd' => ExpenseReportInteractionState::RATE_DETAILS,
-            'ex', 'csv', 'xl' => ExpenseReportInteractionState::EXPORT_CHOICES,
+            'ex', 'xl' => ExpenseReportInteractionState::EXPORT_CHOICES,
             default => null,
         };
         $handled = match ($action) {
@@ -33,7 +35,8 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
             'rd' => $this->showRateDetails($session, $messageId, $value) !== null,
             'rr' => $this->returnToReport($session, $messageId, $value),
             'ex' => $this->showExportChoices($session, $messageId, $value) !== null,
-            'csv', 'xl' => $this->showExportUnavailable($session, $messageId, $value) !== null,
+            'csv' => $this->startCsvExport($context, $session, $messageId, $value),
+            'xl' => $this->showExportUnavailable($session, $messageId, $value) !== null,
             'cs' => $this->changeSettings($context, $session, $messageId),
             'nr' => $this->startNewReport($context),
             're' => $this->retry($context, $session, $messageId),
@@ -65,6 +68,10 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
                 $currentMessageId = $this->showRateDetails($session, $currentMessageId, $state->page() . '-' . $state->returnPage());
             } elseif ($state?->step === ExpenseReportInteractionState::EXPORT_CHOICES) {
                 $currentMessageId = $this->showExportChoices($session, $currentMessageId, (string) $state->returnPage());
+            } elseif ($state?->step === ExpenseReportInteractionState::EXPORT_PROCESSING) {
+                $this->screen->showExportProgress($session, $state->returnPage(), $currentMessageId);
+            } elseif ($state?->step === ExpenseReportInteractionState::EXPORT_ERROR) {
+                $this->screen->showExportFailure($session, $state->returnPage(), $currentMessageId);
             } else {
                 $currentMessageId = $this->showReportPage($session, $currentMessageId, (string) ($state?->page() ?? 0));
             }
@@ -153,6 +160,37 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         return $messageId;
     }
 
+    private function startCsvExport(
+        TelegramFamilyMemberContext $context,
+        ExpenseReportSession $session,
+        int $messageId,
+        ?string $value,
+    ): bool {
+        if ($session->result === null) {
+            return false;
+        }
+
+        $returnPage = $this->pageNumber($value);
+        $requestId = bin2hex(random_bytes(16));
+        $progressMessageId = $this->screen->showExportProgress($session, $returnPage, $messageId);
+        $this->presenter->saveInteraction(
+            $context,
+            $session,
+            ExpenseReportInteractionState::EXPORT_PROCESSING,
+            $progressMessageId,
+            ['return_page' => $returnPage, 'export_request_id' => $requestId],
+        );
+        $this->csvExport->request(
+            $session->id,
+            $session->familyId,
+            $session->requestedByUserId,
+            $session->revision,
+            $requestId,
+        );
+
+        return true;
+    }
+
     private function changeSettings(
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
@@ -196,7 +234,7 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
 
         $page = $this->pageNumber($value);
 
-        return $action === 'ex' || $action === 'csv' || $action === 'xl'
+        return $action === 'ex' || $action === 'csv' || $action === 'xl' || $action === 'cr'
             ? ['return_page' => $page]
             : ['page' => $page];
     }

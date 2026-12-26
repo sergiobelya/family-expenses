@@ -137,6 +137,42 @@ final readonly class ExpenseReportResultScreen
         );
     }
 
+    public function showExportProgress(ExpenseReportSession $session, int $returnPage, ?int $messageId): int
+    {
+        $keyboard = new InlineKeyboardBuilder();
+        $this->addButton($keyboard, $session, 'expense.report.check_status', 'st', (string) $returnPage);
+        $keyboard->row();
+        $this->addButton($keyboard, $session, 'expense.report.back_to_report', 'rr', (string) $returnPage);
+
+        return $this->display(
+            $session,
+            $messageId,
+            $this->trans('expense.report.export_preparing', $session),
+            $keyboard->toArray(),
+        );
+    }
+
+    public function showExportFailure(
+        ExpenseReportSession $session,
+        int $returnPage,
+        ?int $messageId,
+        bool $retryable = true,
+    ): int {
+        $keyboard = new InlineKeyboardBuilder();
+        if ($retryable) {
+            $this->addButton($keyboard, $session, 'expense.report.export_retry', 'cr', (string) $returnPage);
+            $keyboard->row();
+        }
+        $this->addButton($keyboard, $session, 'expense.report.back_to_report', 'rr', (string) $returnPage);
+
+        return $this->display(
+            $session,
+            $messageId,
+            $this->trans($retryable ? 'expense.report.export_failed' : 'expense.report.export_stale', $session),
+            $keyboard->toArray(),
+        );
+    }
+
     public function showFailure(
         ExpenseReportSession $session,
         ?int $messageId,
