@@ -7,6 +7,7 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use App\Presentation\Telegram\TelegramPollingState;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
+use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -58,10 +59,16 @@ final class PollTelegramUpdatesCommand extends Command
             }
 
             $receivedAt = $this->clock->now();
+            $updateInProgress = false;
             foreach ($updates as $data) {
                 try {
                     $update = TelegramUpdate::fromArray($data);
-                    $this->updateProcessor->process($update);
+                    $result = $this->updateProcessor->process($update);
+                    if ($result === TelegramUpdateProcessingResult::IN_PROGRESS) {
+                        $updateInProgress = true;
+                        break;
+                    }
+
                     $pollingState->markProcessed($update->updateId, $receivedAt);
                 } catch (Throwable $e) {
                     $this->logger->error('Failed to process Telegram update; polling stopped without advancing its offset', [
@@ -71,6 +78,10 @@ final class PollTelegramUpdatesCommand extends Command
 
                     return Command::FAILURE;
                 }
+            }
+
+            if ($updateInProgress) {
+                sleep(1);
             }
         }
     }

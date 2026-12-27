@@ -9,6 +9,7 @@ parameters:
     app.currency.rate_cache.recent_miss_ttl_seconds: 86400
     app.domain_event.max_follow_up_flushes: 10
     app.messenger.interactive_retry_after_maximum_milliseconds: 300000
+    app.telegram.update_inbox.lease_seconds: 300
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'
@@ -99,6 +100,10 @@ services:
 
     App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface:
         alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore
+
+    App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore:
+        arguments:
+            $leaseSeconds: '%app.telegram.update_inbox.lease_seconds%'
 
 
     App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository:

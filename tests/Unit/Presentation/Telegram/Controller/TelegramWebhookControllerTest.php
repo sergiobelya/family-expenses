@@ -4,6 +4,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Controller;
 
 use App\Presentation\Telegram\Controller\TelegramWebhookController;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
+use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -87,7 +88,9 @@ class TelegramWebhookControllerTest extends TestCase
     public function testAcceptsValidSecretAndProcessesUpdate(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->once())->method('process')->willReturn(true);
+        $processor->expects($this->once())
+            ->method('process')
+            ->willReturn(TelegramUpdateProcessingResult::PROCESSED);
 
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
 
@@ -113,7 +116,9 @@ class TelegramWebhookControllerTest extends TestCase
     public function testSkipsDuplicateUpdate(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->once())->method('process')->willReturn(false);
+        $processor->expects($this->once())
+            ->method('process')
+            ->willReturn(TelegramUpdateProcessingResult::DUPLICATE);
 
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
 
@@ -125,6 +130,21 @@ class TelegramWebhookControllerTest extends TestCase
         self::assertNotFalse($content);
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
         $this->assertTrue($data['duplicate'] ?? false);
+    }
+
+    public function testRetriesWebhookDeliveryWhenAnUpdateIsAlreadyBeingProcessed(): void
+    {
+        $processor = $this->createMock(TelegramUpdateProcessor::class);
+        $processor->expects($this->once())
+            ->method('process')
+            ->willReturn(TelegramUpdateProcessingResult::IN_PROGRESS);
+
+        $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
+
+        $response = $controller($this->createRequest('my_secret', ['update_id' => 123]));
+
+        self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        self::assertSame('1', $response->headers->get('Retry-After'));
     }
 
     /**

@@ -12,6 +12,8 @@
         <field name="updateId" column="update_id" type="bigint" unique="true"/>
         <field name="receivedAt" column="received_at" type="datetime_immutable"/>
         <field name="processedAt" column="processed_at" type="datetime_immutable" nullable="true"/>
+        <field name="claimToken" column="claim_token" type="guid" nullable="true"/>
+        <field name="leaseExpiresAt" column="lease_expires_at" type="datetime_immutable" nullable="true"/>
     </entity>
 
 </doctrine-mapping>
