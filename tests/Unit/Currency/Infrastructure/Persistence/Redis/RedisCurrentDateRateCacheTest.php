@@ -7,7 +7,10 @@ use App\Currency\Application\Cache\ExchangeRateCacheLookup;
 use App\Currency\Application\Cache\ExchangeRateCacheLookupStatus;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\Entity\ExchangeRate;
+use App\Currency\Domain\ValueObject\ExchangeRateMethod;
+use App\Currency\Infrastructure\Persistence\Redis\CurrentDateRateCachePayloadCodec;
 use App\Currency\Infrastructure\Persistence\Redis\RedisCurrentDateRateCache;
+use App\Tests\Fixtures\SerializedObjectPayloadMarker;
 use DateTimeImmutable;
 use LogicException;
 use PHPUnit\Framework\TestCase;
@@ -17,9 +20,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 {
     public function testKeepsProviderAndRequestedDateScopesIndependent(): void
     {
-        $cache = new RedisCurrentDateRateCache(
-            new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
-        );
+        $cache = $this->createCache(new DateTimeImmutable('2026-12-08T10:00:05+00:00'));
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $today = new DateTimeImmutable('2026-12-08');
@@ -48,9 +49,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testStoresAndReadsConfirmedMisses(): void
     {
-        $cache = new RedisCurrentDateRateCache(
-            new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
-        );
+        $cache = $this->createCache(new DateTimeImmutable('2026-12-08T10:00:05+00:00'));
         $lookup = ExchangeRateCacheLookup::confirmedMiss();
         $observedAt = new DateTimeImmutable('+10 seconds');
         $cache->save(
@@ -76,12 +75,25 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testRoundTripsCompletedCurrentDateResolutionsAndFallbackProvenance(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = $this->createCache();
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $today = new DateTimeImmutable('2026-12-08');
         $observedAt = new DateTimeImmutable('+10 seconds');
-        $rate = $this->createRate($today, 'nbp');
+        $publishedAt = new DateTimeImmutable('2026-12-05T07:11:12.123456+01:00');
+        $retrievedAt = new DateTimeImmutable('2026-12-08T10:00:00.654321+00:00');
+        $rate = ExchangeRate::create(
+            sourceCurrency: $source,
+            targetCurrency: $target,
+            rate: ExchangeRateValue::fromString('0.123456789012345678901234567890'),
+            requestedRateDate: new DateTimeImmutable('2026-12-07'),
+            rateDate: new DateTimeImmutable('2026-12-05'),
+            publishedAt: $publishedAt,
+            requestedProvider: null,
+            provider: 'frankfurter',
+            retrievedAt: $retrievedAt,
+            method: ExchangeRateMethod::CROSS_RATE,
+        );
         $cache->save(
             $source,
             $target,
@@ -114,19 +126,112 @@ final class RedisCurrentDateRateCacheTest extends TestCase
         self::assertTrue($cachedRate->providerFallbackUsed);
         self::assertTrue($cachedRate->previousDayFallbackUsed);
         self::assertSame($rate->getRate()->value, $cachedRate->rate->getRate()->value);
+        self::assertSame((string) $rate->getId(), (string) $cachedRate->rate->getId());
+        self::assertSame((string) $rate->getSourceCurrency(), (string) $cachedRate->rate->getSourceCurrency());
+        self::assertSame((string) $rate->getTargetCurrency(), (string) $cachedRate->rate->getTargetCurrency());
+        self::assertNull($cachedRate->rate->getRequestedProvider());
+        self::assertSame($rate->getProvider(), $cachedRate->rate->getProvider());
+        self::assertSame($rate->getMethod(), $cachedRate->rate->getMethod());
+        self::assertSame($publishedAt->format('Uu'), $cachedRate->rate->getPublishedAt()?->format('Uu'));
+        self::assertSame($retrievedAt->format('Uu'), $cachedRate->rate->getRetrievedAt()->format('Uu'));
         self::assertSame(
             $rate->getRateDate()->format('Y-m-d'),
             $cachedRate->rate->getRateDate()->format('Y-m-d'),
+        );
+        self::assertSame(
+            $rate->getRequestedRateDate()->format('Y-m-d'),
+            $cachedRate->rate->getRequestedRateDate()->format('Y-m-d'),
         );
         self::assertSame(ExchangeRateCacheLookupStatus::CONFIRMED_MISS, $cachedMiss->status);
         self::assertTrue($cachedMiss->completeResolution);
     }
 
+    public function testMalformedAndUnsupportedPayloadsAreDeletedAsCacheMisses(): void
+    {
+        $date = new DateTimeImmutable('2026-12-08');
+        $source = CurrencyCode::fromString('EUR');
+        $target = CurrencyCode::fromString('USD');
+        $validPayload = (new CurrentDateRateCachePayloadCodec())->encode(
+            ExchangeRateCacheLookup::rateFound($this->createRate($date, 'nbp')),
+            $source,
+            $target,
+            $date,
+            'nbp',
+        );
+        $payloads = [
+            '{invalid json',
+            str_replace('"version":2', '"version":3', $validPayload),
+            str_replace('"rate":"1.2345"', '"rate":1.2345', $validPayload),
+        ];
+
+        foreach ($payloads as $payload) {
+            $redis = new InMemoryPredisClient();
+            $cache = new RedisCurrentDateRateCache($redis, new CurrentDateRateCachePayloadCodec());
+            $cache->save(
+                $source,
+                $target,
+                $date,
+                'nbp',
+                ExchangeRateCacheLookup::rateFound($this->createRate($date, 'nbp')),
+                new DateTimeImmutable(),
+                new DateTimeImmutable(),
+                3600,
+            );
+            $redis->replaceLookupPayload($payload);
+
+            self::assertNull($cache->findByLookup($source, $target, $date, 'nbp'));
+            self::assertNull($redis->lookupPayload());
+        }
+    }
+
+    public function testLegacySerializedObjectsAreNotInstantiated(): void
+    {
+        $redis = new InMemoryPredisClient();
+        $cache = new RedisCurrentDateRateCache($redis, new CurrentDateRateCachePayloadCodec());
+        $date = new DateTimeImmutable('2026-12-08');
+        $source = CurrencyCode::fromString('EUR');
+        $target = CurrencyCode::fromString('USD');
+        $cache->save(
+            $source,
+            $target,
+            $date,
+            'nbp',
+            ExchangeRateCacheLookup::rateFound($this->createRate($date, 'nbp')),
+            new DateTimeImmutable(),
+            new DateTimeImmutable(),
+            3600,
+        );
+        $redis->replaceLookupPayload(base64_encode(serialize(new SerializedObjectPayloadMarker())));
+
+        self::assertNull($cache->findByLookup($source, $target, $date, 'nbp'));
+        self::assertNull($redis->lookupPayload());
+    }
+
+    public function testCacheKeyUsesVersionedJsonNamespace(): void
+    {
+        $redis = new InMemoryPredisClient();
+        $cache = new RedisCurrentDateRateCache($redis, new CurrentDateRateCachePayloadCodec());
+        $date = new DateTimeImmutable('2026-12-08');
+
+        $cache->save(
+            CurrencyCode::fromString('EUR'),
+            CurrencyCode::fromString('USD'),
+            $date,
+            'nbp',
+            ExchangeRateCacheLookup::confirmedMiss(),
+            new DateTimeImmutable(),
+            new DateTimeImmutable(),
+            3600,
+        );
+
+        $key = $redis->lastKey();
+        self::assertNotNull($key);
+        self::assertStringStartsWith('family-expenses:currency:current-rate:v2:', $key);
+    }
+
     public function testOlderRateDoesNotReplaceNewerCachedRate(): void
     {
-        $cache = new RedisCurrentDateRateCache(
-            new InMemoryPredisClient(new DateTimeImmutable('2026-12-08T10:00:05+00:00')),
-        );
+        $cache = $this->createCache(new DateTimeImmutable('2026-12-08T10:00:05+00:00'));
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
@@ -166,7 +271,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testExpiryStartsAtObservationTimeRatherThanVersionTime(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = $this->createCache();
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
@@ -189,7 +294,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testFirstResultWinsWhenVersionTimestampsAreEqual(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = $this->createCache();
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
@@ -234,7 +339,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testExpiredRateIsNotGivenANewTtlWhenCachedLate(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = $this->createCache();
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
@@ -256,7 +361,7 @@ final class RedisCurrentDateRateCacheTest extends TestCase
 
     public function testExpiredEntryIsNotReturned(): void
     {
-        $cache = new RedisCurrentDateRateCache(new InMemoryPredisClient());
+        $cache = $this->createCache();
         $source = CurrencyCode::fromString('EUR');
         $target = CurrencyCode::fromString('USD');
         $date = new DateTimeImmutable('2026-12-08');
@@ -292,12 +397,21 @@ final class RedisCurrentDateRateCacheTest extends TestCase
             retrievedAt: $retrievedAt ?? new DateTimeImmutable('2026-12-08T10:00:00+00:00'),
         );
     }
+
+    private function createCache(?DateTimeImmutable $now = null): RedisCurrentDateRateCache
+    {
+        return new RedisCurrentDateRateCache(
+            new InMemoryPredisClient($now),
+            new CurrentDateRateCachePayloadCodec(),
+        );
+    }
 }
 
 final class InMemoryPredisClient extends Client
 {
     /** @var array<string, array{version_at: string, observed_at: string, lookup: string, expires_at: int, complete_resolution: string}> */
     private array $hashes = [];
+    private ?string $lastKey = null;
 
     public function __construct(private ?DateTimeImmutable $now = null) {}
 
@@ -307,6 +421,7 @@ final class InMemoryPredisClient extends Client
     {
         if ($method === 'hget') {
             $key = (string) $arguments[0];
+            $this->lastKey = $key;
             $field = (string) $arguments[1];
             $this->expireIfNeeded($key);
 
@@ -324,6 +439,7 @@ final class InMemoryPredisClient extends Client
             TestCase::assertSame(1, $numberOfKeys);
             TestCase::assertStringContainsString('existingCompleteResolution >= incomingCompleteResolution', $script);
             $key = (string) $key;
+            $this->lastKey = $key;
             $versionAt = (string) $versionAt;
             $observedAt = (string) $observedAt;
             $lookup = (string) $lookup;
@@ -377,5 +493,27 @@ final class InMemoryPredisClient extends Client
         $now = $this->now ?? new DateTimeImmutable();
 
         return $now->getTimestamp() * 1000 + (int) substr($now->format('u'), 0, 3);
+    }
+
+    public function replaceLookupPayload(string $payload): void
+    {
+        if (count($this->hashes) !== 1) {
+            throw new LogicException('Expected exactly one cached lookup.');
+        }
+
+        $key = array_key_first($this->hashes);
+        $this->hashes[$key]['lookup'] = $payload;
+    }
+
+    public function lookupPayload(): ?string
+    {
+        $key = array_key_first($this->hashes);
+
+        return $key === null ? null : $this->hashes[$key]['lookup'];
+    }
+
+    public function lastKey(): ?string
+    {
+        return $this->lastKey;
     }
 }

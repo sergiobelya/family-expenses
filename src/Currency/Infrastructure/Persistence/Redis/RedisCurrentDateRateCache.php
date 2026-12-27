@@ -30,7 +30,10 @@ redis.call('PEXPIREAT', KEYS[1], ARGV[3])
 return 1
 LUA;
 
-    public function __construct(private ClientInterface $redis) {}
+    public function __construct(
+        private ClientInterface $redis,
+        private CurrentDateRateCachePayloadCodec $payloadCodec,
+    ) {}
 
     #[\Override]
     public function findByLookup(
@@ -45,15 +48,20 @@ LUA;
             return null;
         }
 
-        $serialized = base64_decode($payload, true);
-        $value = $serialized === false ? null : unserialize($serialized, ['allowed_classes' => true]);
-        if (!$value instanceof ExchangeRateCacheLookup || !$value->isCacheable()) {
+        $lookup = $this->payloadCodec->decode(
+            $payload,
+            $sourceCurrency,
+            $targetCurrency,
+            $requestedRateDate,
+            $requestedProvider,
+        );
+        if ($lookup === null || !$lookup->isCacheable()) {
             $this->redis->del($key);
 
             return null;
         }
 
-        return $value;
+        return $lookup;
     }
 
     #[\Override]
@@ -67,7 +75,10 @@ LUA;
         DateTimeImmutable $observedAt,
         int $ttlSeconds,
     ): void {
-        if (!$lookup->isCacheable() || $ttlSeconds < 1) {
+        if (
+            !$lookup->isCacheable()
+            || $ttlSeconds < 1
+        ) {
             throw new InvalidArgumentException('A cached rate lookup requires a cacheable result and positive TTL.');
         }
 
@@ -77,7 +88,13 @@ LUA;
             1,
             $this->key($sourceCurrency, $targetCurrency, $requestedRateDate, $requestedProvider),
             $versionAt->format('Uu'),
-            base64_encode(serialize($lookup)),
+            $this->payloadCodec->encode(
+                $lookup,
+                $sourceCurrency,
+                $targetCurrency,
+                $requestedRateDate,
+                $requestedProvider,
+            ),
             (string) ($expiresAt->getTimestamp() * 1000 + (int) substr($expiresAt->format('u'), 0, 3)),
             (string) (int) $lookup->completeResolution,
             $observedAt->format('Uu'),
@@ -93,13 +110,13 @@ LUA;
         DateTimeImmutable $requestedRateDate,
         ?string $requestedProvider,
     ): string {
-        $lookupKey = serialize([
+        $lookupKey = json_encode([
             $requestedProvider,
             (string) $sourceCurrency,
             (string) $targetCurrency,
             $requestedRateDate->format('Y-m-d'),
-        ]);
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
-        return 'family-expenses:currency:current-rate:' . hash('sha256', $lookupKey);
+        return 'family-expenses:currency:current-rate:v2:' . hash('sha256', $lookupKey);
     }
 }
