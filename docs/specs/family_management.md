@@ -4,7 +4,7 @@
 
 **UI source language:** English; localize per user (Business Requirements §12).
 
-**Scope:** First-run family setup, family selection, member deactivation, invitations, and joining a family.
+**Scope:** First-run family setup, family selection, member deactivation, invitations, joining a family, and join notifications.
 
 **Business requirements:** [business_requirements.md](../business_requirements.md) §§4–5, 12
 
@@ -108,10 +108,11 @@ When a user opens an invitation deep link, show the target family name and ask t
 **Controls:** `✅ Join family` · `✖️ Cancel`.
 
 - Do not add the user before they confirm. Enforce expiration, revocation, and use limits atomically with the successful join (NFR §3).
-- On success, activate the joined family and open its main menu.
+- On success, activate the joined family and open its main menu. Queue a localized private notification for every other member who was active in that family when the join committed; do not notify the joining member.
+- Notification delivery is asynchronous and does not delay or undo a successful join. Revalidate that the joining member and recipient are still active in the family before sending; skip delivery if either is inactive. Retry delivery independently per recipient; a failure for one recipient must not resend notifications to others.
 - If the user is already a member, explain this and offer to switch to that family without consuming an invitation use.
 - If the link is invalid, expired, revoked, or exhausted, do not change membership; explain that the user needs a new invitation.
 
 ## 10. Coverage
 
-- Cover no-family onboarding, family creation and switching, family-scoped member and invitation access, member deactivation and last-member protection, rejoining through a new invitation, explicit joining, invitation expiry/revocation/use limits, and unavailable invitations.
+- Cover no-family onboarding, family creation and switching, family-scoped member and invitation access, member deactivation and last-member protection, rejoining through a new invitation, explicit joining, join-notification recipient selection and delivery retry, invitation expiry/revocation/use limits, and unavailable invitations.

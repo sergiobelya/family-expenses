@@ -54,7 +54,7 @@ The MVP records **family expenses only**. The data model should support adding p
 - Filtering by personal/family expense type.
 - Per-person spending totals in reports.
 - Monthly budgets.
-- Reminders and notifications unrelated to recurring-expense confirmation.
+- Reminders and notifications unrelated to recurring-expense confirmation, except the family-member join notice in §4.3.
 - Telegram Mini App.
 - Advanced role and permission management UI.
 - Leaving a family, removing another member, transferring ownership, and deleting/closing a family. These membership lifecycle flows are out of scope for MVP.
@@ -98,6 +98,8 @@ Support:
 **Telegram limitation:** bots cannot universally search for arbitrary Telegram users by name, phone number, or username, nor can a bot always initiate a conversation with a user who has never started it. Invitation flows must explain when the recipient needs to open the bot and join through the deep link. Sharing a contact does not guarantee that the bot can message that person.
 
 Invitation tokens must be unguessable, revocable, and associated with a specific family. Use Telegram bot deep links as the primary invitation mechanism. A username is only a user-provided hint; it must never be used as the identity key or as proof of membership. Do not promise username/contact lookup or proactive messaging where Telegram does not support it.
+
+After a successful join, privately notify every other family member who is active at that time; do not notify the joining user. If no other active members exist, no notification is sent. Do not send join notices to group chats.
 
 For MVP, invitations expire after 48 hours by default and allow one successful use by default (`max_uses = 1`); the creator may choose a different positive maximum-use limit or no limit. Store `expires_at` and `revoked_at`. `InvitationUse` is the source of truth for use count; do not store a redundant `use_count`. Record each successful use and enforce the configured maximum when one is set. Revocation blocks future joins only and does not remove users who already joined. Audit invitation creation, revocation, and successful use. Joining must be an explicit action by the recipient after opening the bot.
 

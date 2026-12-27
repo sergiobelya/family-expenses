@@ -18,6 +18,7 @@ use App\Family\Domain\Enum\FamilyMemberStatus;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
 use App\Family\Application\Security\InvitationTokenHasher;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
+use App\Presentation\Telegram\Notification\NotifyFamilyMemberJoinedMessage;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Repository\UserRepositoryInterface;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
@@ -184,6 +185,42 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         $rejoinedMembership = $memberRepository->findByFamilyAndUserIncludingInactive($this->family->getId(), $userId);
         self::assertNotNull($rejoinedMembership);
         self::assertSame(FamilyMemberStatus::ACTIVE, $rejoinedMembership->getStatus());
+    }
+
+    public function testJoinQueuesNotificationsForOtherMembersInThatFamilyOnly(): void
+    {
+        $familyRecipientId = $this->createUser();
+        $otherFamilyRecipientId = $this->createUser();
+        $otherFamily = Family::create(
+            'Other Join Test Family',
+            new Timezone('UTC'),
+            new CurrencyCode('USD'),
+            new CurrencyCode('USD'),
+        );
+        $this->entityManager->persist($otherFamily);
+        $this->entityManager->persist(FamilyMember::join($this->family->getId(), $familyRecipientId));
+        $this->entityManager->persist(FamilyMember::join($otherFamily->getId(), $otherFamilyRecipientId));
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $token = 'notification-recipient-scope-token';
+        $this->createInvitation($token, maxUses: 1);
+        $joinedUserId = $this->createUser();
+
+        $result = $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $joinedUserId));
+
+        self::assertInstanceOf(JoinFamilyByInvitationResult::class, $result);
+        self::assertFalse($result->alreadyMember);
+
+        $recipientIds = $this->database()->connection()->fetchFirstColumn(
+            <<<'SQL'
+                SELECT request_payload ->> 'recipient_user_id'
+                FROM command_executions
+                WHERE command_type = :commandType
+                SQL,
+            ['commandType' => NotifyFamilyMemberJoinedMessage::TYPE],
+        );
+        self::assertSame([(string) $familyRecipientId], $recipientIds);
     }
 
     public function testConcurrentJoinBySameUserCreatesOneMembershipAndOneUse(): void

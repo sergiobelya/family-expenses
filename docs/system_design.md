@@ -160,7 +160,7 @@ Serialize application-command processing by `CommandExecution` idempotency key w
 
 For a queued command, acknowledge a callback promptly and tell the user that processing started. After commit, send the result in the private chat or update the bot's progress message. If Telegram cannot deliver the result, retain it and show it on the user's next interaction. Never report success before commit.
 
-Partition background work into three workload lanes, each with its own RabbitMQ queue, consumer service, retry policy, and failure transport: `domain-events` for lightweight post-commit consumers, `interactive` for rate resolution and currency-aware search, and `reporting` for report generation and exports. Application messages implement the corresponding `InteractiveMessageInterface` or `ReportingMessageInterface` and are submitted through the application queue port; the outbox records and publishes them to the selected lane. Domain events use the `domain-events` lane. Do not create a queue per event type. Scale and recover each lane independently. RabbitMQ and PostgreSQL remain shared failure domains.
+Partition background work into three workload lanes, each with its own RabbitMQ queue, consumer service, retry policy, and failure transport: `domain-events` for lightweight post-commit consumers, `interactive` for rate resolution, currency-aware search, and short per-recipient Telegram notifications, and `reporting` for report generation and exports. Application messages implement the corresponding `InteractiveMessageInterface` or `ReportingMessageInterface` and are submitted through the application queue port; the outbox records and publishes them to the selected lane. Domain events use the `domain-events` lane. Do not create a queue per event type. Scale and recover each lane independently. RabbitMQ and PostgreSQL remain shared failure domains.
 
 The database remains authoritative if RabbitMQ is unavailable. Pending outbox records retry automatically; after ten unsuccessful publishing attempts, failed records can be retried manually after broker recovery. Consumers within one lane share its queue and failure policy; if a future consumer requires independent failure isolation, give it a distinct work message and lane rather than blocking unrelated workloads.
 
@@ -176,6 +176,8 @@ For each mutation below, write the required audit record in the same transaction
 - Create or change a store/category and their aliases or default-category references.
 
 If the user is already a member, do not consume an invitation use. Enforce the join checks in the transaction; if a concurrent join wins the unique membership constraint, treat the retry as already joined without recording another use.
+
+For a successful join, enqueue one idempotent notification command per other active member from the existing `MemberJoined` event in the join transaction. Snapshot recipients at commit time, exclude the joining user, and deliver only to their private Telegram user IDs. Before delivery, revalidate that both the joined member and recipient remain active in the family; otherwise complete the command without sending. The notification command uses the `interactive` lane; Telegram delivery retries are isolated per recipient and cannot roll back the committed membership. Because Telegram does not accept an idempotency key, an ambiguous transport failure after Telegram accepts a message can still result in a duplicate on retry.
 
 ## 8. Phase 3 — Currency, Reporting, and Search
 
