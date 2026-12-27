@@ -1,10 +1,10 @@
 # Family Expenses MVP — Family Management UI Specification
 
-**Scenario:** Create and switch families, view members, and invite people to join
+**Scenario:** Create and switch families, manage members, and invite people to join
 
 **UI source language:** English; localize per user (Business Requirements §12).
 
-**Scope:** First-run family setup, family selection, member list, invitations, and joining a family.
+**Scope:** First-run family setup, family selection, member deactivation, invitations, and joining a family.
 
 **Business requirements:** [business_requirements.md](../business_requirements.md) §§4–5, 12
 
@@ -15,9 +15,9 @@ Use [Settings UI](settings.md) for family setup values and [Main Menu UI](main_m
 ## 1. Interaction model
 
 - A user may belong to multiple families. Show and switch only families where the user is an active member; keep each action scoped to its selected family (Business Requirements §4; NFR §1).
-- All family members may view the member list. With no role-based restrictions in MVP, any active member may create or revoke invitations.
-- Keep UI strings in localization resources under `family.*`; English is the source language. Escape family and member names in Telegram HTML.
-- Do not offer leave-family or remove-member actions in MVP (NFR §2).
+- All active family members may view the member list, create or revoke invitations, and deactivate any member, including themselves. Do not introduce role-based restrictions in MVP.
+- Deactivation preserves the membership record and all historical expenses and audit records. Block deactivation of the last active member. Rejoining requires a new valid invitation and reactivates the existing membership record.
+- Keep UI strings in localization resources under `family.*`; English is the source language. Escape family names and any user-supplied display values in Telegram HTML.
 
 ## 2. Flow map
 
@@ -29,11 +29,15 @@ Use [Settings UI](settings.md) for family setup values and [Main Menu UI](main_m
 | Settings SE-01 | Create family | FM-03 Family setup |
 | MN-01 Main menu | Members | FM-04 Members |
 | MN-01 Main menu | Switch family | FM-02 Family selector |
+| FM-04 Members | Deactivate a member | FM-09 Deactivation confirmation |
 | FM-04 Members | Create invitation | FM-05 Invitation setup |
 | FM-04 Members | View invitations | FM-07 Invitation list |
 | FM-05 Invitation setup | Create | FM-08 Invitation details |
 | FM-07 Invitation list | Select invitation | FM-08 Invitation details |
 | FM-08 Invitation details | Revoke | Confirm, then FM-07 |
+| FM-09 Deactivation confirmation | Confirm another member | Deactivate membership, then FM-04 |
+| FM-09 Deactivation confirmation | Confirm own membership | Deactivate membership, then FM-02 or FM-01 |
+| FM-09 Deactivation confirmation | Cancel | FM-04 without changing membership |
 | FM-06 Join confirmation | Join | Add membership, activate family, and open MN-01 |
 | Any state | Back | Previous logical state; from a flow entry point, return to the main menu or the no-family screen |
 
@@ -68,11 +72,15 @@ Ask for the family name, then collect required family settings using [Settings U
 
 ## 6. FM-04 — Members
 
-Show `👪 {family_name} · Members` and the active family members. Display available Telegram names; do not use usernames as identity or membership proof.
+Show `👪 {family_name} · Members` and the active family members. Display a short stable user identifier; do not use usernames as identity or membership proof.
 
-**Controls:** `➕ Invite` · `🔗 Invitations` · `⬅️ Main menu`.
+**Controls:** one `🚫 Deactivate` action per active member · `➕ Invite` · `🔗 Invitations` · `⬅️ Main menu`.
 
-Do not show actions to remove members or leave the family.
+Ask for confirmation before changing membership. Do not expose inactive members in this list.
+
+### FM-09 — Deactivation confirmation
+
+Show the selected member and explain that deactivation removes their access while retaining their historical expenses and audit records. Confirming deactivates the selected membership; canceling leaves it unchanged. If this would leave no active family member, reject the action and explain why. After deactivating another member, return to FM-04; after self-deactivation, show the family selector or no-family onboarding. A deactivated user can return only by accepting a new valid invitation, which reactivates their existing membership record.
 
 ## 7. FM-05 — Create invitation
 
@@ -106,4 +114,4 @@ When a user opens an invitation deep link, show the target family name and ask t
 
 ## 10. Coverage
 
-- Cover no-family onboarding, family creation and switching, family-scoped member and invitation access, explicit joining, invitation expiry/revocation/use limits, and unavailable invitations.
+- Cover no-family onboarding, family creation and switching, family-scoped member and invitation access, member deactivation and last-member protection, rejoining through a new invitation, explicit joining, invitation expiry/revocation/use limits, and unavailable invitations.

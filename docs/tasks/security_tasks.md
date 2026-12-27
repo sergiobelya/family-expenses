@@ -10,7 +10,7 @@ Use the existing [Architecture Hardening Tasks](architecture_hardening_tasks.md)
 | --- | --- |
 | Telegram bot token in HTTP and application error logs | Implemented: Telegram API errors redact the configured token in application logs and returned API data; transport failures return a generic description, and the `http_client` channel has a scoped redaction processor. Rotate any real token previously exposed in retained logs. |
 | Private chats only | Implemented at the shared Telegram update processor. Message and callback-query chat types are preserved; only `private` updates reach routing, while rejected updates are recorded as processed and callbacks are answered without a chat message. |
-| Family member cannot be removed | The capability is absent; the existing Family Management specification explicitly excludes removal and leaving a family from MVP. Treat this as deferred scope, not an implementation regression. `FamilyMemberStatus::INACTIVE` exists, but there is no deactivation use case or UI. |
+| Family member deactivation | Implemented: active members may deactivate any membership, including their own; the last active member is protected. Deactivation preserves history, and rejoining requires a new invitation that reactivates the existing membership. |
 | Duplicate and poison updates | Confirmed open and already tracked by AH-02a/AH-02b (claim/checkpoint recovery) and AH-04a (quarantine). Do not create duplicate tasks here. |
 | Redis object deserialization | Confirmed hardening opportunity. `RedisCurrentDateRateCache` calls `unserialize()` with `allowed_classes => true`. Local Compose binds Redis to loopback without a password; production Redis configuration is not present in this repository. |
 | Environment files and production diagnostics | Local developer-specific settings are supplied through `.env.local`, which is ignored by Git and excluded from the Docker build context. Tracked `.env` and `.env.dev` may provide Dotenv defaults, but are not evidence of the values used by the local runtime. The tracked `.env.test` supplies test-environment defaults when `tests/bootstrap.php` boots Dotenv with `APP_ENV=test`; process-provided environment variables take precedence. These test values do not establish production configuration. Local Compose bind-mounts the project. Production deployment configuration is not present here, so verify how it supplies `APP_SECRET` and Redis credentials before deployment. Webhook failures log raw exception text and a full trace, and the production Docker stage has no dedicated PHP configuration. |
@@ -34,11 +34,12 @@ The webhook secret is already checked fail-closed with `hash_equals()`. The repo
   - Implemented in the shared update processor; rejected updates are marked processed so long polling advances, and callback queries are acknowledged without sending a message.
   - Depends on: none.
 
-- [ ] **SR-03 — Add an authorized family-member deactivation flow** · Priority: P2 · Estimate: 350–700 lines · Status: Deferred pending product policy
-  - Before implementation, decide who may deactivate a member, whether members may deactivate themselves, how the last responsible member is protected, and whether rejoining requires a new invitation. Do not silently introduce role rules into the current all-members-can-manage-settings MVP.
+- [x] **SR-03 — Add an authorized family-member deactivation flow** · Priority: P2 · Estimate: 350–700 lines
+  - Policy: any active family member may deactivate any member, including themselves; block deactivation of the last active member; rejoining requires a new valid invitation. Do not introduce role rules into the current all-members-can-manage-settings MVP.
   - Add an Application use case that changes membership to inactive while preserving historical expenses and audit records; ensure every family-scoped query and command excludes inactive membership.
   - Add authorization, stale/repeated-action, and historical-data tests; update Business Requirements and Family Management UI specification only after the policy is approved.
-  - Depends on: product decision; none technically.
+  - Implemented: added an audited deactivation command and confirmation flow; serialized membership mutations per family; rejoining through a new invitation reactivates the existing record. Added authorization, last-member, stale-action, history-retention, and reactivation coverage.
+  - Depends on: none.
 
 - [ ] **SR-04 — Notify family members when someone joins** · Priority: P3 · Estimate: 200–450 lines · Status: Deferred pending notification policy
   - Decide which active members receive the notification, whether the joining member is excluded, and how delivery failures/retries behave. Use the existing `MemberJoined` event; do not send family data to a group chat because the supported interaction model is private-chat-only.

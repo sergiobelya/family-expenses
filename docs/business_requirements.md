@@ -83,7 +83,9 @@ Each family has its own:
 - Reporting currency.
 - Invitations and audit history.
 
-All queries and mutations involving family data must be scoped to a family ID and checked against the user's membership. In the MVP, any active family member may change family settings, including default currencies, reporting currency, and exchange-rate provider. Language is a user-level setting, not a family setting. Role-based settings restrictions are out of scope; authorization should be centralized so roles can be introduced later.
+All queries and mutations involving family data must be scoped to a family ID and checked against the user's active membership. In the MVP, any active family member may change family settings, including default currencies, reporting currency, and exchange-rate provider, or deactivate a family member, including themselves. Role-based restrictions are out of scope; authorization should be centralized so roles can be introduced later. Deactivation is blocked when it would leave the family with no active members.
+
+Deactivation changes membership status to inactive; it does not delete the membership or affect historical expenses, conversions, or audit records. Inactive members lose access to that family's data and are excluded from family-member queries and authorization. A deactivated user may rejoin only by accepting a new valid invitation; reactivate the existing family-membership record rather than creating a duplicate.
 
 ### 4.3 Invitations
 

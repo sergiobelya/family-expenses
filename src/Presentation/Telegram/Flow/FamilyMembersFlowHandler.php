@@ -46,44 +46,74 @@ final readonly class FamilyMembersFlowHandler implements FamilyContextFlowHandle
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
 
-        $activeFamily = $context->activeFamily;
-
-        /** @var FamilyMemberView[] $members */
         $members = $this->messageBusDispatcher->dispatchQuery(new GetFamilyMembersQuery(
-            $activeFamily->familyId,
+            $context->activeFamily->familyId,
             $context->user->getId(),
         ));
-
         $lines = [
             $this->translator->trans('family.members.title', [
-                '%{family_name}' => htmlspecialchars($activeFamily->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                '%{family_name}' => htmlspecialchars($context->activeFamily->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             ]),
             '',
+            ...$this->memberRows($members, $context),
         ];
 
+        $this->telegramClient->sendMessage(
+            chatId: $context->chatId,
+            text: implode("\n", $lines),
+            replyMarkup: $this->memberKeyboard($members, $context),
+        );
+    }
+
+    /**
+     * @param FamilyMemberView[] $members
+     * @return string[]
+     */
+    private function memberRows(array $members, TelegramFamilyMemberContext $context): array
+    {
+        $rows = [];
         foreach ($members as $member) {
             $isYou = $member->userId->equals($context->user->getId());
-            $badge = $isYou ? $this->translator->trans('family.members.you_badge') : '';
-
-            $lines[] = $this->translator->trans('family.members.member_row', [
-                '%{user_id}' => substr($member->userId->toRfc4122(), 0, 8),
-                '%{you}' => $badge,
+            $rows[] = $this->translator->trans('family.members.member_row', [
+                '%{user_id}' => $this->shortUserId($member),
+                '%{you}' => $isYou ? $this->translator->trans('family.members.you_badge') : '',
                 '%{joined_at}' => $member->joinedAt->format('Y-m-d'),
             ]);
         }
 
-        $kb = (new InlineKeyboardBuilder())
+        return $rows;
+    }
+
+    /**
+     * @param FamilyMemberView[] $members
+     * @return array{inline_keyboard: list<list<array{text: string, callback_data?: string, url?: string}>>}
+     */
+    private function memberKeyboard(array $members, TelegramFamilyMemberContext $context): array
+    {
+        $builder = new InlineKeyboardBuilder();
+        foreach ($members as $member) {
+            $buttonBadge = $member->userId->equals($context->user->getId())
+                ? $this->translator->trans('family.members.you_button_badge')
+                : '';
+            $builder->button(
+                $this->translator->trans('family.members.deactivate_btn', [
+                    '%{user_id}' => $this->shortUserId($member),
+                    '%{you}' => $buttonBadge,
+                ]),
+                CallbackActions::FAMILY_MEMBER_DEACTIVATE_PREFIX . $member->memberId->toRfc4122(),
+            )->row();
+        }
+
+        return $builder
             ->button($this->translator->trans('family.members.invite_btn'), CallbackActions::FAMILY_INVITE_CREATE)
             ->button($this->translator->trans('family.members.invitations_btn'), CallbackActions::FAMILY_INVITATIONS_LIST)
             ->row()
             ->button($this->translator->trans('common.main_menu'), CallbackActions::NAV_MAIN_MENU)
             ->toArray();
-
-        $this->telegramClient->sendMessage(
-            chatId: $context->chatId,
-            text: implode("\n", $lines),
-            replyMarkup: $kb,
-        );
     }
 
+    private function shortUserId(FamilyMemberView $member): string
+    {
+        return substr($member->userId->toRfc4122(), 0, 8);
+    }
 }

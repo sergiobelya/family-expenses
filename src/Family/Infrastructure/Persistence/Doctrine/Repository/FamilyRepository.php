@@ -38,6 +38,15 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
     }
 
     #[\Override]
+    public function lockForMembershipMutation(FamilyId $id): bool
+    {
+        return $this->connection->fetchOne(
+            'SELECT id FROM families WHERE id = :id FOR NO KEY UPDATE',
+            ['id' => $id->toRfc4122()],
+        ) !== false;
+    }
+
+    #[\Override]
     public function findReportingCurrencyForExpenseWrite(FamilyId $id): ?CurrencyCode
     {
         $currency = $this->connection->fetchOne(

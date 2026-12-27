@@ -2,11 +2,13 @@
 
 namespace App\Family\Infrastructure\Persistence\Doctrine\Repository;
 
-use App\Family\Domain\Enum\FamilyMemberStatus;
-use App\Family\Domain\Entity\FamilyMember;
-use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\FamilyMemberId;
 use App\Core\Domain\ValueObject\UserId;
+use App\Family\Domain\Entity\FamilyMember;
+use App\Family\Domain\Enum\FamilyMemberStatus;
+use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 
@@ -15,8 +17,10 @@ final readonly class FamilyMemberRepository implements FamilyMemberRepositoryInt
     /** @var EntityRepository<FamilyMember> */
     private EntityRepository $repository;
 
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private Connection $connection,
+    ) {
         $this->repository = $this->entityManager->getRepository(FamilyMember::class);
     }
 
@@ -40,6 +44,43 @@ final readonly class FamilyMemberRepository implements FamilyMemberRepositoryInt
             'userId' => $userId,
             'status' => FamilyMemberStatus::ACTIVE,
         ]);
+    }
+
+    #[\Override]
+    public function findByFamilyAndUserIncludingInactive(FamilyId $familyId, UserId $userId): ?FamilyMember
+    {
+        $member = $this->repository->findOneBy([
+            'familyId' => $familyId,
+            'userId' => $userId,
+        ]);
+
+        if ($member !== null) {
+            $this->entityManager->refresh($member);
+        }
+
+        return $member;
+    }
+
+    #[\Override]
+    public function findActiveByFamilyAndMemberId(FamilyId $familyId, FamilyMemberId $memberId): ?FamilyMember
+    {
+        return $this->repository->findOneBy([
+            'familyId' => $familyId,
+            'id' => $memberId,
+            'status' => FamilyMemberStatus::ACTIVE,
+        ]);
+    }
+
+    #[\Override]
+    public function countActiveByFamily(FamilyId $familyId): int
+    {
+        return (int) $this->connection->fetchOne(
+            'SELECT COUNT(*) FROM family_members WHERE family_id = :familyId AND status = :status',
+            [
+                'familyId' => $familyId->toRfc4122(),
+                'status' => FamilyMemberStatus::ACTIVE->value,
+            ],
+        );
     }
 
     /**

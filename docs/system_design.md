@@ -114,7 +114,7 @@ Use Redis or a compatible managed key-value store for temporary workflow state. 
 
 Use it for short-lived Telegram conversation state and Active/Paused expense drafts. Expense draft keys are scoped to `(user_id, family_id)` and their TTL follows Business Requirements §6.2.1. The storage choice satisfies the draft restart requirement in [Add Expense UI §8.3](specs/add_expense.md#83-draft-guarantees). `Saving` and `SaveUnknown` recovery is durable in PostgreSQL as described above.
 
-Treat `Family` as the aggregate for its settings. Treat each membership and invitation as separate aggregate roots; do not load all members or invitations into a Family aggregate. The aggregate defines the domain consistency boundary; a database transaction may also write technical outbox records without making them part of the aggregate. Use cross-aggregate transactions only where MVP behavior requires atomicity: family creation with its creator membership, and invitation use with membership creation.
+Treat `Family` as the aggregate for its settings. Treat each membership and invitation as separate aggregate roots; do not load all members or invitations into a Family aggregate. The aggregate defines the domain consistency boundary; a database transaction may also write technical outbox records without making them part of the aggregate. Use cross-aggregate transactions only where MVP behavior requires atomicity: family creation with its creator membership, and invitation use with membership creation. Serialize membership join/reactivation and deactivation by locking the family row with `FOR NO KEY UPDATE` inside the command transaction; this protects the last-active-member invariant from concurrent membership changes.
 
 ## 4. Application boundaries
 

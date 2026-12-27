@@ -14,8 +14,10 @@ use App\Family\Application\Command\JoinFamilyByInvitationResult;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Invitation;
+use App\Family\Domain\Enum\FamilyMemberStatus;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
 use App\Family\Application\Security\InvitationTokenHasher;
+use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Repository\UserRepositoryInterface;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
@@ -146,6 +148,42 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         self::assertInstanceOf(JoinFamilyByInvitationResult::class, $result);
         self::assertTrue($result->alreadyMember);
         self::assertSame(0, $this->invitationUseCount($invitation));
+    }
+
+    public function testRejoiningRefreshesStaleManagedMembershipBeforeReactivation(): void
+    {
+        $token = 'reactivate-stale-membership-token';
+        $invitation = $this->createInvitation($token, maxUses: 1);
+        $userId = UserId::generate();
+        $member = FamilyMember::join($this->family->getId(), $userId);
+        $this->entityManager->persist($member);
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        /** @var FamilyMemberRepositoryInterface $memberRepository */
+        $memberRepository = static::getContainer()->get(FamilyMemberRepositoryInterface::class);
+        $managedMembership = $memberRepository->findByFamilyAndUserIncludingInactive($this->family->getId(), $userId);
+        self::assertNotNull($managedMembership);
+        self::assertSame(FamilyMemberStatus::ACTIVE, $managedMembership->getStatus());
+
+        $this->database()->connection()->executeStatement(
+            'UPDATE family_members SET status = :status WHERE id = :id',
+            [
+                'status' => FamilyMemberStatus::INACTIVE->value,
+                'id' => $member->getId()->toRfc4122(),
+            ],
+        );
+
+        $result = $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $userId));
+
+        self::assertInstanceOf(JoinFamilyByInvitationResult::class, $result);
+        self::assertFalse($result->alreadyMember);
+        self::assertSame(1, $this->invitationUseCount($invitation));
+
+        $this->entityManager->clear();
+        $rejoinedMembership = $memberRepository->findByFamilyAndUserIncludingInactive($this->family->getId(), $userId);
+        self::assertNotNull($rejoinedMembership);
+        self::assertSame(FamilyMemberStatus::ACTIVE, $rejoinedMembership->getStatus());
     }
 
     public function testConcurrentJoinBySameUserCreatesOneMembershipAndOneUse(): void

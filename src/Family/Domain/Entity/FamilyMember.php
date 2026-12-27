@@ -2,13 +2,14 @@
 
 namespace App\Family\Domain\Entity;
 
-use App\Family\Domain\Event\MemberJoined;
-use App\Family\Domain\Enum\FamilyMemberStatus;
+use App\Core\Domain\Aggregate\AggregateRoot;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\FamilyMemberId;
-use App\Core\Domain\ValueObject\UserId;
 use App\Core\Domain\ValueObject\InvitationId;
-use App\Core\Domain\Aggregate\AggregateRoot;
+use App\Core\Domain\ValueObject\UserId;
+use App\Family\Domain\Enum\FamilyMemberStatus;
+use App\Family\Domain\Event\FamilyMemberDeactivated;
+use App\Family\Domain\Event\MemberJoined;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -79,6 +80,40 @@ final class FamilyMember extends AggregateRoot
     public function isActive(): bool
     {
         return $this->status === FamilyMemberStatus::ACTIVE;
+    }
+
+    public function deactivate(UserId $actorUserId, ?DateTimeImmutable $now = null): void
+    {
+        if (!$this->isActive()) {
+            return;
+        }
+
+        $occurredAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $this->status = FamilyMemberStatus::INACTIVE;
+        $this->recordEvent(new FamilyMemberDeactivated(
+            memberId: $this->id,
+            familyId: $this->familyId,
+            memberUserId: $this->userId,
+            actorUserId: $actorUserId,
+            occurredAt: $occurredAt,
+        ));
+    }
+
+    public function reactivate(?InvitationId $invitationId = null, ?DateTimeImmutable $now = null): void
+    {
+        if ($this->isActive()) {
+            return;
+        }
+
+        $this->status = FamilyMemberStatus::ACTIVE;
+        $this->joinedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $this->recordEvent(new MemberJoined(
+            memberId: $this->id,
+            familyId: $this->familyId,
+            userId: $this->userId,
+            invitationId: $invitationId,
+            occurredAt: $this->joinedAt,
+        ));
     }
 
     public function getJoinedAt(): DateTimeImmutable
