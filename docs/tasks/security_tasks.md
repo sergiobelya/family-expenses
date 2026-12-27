@@ -13,7 +13,7 @@ Use the existing [Architecture Hardening Tasks](architecture_hardening_tasks.md)
 | Family member deactivation | Implemented: active members may deactivate any membership, including their own; the last active member is protected. Deactivation preserves history, and rejoining requires a new invitation that reactivates the existing membership. |
 | Family member join notifications | Implemented: each other active member at join commit receives an independently queued, localized private notification; the joining member is excluded, and delivery retries cannot undo the join. |
 | Duplicate and poison updates | Confirmed open and already tracked by AH-02a/AH-02b (claim/checkpoint recovery) and AH-04a (quarantine). Do not create duplicate tasks here. |
-| Redis object deserialization | Confirmed hardening opportunity. `RedisCurrentDateRateCache` calls `unserialize()` with `allowed_classes => true`. Local Compose binds Redis to loopback without a password; production Redis configuration is not present in this repository. |
+| Redis object deserialization | Implemented: current-rate cache entries use a versioned JSON payload with strict field validation; malformed, unsupported, or legacy serialized values are discarded as cache misses. The cache key namespace is versioned, so old entries expire under their existing TTL. Local Compose binds Redis to loopback without a password; production Redis configuration is not present in this repository. |
 | Environment files and production diagnostics | Local developer-specific settings are supplied through `.env.local`, which is ignored by Git and excluded from the Docker build context. Tracked `.env` and `.env.dev` may provide Dotenv defaults, but are not evidence of the values used by the local runtime. The tracked `.env.test` supplies test-environment defaults when `tests/bootstrap.php` boots Dotenv with `APP_ENV=test`; process-provided environment variables take precedence. These test values do not establish production configuration. Local Compose bind-mounts the project. Production deployment configuration is not present here, so verify how it supplies `APP_SECRET` and Redis credentials before deployment. Webhook failures log raw exception text and a full trace, and the production Docker stage has no dedicated PHP configuration. |
 | Rate limiting | No dedicated rate-limiter dependency, configuration, or source file was found in the reviewed repository. Confirm the abuse-prone operations and desired limits before selecting enforcement points. |
 
@@ -49,9 +49,10 @@ The webhook secret is already checked fail-closed with `hash_equals()`. The repo
   - Tests cover recipient selection, same-family scoping, joiner exclusion, duplicate event enqueue, localization, and failed Telegram delivery.
   - Depends on: none.
 
-- [ ] **SR-05 — Replace PHP object serialization in the current-rate Redis cache** · Priority: P3 · Estimate: 200–400 lines
+- [x] **SR-05 — Replace PHP object serialization in the current-rate Redis cache** · Priority: P3 · Estimate: 200–400 lines
   - Replace `serialize()`/`unserialize()` payloads with a versioned JSON representation, or a narrowly defined safe format that never permits arbitrary class instantiation. Validate every field and treat malformed or unsupported cache entries as cache misses.
   - Test round-trip fidelity for exact decimal values and dates, malformed payload handling, and that object payloads are never instantiated. Preserve the existing cache-key and expiry semantics or explicitly version them.
+  - Implemented with a strict JSON codec, a `v2` key namespace, exact-decimal and timestamp round-trip coverage, and cache-miss handling for malformed, unsupported, and legacy object payloads.
   - Depends on: none.
 
 - [ ] **SR-06 — Complete production secret and PHP diagnostic hardening** · Priority: P2 before deployment · Estimate: 150–350 lines
