@@ -86,6 +86,12 @@ Requirements: Docker Desktop (or Docker Engine) with the Compose plugin.
 
    Stop polling with `docker compose --profile bot stop php-telegram-poll`. The container remains managed by Compose and can be started again with `docker compose --profile bot start php-telegram-poll`.
 
+Run the Telegram inbox retention cleanup periodically (the default completed-record retention is seven days):
+
+```bash
+docker compose run --rm php-app php bin/console app:telegram:retention:cleanup
+```
+
 The PHP service is a CLI container, not a web server; interact with the application through Telegram.
 Long polling and webhooks cannot run at the same time for one bot.
 To switch to webhooks, stop polling and register a webhook URL that is publicly reachable over HTTPS.

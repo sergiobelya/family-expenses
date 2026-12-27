@@ -17,8 +17,8 @@ Operational defaults; implemented values are configurable, while values for pend
 - Completed inbox records: 7 days. Telegram keeps undelivered updates for at most 24 hours (Bot API), so deduplication needs a window above that, not an archive.
 - Inbox claim lease: 300 seconds; the session advisory lock keeps a live handler from being reclaimed while it runs.
 - Quarantine metadata (AH-04a): 30 days. Quarantined payload (AH-04b only): 7 days, purged earlier than the metadata and cleared on replay or discard.
-- Polling quiet-period threshold: 5 days without a received update. AH-16 owns this value; the full AH-02b inherits it. Telegram may pick a random next `update_id` after at least 7 days of silence; the threshold is 7 days minus the 24-hour update retention and a safety margin.
-- One idempotent cleanup console command, run periodically by cron or the project's scheduler, purges all of the above and logs only counts.
+- Polling quiet-period threshold: 5 days without a received update. AH-02b implements it. Telegram may pick a random next `update_id` after at least 7 days of silence; the threshold leaves the 24-hour update-retention window and a safety margin.
+- One idempotent cleanup console command, run periodically by cron or the project's scheduler, purges completed inbox/receipt data and logs only counts; AH-04a extends it for quarantine metadata.
 
 ## Phase 1 — Do now
 
@@ -64,20 +64,8 @@ Small changes that remove a security gap and a real silent-outage risk without c
   - Test empty configuration, missing/empty/mismatched tokens, valid-token acceptance, and polling operation without a webhook secret.
   - Depends on: none.
 
-- [x] **AH-16 — Safe polling offset after quiet periods** · Priority: P2 · Estimate: 100–250 lines
-  - Problem: the offset is derived from the highest processed `update_id`, both at startup (`getNextUpdateOffset`) and in the polling loop (`updateId + 1`). After at least a week without updates Telegram may choose a random next `update_id`, possibly lower than the old maximum. An offset above it confirms and discards the new updates, so the bot silently stops responding, and a restart reproduces this because the startup offset is again taken from the old maximum.
-  - Startup offset: take the most recently received update, in any state, ordered by `receivedAt` descending and then `updateId` descending, instead of the maximum `update_id`. The offset is its `updateId + 1` if it was processed, or its `updateId` if it was received but not processed, so a crash before processing never confirms it. Do not promise an exact insertion order and do not order by the UUID: `received_at` is stored with second precision (`TIMESTAMP(0)`), so ties are common. The `updateId` tie-breaker is safe because rows with the same timestamp come from the same or adjacent batches of one numbering regime, where `update_id` increases with delivery order, and a regime change needs at least a week of silence, so it cannot fall between rows with equal timestamps.
-  - Quiet-period guard: when `now - receivedAt` of the latest received update reaches the quiet-period threshold in [Operational defaults](#operational-defaults), poll without an offset. Apply the guard at startup and inside the polling loop, so a process that stays up through the quiet period is covered.
-  - Leaving offset-less mode: only when the first update it returns has been durably processed, after which the offset becomes that update's `updateId + 1`. Empty responses, API errors, and sleeps keep the poller offset-less, and it never recomputes the offset from stored history while in this mode, so a stale high offset cannot confirm lower identifiers again. A restart during this mode resumes correctly from the same stored data: if nothing new was recorded, the latest `receivedAt` is still old and the guard applies again; if an update was recorded but not processed, the startup rule requests it again.
-  - Inbox deduplication absorbs repeated deliveries of unconfirmed updates. Keep the change minimal: no new tables, epochs, or receipts.
-  - Limit: re-requesting a recorded but unprocessed update works only while Telegram still holds it, and the Bot API keeps undelivered updates for at most 24 hours. The inbox stores no payload, so an update left unprocessed by an outage longer than that is lost. This is accepted and no task in this backlog closes it; guaranteeing recovery would require storing update payloads, which needs its own privacy and retention decision. The crash-recovery test below simulates an outage inside that window.
-  - Test with a fake Telegram client that implements the documented confirm-on-offset behavior (updates with an identifier below the offset are dropped):
-    - A lower random identifier after the quiet period is delivered, both in-process and after a restart.
-    - An empty response after the offset-less call keeps the poller offset-less and does not return to the old offset; the next update is then delivered.
-    - A crash after an update is recorded but before it is processed re-requests it on restart.
-    - Rows with equal `receivedAt` are ordered by `updateId`, and an interval just under the threshold keeps the normal offset.
-    - Ordinary increasing identifiers behave as before.
-  - Depends on: none.
+- [x] **AH-16 — Safe polling offset after quiet periods** · Priority: P2 · Superseded by AH-02b
+  - The initial latest-inbox-row offset guard was replaced by the durable checkpoint, epoch, and receipt design in AH-02b; its implementation and obsolete tests were removed.
 ### Application boundaries and shared contracts
 
 Tasks for replacing direct business-repository access in Presentation and for settling shared types and module boundaries.
@@ -179,11 +167,11 @@ Start these tasks when any of the following occurs:
 Risks accepted until then, with a single sequential poller:
 
 - A crash between an effect and completion can repeat a user-visible message; saving an expense is already protected by `ExpenseSaveAttempt`.
-- An update recorded but not processed before a crash is re-requested only while Telegram still holds it (at most 24 hours); a longer outage loses it. No task in this backlog closes this.
+- An update recorded but not processed before a crash is re-requested only while Telegram still holds it (at most 24 hours); AH-02b preserves offsetless recovery but the inbox does not retain payload, so a longer outage can still lose it.
 - Concurrent updates for one chat need parallel processing, which a single sequential poller does not do.
 - An exception raised outside the handler-level catching (inbox, context resolution, database) stops the poller on the same update until it is fixed; AH-04a addresses this.
 
-AH-02a can be implemented independently to make inbox claims and crash recovery durable. Do not enable webhook delivery or parallel processing until AH-03 and AH-15 are complete. AH-02b is the later full polling-checkpoint design and depends on AH-02a.
+AH-02a makes inbox claims and crash recovery durable; AH-02b adds durable polling checkpoints and quiet-period recovery. Do not enable webhook delivery or parallel processing until AH-03 and AH-15 are complete.
 
 ### Update reliability
 
@@ -196,8 +184,8 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
   - Done: Replaced the read-then-insert path with an atomic owner-token/lease claim, held a PostgreSQL session advisory lock through routing, and made polling/webhook delivery retry active claims without advancing or acknowledging them. Added PostgreSQL coverage for concurrent claim ownership, expired-lease recovery, stale-owner rejection, and at-least-once redelivery after an effect failure.
   - Depends on: AH-09.
 
-- [ ] **AH-02b — Durable checkpoint, receipts, and quiet-period recovery (full)** · Priority: P2 · Estimate: 400–650 lines
-  - Replaces the minimal AH-16 guard with the durable design below; remove AH-16's logic when this lands.
+- [x] **AH-02b — Durable checkpoint, receipts, and quiet-period recovery (full)** · Priority: P2 · Estimate: 400–650 lines
+  - Replaced the minimal AH-16 guard with the durable design below; AH-16 is retained only as a superseded history entry.
   - Keep a durable checkpoint record, separate from inbox rows, with `checkpoint_update_id` (nullable), its receipt sequence, `last_received_at`, `epoch`, and `mode` (`normal` or `recovering`). First check whether the polling offset is already stored independently of inbox rows. The checkpoint applies to polling only; webhook delivery has no offset.
   - Receipts: the inbox row stays unique by `update_id` and remains the processing and claim record (AH-02a). Add a delivery receipt, unique on `(epoch, update_id)`, with a monotonic receipt sequence and a reference to the inbox row. A delivery is recorded in one transaction that finds or creates the inbox row and creates the receipt for the current epoch if it does not exist yet. A receipt is done when its inbox row is durably processed or quarantined, so a redelivery of an update that already completed in an earlier epoch yields a current-epoch receipt that is immediately done and does not process the update again; a redelivery of an update still being processed waits for that single processing. Repeated deliveries within one epoch reuse the existing receipt.
   - Normal rule (`mode = normal`): "contiguous prefix" is taken over receipts in receipt-sequence order, which is Telegram's delivery order, not arithmetically consecutive `update_id` values. The checkpoint is the `update_id` of the highest-sequence receipt whose predecessors are all done, and the next `getUpdates` offset is that value plus one. Never compute it as `update_id - 1`. The checkpoint is written only after the receipts it covers are done, and a new offset is used only after that write succeeds.
@@ -214,6 +202,7 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
     - An empty batch keeps recovery active. A crash after entering recovery, and a crash after a batch is recorded but before it is processed, both resume in recovery and re-receive unprocessed updates.
     - The checkpoint does not advance until the prefix is complete, and recovery exits only on a current-epoch receipt.
     - Gaps in `update_id`, out-of-order completion, restart, and cleanup that retains receipts above the checkpoint.
+  - Done: Added a singleton PostgreSQL polling checkpoint, epoch-scoped idempotent delivery receipts, contiguous-prefix advancement, and offsetless recovery for missing/corrupt state or five quiet days. The poller pauses with exponential backoff on persistence failures, and `app:telegram:retention:cleanup` prunes only completed rows covered by the checkpoint. Added PostgreSQL coverage for lower IDs, current-epoch duplicates, out-of-order completion, corruption recovery, and cleanup preservation. Until AH-04 quarantine handling is implemented, an unfinished receipt intentionally blocks checkpoint advancement; Telegram payloads are not retained, so an update unavailable after its 24-hour delivery window cannot be replayed.
   - Depends on: AH-02a.
 
 - [ ] **AH-03 — Serialize updates per private chat with fencing** · Priority: P2 · Estimate: 500–900 lines
@@ -274,7 +263,7 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
 
 Phase 1:
 
-1. AH-10 and AH-09, together with the small independent AH-16 (the most valuable single fix) and AH-01 (required before webhook delivery is enabled).
+1. AH-10 and AH-09, together with AH-01 (required before webhook delivery is enabled).
 2. AH-08 and AH-07 in parallel; AH-11 and AH-12 after AH-07.
 3. AH-05, then AH-06a–c (parallel where possible).
 4. AH-13a, then AH-13b.
@@ -282,6 +271,6 @@ Phase 1:
 
 Phase 2, when a trigger occurs:
 
-1. AH-02a, then AH-02b (full), which replaces AH-16's guard.
+1. AH-02a, then AH-02b (full), whose durable checkpoint supersedes AH-16's offset guard.
 2. AH-03 and AH-15 in parallel; AH-03b only if the AH-03 preflight requires it; enable webhook delivery or parallel processing only after all of them.
 3. AH-04a/b only if poison updates occur in practice; AH-14 before deployment.

@@ -13,6 +13,7 @@ final class TelegramUpdateInbox
     private int $updateId;
     private DateTimeImmutable $receivedAt;
     private ?DateTimeImmutable $processedAt = null;
+    private ?DateTimeImmutable $quarantinedAt = null;
     private ?string $claimToken = null;
     private ?DateTimeImmutable $leaseExpiresAt = null;
 
@@ -46,6 +47,11 @@ final class TelegramUpdateInbox
         return $this->processedAt;
     }
 
+    public function getQuarantinedAt(): ?DateTimeImmutable
+    {
+        return $this->quarantinedAt;
+    }
+
     public function getClaimToken(): ?string
     {
         return $this->claimToken;
@@ -65,6 +71,13 @@ final class TelegramUpdateInbox
     public function markAsProcessed(?DateTimeImmutable $now = null): void
     {
         $this->processedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $this->claimToken = null;
+        $this->leaseExpiresAt = null;
+    }
+
+    public function markAsQuarantined(?DateTimeImmutable $now = null): void
+    {
+        $this->quarantinedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $this->claimToken = null;
         $this->leaseExpiresAt = null;
     }
