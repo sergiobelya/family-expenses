@@ -12,9 +12,10 @@ Task IDs are stable. A letter suffix (`AH-02a`) marks a split of one original ta
 
 ## Operational defaults
 
-Proposed defaults; each is a configuration parameter and should be confirmed before implementation.
+Operational defaults; implemented values are configurable, while values for pending tasks remain subject to confirmation.
 
 - Completed inbox records: 7 days. Telegram keeps undelivered updates for at most 24 hours (Bot API), so deduplication needs a window above that, not an archive.
+- Inbox claim lease: 300 seconds; the session advisory lock keeps a live handler from being reclaimed while it runs.
 - Quarantine metadata (AH-04a): 30 days. Quarantined payload (AH-04b only): 7 days, purged earlier than the metadata and cleared on replay or discard.
 - Polling quiet-period threshold: 5 days without a received update. AH-16 owns this value; the full AH-02b inherits it. Telegram may pick a random next `update_id` after at least 7 days of silence; the threshold is 7 days minus the 24-hour update retention and a safety margin.
 - One idempotent cleanup console command, run periodically by cron or the project's scheduler, purges all of the above and logs only counts.
@@ -182,16 +183,17 @@ Risks accepted until then, with a single sequential poller:
 - Concurrent updates for one chat need parallel processing, which a single sequential poller does not do.
 - An exception raised outside the handler-level catching (inbox, context resolution, database) stops the poller on the same update until it is fixed; AH-04a addresses this.
 
-When triggered, do AH-02a, AH-15, and AH-03 together.
+AH-02a can be implemented independently to make inbox claims and crash recovery durable. Do not enable webhook delivery or parallel processing until AH-03 and AH-15 are complete. AH-02b is the later full polling-checkpoint design and depends on AH-02a.
 
 ### Update reliability
 
 Tasks for durable inbox processing, chat-level serialization, idempotent effects, and poison-update recovery.
 
-- [ ] **AH-02a — Atomic inbox claim, lease, and delivery model** · Priority: P2 · Estimate: 250–450 lines
+- [x] **AH-02a — Atomic inbox claim, lease, and delivery model** · Priority: P2 · Estimate: 250–450 lines
   - Replace read-then-insert with an atomic claim keyed by Telegram `update_id` (for example `INSERT … ON CONFLICT`). Duplicate or concurrent deliveries must not route concurrently. Track claim ownership and a lease, and recover claims abandoned by a crashed process once the lease expires.
   - Delivery model, stated in [System Design §5](../system_design.md#5-telegram-updates-and-interaction-state): processing is at-least-once. A process can crash after an effect and before completion is recorded, so the update is processed again after the lease expires; exactly-once is not claimed. Repeated durable effects are prevented by effect-level idempotency (AH-15), not by the inbox. Record completion only after routing finishes without an unhandled failure.
   - Test against real PostgreSQL: duplicate and concurrent claims, abandoned-claim recovery, and a failure injected after an effect but before completion marking, asserting the update is redelivered and processed again as the model expects.
+  - Done: Replaced the read-then-insert path with an atomic owner-token/lease claim, held a PostgreSQL session advisory lock through routing, and made polling/webhook delivery retry active claims without advancing or acknowledging them. Added PostgreSQL coverage for concurrent claim ownership, expired-lease recovery, stale-owner rejection, and at-least-once redelivery after an effect failure.
   - Depends on: AH-09.
 
 - [ ] **AH-02b — Durable checkpoint, receipts, and quiet-period recovery (full)** · Priority: P2 · Estimate: 400–650 lines

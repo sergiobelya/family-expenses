@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Controller;
 
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
+use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -53,7 +54,7 @@ final readonly class TelegramWebhookController
         }
 
         try {
-            $processed = $this->updateProcessor->process(TelegramUpdate::fromArray($data));
+            $result = $this->updateProcessor->process(TelegramUpdate::fromArray($data));
         } catch (Throwable $e) {
             $this->logger->error('Error processing Telegram update', [
                 'update_id' => $updateId,
@@ -64,7 +65,15 @@ final readonly class TelegramWebhookController
             return new JsonResponse(['error' => 'Update processing failed'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
-        if (!$processed) {
+        if ($result === TelegramUpdateProcessingResult::IN_PROGRESS) {
+            return new JsonResponse(
+                ['error' => 'Update is still being processed'],
+                Response::HTTP_SERVICE_UNAVAILABLE,
+                ['Retry-After' => '1'],
+            );
+        }
+
+        if ($result === TelegramUpdateProcessingResult::DUPLICATE) {
             $this->logger->info('Duplicate Telegram update ignored', ['update_id' => $updateId]);
             return new JsonResponse(['ok' => true, 'duplicate' => true]);
         }

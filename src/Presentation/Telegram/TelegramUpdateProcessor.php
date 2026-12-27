@@ -5,8 +5,10 @@ namespace App\Presentation\Telegram;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use InvalidArgumentException;
+use LogicException;
 
 readonly class TelegramUpdateProcessor
 {
@@ -16,29 +18,40 @@ readonly class TelegramUpdateProcessor
         private TelegramApiClientInterface $telegramClient,
     ) {}
 
-    public function process(TelegramUpdate $update): bool
+    public function process(TelegramUpdate $update): TelegramUpdateProcessingResult
     {
         if ($update->updateId < 1) {
             throw new InvalidArgumentException('Telegram update must have a positive update_id.');
         }
 
-        if (!$this->inboxStore->recordIfUnprocessed($update->updateId)) {
-            return false;
+        $claimResult = $this->inboxStore->claim($update->updateId);
+        if ($claimResult->status === TelegramUpdateInboxClaimStatus::PROCESSED) {
+            return TelegramUpdateProcessingResult::DUPLICATE;
         }
 
-        if (!$update->isPrivateChat()) {
-            if ($update->callbackQueryId !== null) {
-                $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
+        if ($claimResult->status === TelegramUpdateInboxClaimStatus::IN_PROGRESS) {
+            return TelegramUpdateProcessingResult::IN_PROGRESS;
+        }
+
+        $claim = $claimResult->claim
+            ?? throw new LogicException('A claimed Telegram update must include its claim token.');
+
+        try {
+            if (!$update->isPrivateChat()) {
+                if ($update->callbackQueryId !== null) {
+                    $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
+                }
+            } else {
+                $this->updateRouter->route($update);
             }
 
-            $this->inboxStore->markProcessed($update->updateId);
+            if (!$this->inboxStore->markProcessed($claim)) {
+                return TelegramUpdateProcessingResult::IN_PROGRESS;
+            }
 
-            return true;
+            return TelegramUpdateProcessingResult::PROCESSED;
+        } finally {
+            $this->inboxStore->release($claim);
         }
-
-        $this->updateRouter->route($update);
-        $this->inboxStore->markProcessed($update->updateId);
-
-        return true;
     }
 }

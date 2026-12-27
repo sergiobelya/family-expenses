@@ -13,6 +13,8 @@ final class TelegramUpdateInbox
     private int $updateId;
     private DateTimeImmutable $receivedAt;
     private ?DateTimeImmutable $processedAt = null;
+    private ?string $claimToken = null;
+    private ?DateTimeImmutable $leaseExpiresAt = null;
 
     public function __construct(
         int $updateId,
@@ -44,8 +46,26 @@ final class TelegramUpdateInbox
         return $this->processedAt;
     }
 
+    public function getClaimToken(): ?string
+    {
+        return $this->claimToken;
+    }
+
+    public function getLeaseExpiresAt(): ?DateTimeImmutable
+    {
+        return $this->leaseExpiresAt;
+    }
+
+    public function markAsClaimed(string $claimToken, DateTimeImmutable $leaseExpiresAt): void
+    {
+        $this->claimToken = $claimToken;
+        $this->leaseExpiresAt = $leaseExpiresAt;
+    }
+
     public function markAsProcessed(?DateTimeImmutable $now = null): void
     {
         $this->processedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $this->claimToken = null;
+        $this->leaseExpiresAt = null;
     }
 }

@@ -7,6 +7,7 @@ use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use App\Presentation\Telegram\Console\PollTelegramUpdatesCommand;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
+use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -41,12 +42,12 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             [['update_id' => 17]],
             [['update_id' => 90_002]],
         ]);
-        $processor = $this->processor(static function (TelegramUpdate $update): bool {
+        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
             if ($update->updateId === 90_002) {
                 throw new RuntimeException('Stop after checking the resumed offset.');
             }
 
-            return true;
+            return TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = $this->command($client, $oldUpdate, $processor, $this->clock($now));
 
@@ -63,12 +64,12 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             [['update_id' => 17]],
             [['update_id' => 90_002]],
         ]);
-        $processor = $this->processor(static function (TelegramUpdate $update): bool {
+        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
             if ($update->updateId === 90_002) {
                 throw new RuntimeException('Stop after recovery has exited.');
             }
 
-            return true;
+            return TelegramUpdateProcessingResult::PROCESSED;
         });
         $clock = $this->clockSequence($now, $now->modify('+1 hour'));
         $command = $this->command($client, $oldUpdate, $processor, $clock);
@@ -85,12 +86,12 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             [['update_id' => 18]],
             [['update_id' => 19]],
         ]);
-        $processor = $this->processor(static function (TelegramUpdate $update): bool {
+        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
             if ($update->updateId === 19) {
                 throw new RuntimeException('Stop after checking the restart offset.');
             }
 
-            return true;
+            return TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = $this->command($client, $latestUpdate, $processor, $this->clock($now));
 
@@ -133,14 +134,14 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             [['update_id' => 17]],
             [['update_id' => 18]],
         ]);
-        $retryProcessor = $this->processor(static function (TelegramUpdate $update) use (&$latestUpdate, $now): bool {
+        $retryProcessor = $this->processor(static function (TelegramUpdate $update) use (&$latestUpdate, $now): TelegramUpdateProcessingResult {
             if ($update->updateId === 18) {
                 throw new RuntimeException('Stop after the retried update was processed.');
             }
 
             $latestUpdate = new TelegramUpdateInboxEntry($update->updateId, $now, $now);
 
-            return true;
+            return TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = new PollTelegramUpdatesCommand(
             $retryClient,
@@ -162,17 +163,41 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             [['update_id' => 18]],
             [['update_id' => 19]],
         ]);
-        $processor = $this->processor(static function (TelegramUpdate $update): bool {
+        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
             if ($update->updateId === 19) {
                 throw new RuntimeException('Stop after checking increasing identifiers.');
             }
 
-            return true;
+            return TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = $this->command($client, $recentUpdate, $processor, $this->clock($now));
 
         self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
         self::assertSame([18, 19], $client->requestedOffsets);
+    }
+
+    public function testDoesNotAdvanceOffsetWhileAnotherClaimIsActive(): void
+    {
+        $client = new FakeTelegramApiClient([
+            [['update_id' => 17]],
+            [['update_id' => 17]],
+            [['update_id' => 18]],
+        ]);
+        $results = [
+            TelegramUpdateProcessingResult::IN_PROGRESS,
+            TelegramUpdateProcessingResult::PROCESSED,
+        ];
+        $processor = $this->processor(static function (TelegramUpdate $update) use (&$results): TelegramUpdateProcessingResult {
+            if ($update->updateId === 18) {
+                throw new RuntimeException('Stop after confirming the retried offset.');
+            }
+
+            return array_shift($results) ?? throw new RuntimeException('Unexpected repeated update.');
+        });
+        $command = $this->command($client, null, $processor, $this->clock($this->date('2026-12-10 12:00:00')));
+
+        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
+        self::assertSame([null, null, 18], $client->requestedOffsets);
     }
 
     private function command(
@@ -187,7 +212,7 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         return new PollTelegramUpdatesCommand($client, $processor, $repository, $clock, new NullLogger());
     }
 
-    /** @param callable(TelegramUpdate): bool $process */
+    /** @param callable(TelegramUpdate): TelegramUpdateProcessingResult $process */
     private function processor(callable $process): TelegramUpdateProcessor
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
