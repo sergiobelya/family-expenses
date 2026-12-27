@@ -10,6 +10,8 @@ parameters:
     app.domain_event.max_follow_up_flushes: 10
     app.messenger.interactive_retry_after_maximum_milliseconds: 300000
     app.telegram.update_inbox.lease_seconds: 300
+    app.telegram.update_inbox.retention_days: 7
+    app.telegram.polling.quiet_period_seconds: 432000
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
     app.telegram_webhook_secret: '%env(TELEGRAM_WEBHOOK_SECRET)%'
@@ -101,10 +103,22 @@ services:
     App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface:
         alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore
 
+    App\Presentation\Telegram\Inbox\TelegramPollingCheckpointStoreInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointStore
+
     App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore:
         arguments:
             $leaseSeconds: '%app.telegram.update_inbox.lease_seconds%'
 
+    App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointStore: ~
+
+    App\Presentation\Telegram\Console\PollTelegramUpdatesCommand:
+        arguments:
+            $quietPeriodSeconds: '%app.telegram.polling.quiet_period_seconds%'
+
+    App\Presentation\Telegram\Console\TelegramRetentionCleanupCommand:
+        arguments:
+            $retentionDays: '%app.telegram.update_inbox.retention_days%'
 
     App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository:
         arguments:

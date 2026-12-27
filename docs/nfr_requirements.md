@@ -278,6 +278,25 @@ Report-generation payloads contain the report, family, requesting-user, and gene
 
 Insert the inbox marker in the same database transaction as consumer side effects so a redelivery cannot repeat committed work.
 
+**TelegramUpdateInbox**
+- `id`, unique `update_id`, `received_at`
+- `claim_token` and `lease_expires_at` for AH-02a ownership
+- Nullable mutually exclusive `processed_at` and `quarantined_at`
+
+The inbox is the durable deduplication and processing record; it does not retain update payloads. A polling delivery receipt references its inbox row, and its done state is derived from the row being processed or quarantined.
+
+**TelegramPollingCheckpoint** (one singleton row)
+- `checkpoint_update_id` (nullable), `checkpoint_receipt_sequence`, `last_received_at`
+- `epoch` and `mode` (`normal`/`recovering`)
+
+This checkpoint is independent of inbox retention and applies only to long polling; webhook deliveries do not advance it. The receipt sequence is the monotonic delivery order used to advance a contiguous done prefix, while `checkpoint_update_id` is the Telegram offset boundary.
+
+**TelegramUpdateDeliveryReceipt**
+- `receipt_sequence` (monotonic primary key), `epoch`, `update_id` (FK to inbox), `received_at`
+- Unique `(epoch, update_id)`
+
+Keep the checkpoint and last-received timestamp when pruning. The default completed inbox/receipt retention is seven days; delete only terminal inbox records whose receipts are at or below the checkpoint. Never purge receipts above the checkpoint, including completed later receipts blocked by an earlier unfinished update.
+
 **OutboxMessage**
 - `id`
 - `message_type` (stable language-neutral protocol identifier, not an implementation class name)

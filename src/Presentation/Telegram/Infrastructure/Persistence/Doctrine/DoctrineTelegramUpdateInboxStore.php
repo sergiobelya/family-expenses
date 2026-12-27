@@ -5,10 +5,7 @@ namespace App\Presentation\Telegram\Infrastructure\Persistence\Doctrine;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaim;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimResult;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
-use App\Presentation\Telegram\Inbox\TelegramUpdateInboxEntry;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
-use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use InvalidArgumentException;
 use LogicException;
@@ -41,15 +38,15 @@ final readonly class DoctrineTelegramUpdateInboxStore implements TelegramUpdateI
                 return TelegramUpdateInboxClaimResult::claimed($claim);
             }
 
-            $processedAt = $this->connection->fetchOne(
-                'SELECT processed_at FROM telegram_update_inbox WHERE update_id = :update_id',
+            $terminalState = $this->connection->fetchAssociative(
+                'SELECT processed_at, quarantined_at FROM telegram_update_inbox WHERE update_id = :update_id',
                 ['update_id' => $updateId],
             );
-            if ($processedAt === false) {
+            if ($terminalState === false) {
                 throw new LogicException('A Telegram update claim could not be found after a failed claim attempt.');
             }
 
-            return $processedAt !== null
+            return $terminalState['processed_at'] !== null || $terminalState['quarantined_at'] !== null
                 ? TelegramUpdateInboxClaimResult::processed()
                 : TelegramUpdateInboxClaimResult::inProgress();
         } finally {
@@ -71,6 +68,7 @@ SET processed_at = clock_timestamp(),
 WHERE update_id = :update_id
   AND claim_token = :claim_token
   AND processed_at IS NULL
+  AND quarantined_at IS NULL
 SQL,
             ['update_id' => $claim->updateId, 'claim_token' => $claim->claimToken],
         ) === 1;
@@ -80,28 +78,6 @@ SQL,
     public function release(TelegramUpdateInboxClaim $claim): void
     {
         $this->releaseUpdateLock($claim->updateId);
-    }
-
-    #[\Override]
-    public function getLatestReceivedUpdate(): ?TelegramUpdateInboxEntry
-    {
-        $row = $this->connection->fetchAssociative(
-            <<<'SQL'
-SELECT update_id, received_at, processed_at
-FROM telegram_update_inbox
-ORDER BY received_at DESC, update_id DESC
-LIMIT 1
-SQL,
-        );
-        if ($row === false) {
-            return null;
-        }
-
-        return new TelegramUpdateInboxEntry(
-            (int) $row['update_id'],
-            $this->dateTime((string) $row['received_at']),
-            $row['processed_at'] === null ? null : $this->dateTime((string) $row['processed_at']),
-        );
     }
 
     private function tryAcquireUpdateLock(int $updateId): bool
@@ -124,6 +100,7 @@ ON CONFLICT (update_id) DO UPDATE
 SET claim_token = EXCLUDED.claim_token,
     lease_expires_at = EXCLUDED.lease_expires_at
 WHERE telegram_update_inbox.processed_at IS NULL
+  AND telegram_update_inbox.quarantined_at IS NULL
   AND (telegram_update_inbox.lease_expires_at IS NULL OR telegram_update_inbox.lease_expires_at <= clock_timestamp())
 RETURNING update_id
 SQL,
@@ -146,8 +123,4 @@ SQL,
         );
     }
 
-    private function dateTime(string $value): DateTimeImmutable
-    {
-        return new DateTimeImmutable($value, new DateTimeZone('UTC'));
-    }
 }

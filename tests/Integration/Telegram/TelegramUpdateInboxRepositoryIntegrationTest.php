@@ -9,17 +9,13 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore;
-use App\Presentation\Telegram\TelegramPollingState;
 use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
 use App\Tests\Integration\PostgreSql\PostgreSqlTestDatabase;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
 use App\Tests\Integration\PostgreSql\PostgreSqlOperationContext;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
-use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Uid\Uuid;
 use RuntimeException;
 
 final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlIntegrationTestCase
@@ -37,25 +33,6 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         $this->store = new DoctrineTelegramUpdateInboxStore($this->connection, 300);
     }
 
-    public function testLatestReceivedUpdateUsesTimestampThenIdentifierRegardlessOfProcessingState(): void
-    {
-        $this->insertUpdate(90_000, '2026-11-01 10:00:00', '2026-11-01 10:00:01');
-        $this->insertUpdate(17, '2026-12-01 10:00:00', '2026-12-01 10:00:01');
-        $this->insertUpdate(18, '2026-12-01 11:00:00', '2026-12-01 11:00:01');
-        $this->insertUpdate(19, '2026-12-01 11:00:00');
-
-        $latestUpdate = $this->store->getLatestReceivedUpdate();
-
-        self::assertNotNull($latestUpdate);
-        self::assertSame(19, $latestUpdate->updateId);
-        self::assertSame(
-            19,
-            (new TelegramPollingState($latestUpdate->updateId, $latestUpdate->receivedAt))->nextOffset(
-                new DateTimeImmutable('2026-12-02 00:00:00', new DateTimeZone('UTC')),
-            ),
-        );
-    }
-
     public function testClaimReturnsProcessingStateAndCompletedUpdatesAreDuplicates(): void
     {
         $claimResult = $this->store->claim(123);
@@ -63,16 +40,10 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         $claim = $claimResult->claim;
         self::assertNotNull($claim);
 
-        $latestUpdate = $this->store->getLatestReceivedUpdate();
-        self::assertNotNull($latestUpdate);
-        self::assertSame(123, $latestUpdate->updateId);
-        self::assertNull($latestUpdate->processedAt);
-
         self::assertTrue($this->store->markProcessed($claim));
         $this->store->release($claim);
 
         self::assertSame(TelegramUpdateInboxClaimStatus::PROCESSED, $this->store->claim(123)->status);
-        self::assertNotNull($this->store->getLatestReceivedUpdate()?->processedAt);
     }
 
     public function testConcurrentClaimsGrantOnlyOneOwner(): void
@@ -150,7 +121,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
             self::assertSame('Failure after the effect.', $exception->getMessage());
         }
 
-        self::assertNull($this->store->getLatestReceivedUpdate()?->processedAt);
+        self::assertSame(TelegramUpdateInboxClaimStatus::IN_PROGRESS, $this->store->claim(987)->status);
         $this->connection->executeStatement(
             "UPDATE telegram_update_inbox SET lease_expires_at = clock_timestamp() - INTERVAL '1 second' WHERE update_id = 987",
         );
@@ -170,18 +141,6 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
 
         self::assertSame(TelegramUpdateProcessingResult::PROCESSED, $retryProcessor->process($update));
         self::assertSame(2, $effectCount);
-        self::assertNotNull($this->store->getLatestReceivedUpdate()?->processedAt);
-    }
-
-    private function insertUpdate(int $updateId, string $receivedAt, ?string $processedAt = null): void
-    {
-        $this->connection->insert('telegram_update_inbox', [
-            'id' => Uuid::v7()->toRfc4122(),
-            'update_id' => $updateId,
-            'received_at' => (new DateTimeImmutable($receivedAt, new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
-            'processed_at' => $processedAt === null
-                ? null
-                : (new DateTimeImmutable($processedAt, new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
-        ]);
+        self::assertSame(TelegramUpdateInboxClaimStatus::PROCESSED, $this->store->claim(987)->status);
     }
 }
