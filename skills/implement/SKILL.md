@@ -25,6 +25,7 @@ Follow these steps for each task implementation. Repeat the cycle until all crit
 
 ### 1. Read the task and guidelines
 
+- Before making changes, check the current Git branch and determine the branch appropriate for the task from the user request, plan, or task context. If the current branch is not appropriate, create a new task branch from the current branch; do not switch to a different base branch or discard existing working-tree changes. Use a task-specific branch name, and ask the user if the intended branch cannot be determined safely.
 - Open mentioned file in `docs/tasks/` (if applicable) and identify the task to implement.
 - Read `src/Agents.md` for implementation rules and architecture guidelines. **Follow all rules strictly.**
 - Read `docs/nfr_requirements.md` for non-functional requirements if applicable.
