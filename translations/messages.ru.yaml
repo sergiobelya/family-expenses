@@ -60,6 +60,7 @@ family:
     members:
         title: "👥 <b>%{family_name} · Участники</b>"
         member_row: "• Пользователь #%{user_id}%{you} (присоединился %{joined_at})"
+        joined_notification: "👋 К вашей семье присоединился новый участник."
         you_badge: " <i>(Вы)</i>"
         you_button_badge: " (вы)"
         invite_btn: "➕ Пригласить"
