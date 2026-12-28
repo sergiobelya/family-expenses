@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "P3-15",
+      "backlog": "docs/tasks/phase_3-currency-reporting_tasks.md",
+      "slug": "cross-currency-amount-search",
+      "depends_on": ["P3-00", "P3-04a", "P3-05"]
+    }
+  ]
+}

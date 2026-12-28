@@ -230,7 +230,8 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
   - Start only if the AH-03 preflight finds an asynchronous message that an update can enqueue outside a fenced command transaction. Otherwise leave it unscheduled and keep the preflight result in System Design.
   - Route every such message through the transactional outbox: write the outbox row on the command's own connection inside the fenced transaction and let the relay publish it after commit. Forbid direct asynchronous dispatch from Presentation and handlers outside a command transaction, enforced by an AH-10 rule whose baseline entries are owned by this task. A message that genuinely cannot be written transactionally must carry an idempotency key and be classified in AH-15.
   - Test that a stale handler's rejected command leaves no outbox row and no published message, that a committed command's outbox row survives a crash before publication and is published later, and that the architecture rule fails on a direct-dispatch fixture.
-  - Depends on: AH-03, AH-09, AH-10. From AH-10 the rule framework, baseline file, and owner validation must already be merged; this task adds one rule and its baseline entries with owner AH-03b. Enablement gate: see AH-03.
+  - Depends on: AH-03, AH-09, AH-10.
+  - Enablement gate: see AH-03. From AH-10 the rule framework, baseline file, and owner validation must already be merged; this task adds one rule and its baseline entries with owner AH-03b.
 
 - [ ] **AH-15 — Idempotent effects of Telegram-triggered processing** · Priority: P2 · Estimate: 400–700 lines
   - Inventory every durable effect a routed update can produce: commands dispatched from Presentation, interaction-state writes, outbox messages, asynchronous handlers they trigger, and Telegram API calls. Classify each as naturally idempotent, idempotent through an existing key, or not yet idempotent.
@@ -238,7 +239,8 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
   - Asynchronous handlers: for each one that changes shared business data, require an in-transaction precondition (an aggregate revision or expected state carried in the message, or a uniqueness constraint) or record why none is needed, for example because the write is append-only, commutative, or an upsert on a natural key. A handler with neither is a defect to fix in this task. Also classify any asynchronous message that is not an outbox row written in a command transaction; each must be keyed and classified here, or moved by AH-03b.
   - Telegram sends are not exactly-once: prefer editing in place, treat "message is not modified" as success, and accept a repeated plain send after a crash. Document this contract in [System Design §5](../system_design.md#5-telegram-updates-and-interaction-state).
   - Test, against real PostgreSQL, a failure between each classified command's commit and update completion followed by redelivery (durable state changes once, only user-visible sends may repeat), and a conflicting concurrent write against each classified asynchronous handler.
-  - Depends on: AH-02a, AH-09. Enablement gate shared with AH-03: webhook delivery and parallel processing require both, plus AH-03b if triggered.
+  - Depends on: AH-02a, AH-09.
+  - Enablement gate shared with AH-03: webhook delivery and parallel processing require both, plus AH-03b if triggered.
 
 - [ ] **AH-04a — Minimal quarantine, operator visibility, and cleanup** · Priority: P3 · Estimate: 300–500 lines
   - After a bounded number of attempts, atomically persist `update_id`, failure class, sanitized error, attempt count, and first/last failure times before advancing the checkpoint or acknowledging a webhook. Do not store the Telegram payload. If persistence fails, do not advance or acknowledge; once quarantine is durable, later updates must not be blocked.
