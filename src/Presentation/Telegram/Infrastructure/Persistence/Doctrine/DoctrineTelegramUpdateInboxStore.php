@@ -80,6 +80,24 @@ SQL,
         $this->releaseUpdateLock($claim->updateId);
     }
 
+    #[\Override]
+    public function releaseForRetry(TelegramUpdateInboxClaim $claim): void
+    {
+        $this->connection->executeStatement(
+            <<<'SQL'
+UPDATE telegram_update_inbox
+SET claim_token = NULL,
+    lease_expires_at = NULL
+WHERE update_id = :update_id
+  AND claim_token = :claim_token
+  AND processed_at IS NULL
+  AND quarantined_at IS NULL
+SQL,
+            ['update_id' => $claim->updateId, 'claim_token' => $claim->claimToken],
+        );
+        $this->releaseUpdateLock($claim->updateId);
+    }
+
     private function tryAcquireUpdateLock(int $updateId): bool
     {
         $result = $this->connection->fetchOne(

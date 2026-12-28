@@ -6,6 +6,7 @@ framework:
             command.bus:
                 middleware:
                     - App\Core\Infrastructure\Outbox\SelectiveDoctrineTransactionMiddleware
+                    - App\Core\Infrastructure\Outbox\CommandFenceMiddleware
                     - App\Core\Infrastructure\Outbox\RetryFailedCommandExecutionMiddleware
             query.bus: ~
             event.bus:

@@ -13,6 +13,8 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\TelegramInteractionStateRedisKeys;
+use App\Presentation\Telegram\Interaction\TelegramChatFenceContext;
 use App\Expense\Application\Validation\ExpenseAmountValidator;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Query\GetExpenseCurrenciesByLastPurchaseQuery;
@@ -46,6 +48,8 @@ use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryPageRenderer;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseHistoryView;
 use App\Presentation\Telegram\Pagination\TelegramPaginationKeyboard;
+use App\Tests\Fixtures\InMemoryTelegramInteractionStateRedisStorage;
+use App\Tests\Fixtures\TelegramChatFenceTestContextFactory;
 use PHPUnit\Framework\TestCase;
 use Predis\Client;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -436,7 +440,12 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
 
     private function createStateRepository(ExpenseHistoryFilterTestRedisClient $redis): ExpenseHistoryInteractionStateRepository
     {
-        return new ExpenseHistoryInteractionStateRepository(new RedisUserInteractionStateRepository($redis));
+        $keys = new TelegramInteractionStateRedisKeys();
+        $context = $redis->fenceContext($keys);
+
+        return new ExpenseHistoryInteractionStateRepository(
+            new RedisUserInteractionStateRepository($redis, $keys, $context, 600),
+        );
     }
 
     private function callbackUpdate(int $messageId = 501): TelegramUpdate
@@ -466,26 +475,56 @@ final class ExpenseHistoryFilterHandlerTest extends TestCase
 
 final class ExpenseHistoryFilterTestRedisClient extends Client
 {
+    private InMemoryTelegramInteractionStateRedisStorage $storage;
+
+    private ?TelegramChatFenceContext $fenceContext = null;
+
     public ?string $serializedState = null;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->storage = new InMemoryTelegramInteractionStateRedisStorage();
+    }
 
     /** @param array<array-key, mixed> $arguments */
     #[\Override]
     public function __call($method, $arguments)
     {
+        if ($method === 'eval') {
+            $result = $this->storage->evaluate($arguments);
+            $this->serializedState = $this->storage->valueFor('bot:interaction_state:123456');
+
+            return $result;
+        }
         if ($method === 'get') {
-            return $this->serializedState;
+            return $this->storage->valueFor((string) $arguments[0]);
         }
         if ($method === 'setex') {
-            $this->serializedState = $arguments[2];
+            $this->setRaw((string) $arguments[0], (string) $arguments[2]);
 
             return 'OK';
         }
         if ($method === 'del') {
-            $this->serializedState = null;
+            $this->storage->delete((string) $arguments[0]);
+            $this->serializedState = $this->storage->valueFor('bot:interaction_state:123456');
 
             return 1;
         }
 
         throw new \BadMethodCallException('Unexpected Redis command.');
+    }
+
+    public function setRaw(string $key, string $value): void
+    {
+        $this->storage->setRaw($key, $value);
+        $this->serializedState = $this->storage->valueFor('bot:interaction_state:123456');
+    }
+
+    public function fenceContext(TelegramInteractionStateRedisKeys $keys): TelegramChatFenceContext
+    {
+        $this->fenceContext ??= TelegramChatFenceTestContextFactory::activate($this, 123456, 111, $keys);
+
+        return $this->fenceContext;
     }
 }

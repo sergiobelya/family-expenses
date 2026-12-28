@@ -7,6 +7,7 @@ use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinatorInterface;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Reporting\Application\Message\GenerateExpenseReportMessage;
@@ -29,6 +30,7 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
         private ExpenseReportGenerationServiceInterface $generation,
         private RedisExpenseReportTelegramStateRepository $telegramStates,
         private UserInteractionStateRepositoryInterface $stateRepository,
+        private TelegramChatFenceCoordinatorInterface $chatFenceCoordinator,
         private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportResultScreen $resultScreen,
         private ExpenseReportRateRequirementsFinder $requirementsFinder,
@@ -176,76 +178,126 @@ final readonly class ExpenseReportOutcomeDelivery implements ExpenseReportOutcom
                 return false;
             }
 
-            $interactionState = $rebound
-                ? null
-                : $this->stateRepository->get($telegramState->telegramUserId);
-            $interaction = ExpenseReportInteractionState::fromUserState($interactionState);
-            if ($interaction !== null && $interaction->sessionId() !== (string) $message->reportId) {
-                if ($recoveryContext === null) {
-                    return false;
-                }
-                $telegramState = $this->presenter->createRecoveryDeliveryState($view, $recoveryContext);
-                if ($telegramState === null) {
-                    return false;
-                }
-                $interactionState = null;
-                $interaction = null;
-            }
-            if ($interaction !== null && $interaction->step !== ExpenseReportInteractionState::PROCESSING) {
-                $this->markDelivered($execution);
-
+            $chatId = $telegramState->chatId;
+            $telegramUserId = $telegramState->telegramUserId;
+            $fenceLease = $this->chatFenceCoordinator->tryEnter($chatId, $telegramUserId);
+            if ($fenceLease === null) {
                 return false;
             }
-            if ($interaction === null) {
-                $interactionState = null;
-            }
 
-            if ($execution->status === CommandExecutionStatus::FAILED) {
-                $session = $this->present($view, $telegramState, $interactionState);
-                if ($view->status === ExpenseReportStatus::DRAFT) {
+            try {
+                $latestTelegramState = $this->telegramStates->find(
+                    (string) $message->reportId,
+                    (string) $message->requestedByUserId,
+                );
+                if ($latestTelegramState !== null) {
+                    if (
+                        $latestTelegramState->chatId !== $fenceLease->fence->resourceId
+                        || $latestTelegramState->telegramUserId !== $telegramState->telegramUserId
+                    ) {
+                        return false;
+                    }
+                    $storedTelegramState = $latestTelegramState;
+                    $rebound = !$storedTelegramState->familyId->equals($message->familyId);
+                    $telegramState = $rebound
+                        ? ($recoveryContext === null
+                            ? null
+                            : $this->presenter->createRecoveryDeliveryState($view, $recoveryContext))
+                        : $storedTelegramState;
+                    if ($telegramState === null) {
+                        return false;
+                    }
+                } elseif ($storedTelegramState !== null) {
+                    if ($recoveryContext === null) {
+                        return false;
+                    }
+                    $telegramState = $this->presenter->createRecoveryDeliveryState($view, $recoveryContext);
+                    if ($telegramState === null) {
+                        return false;
+                    }
+                    $rebound = true;
+                }
+
+                if (
+                    $telegramState->chatId !== $fenceLease->fence->resourceId
+                    || $telegramState->telegramUserId !== $telegramUserId
+                ) {
+                    return false;
+                }
+
+                $interactionState = $rebound
+                    ? null
+                    : $this->stateRepository->get($telegramState->telegramUserId);
+                $interaction = ExpenseReportInteractionState::fromUserState($interactionState);
+                if ($interaction !== null && $interaction->sessionId() !== (string) $message->reportId) {
+                    if ($recoveryContext === null) {
+                        return false;
+                    }
+                    $telegramState = $this->presenter->createRecoveryDeliveryState($view, $recoveryContext);
+                    if ($telegramState === null) {
+                        return false;
+                    }
+                    $interactionState = null;
+                    $interaction = null;
+                }
+                if ($interaction !== null && $interaction->step !== ExpenseReportInteractionState::PROCESSING) {
+                    $this->markDelivered($execution);
+
+                    return false;
+                }
+                if ($interaction === null) {
+                    $interactionState = null;
+                }
+
+                if ($execution->status === CommandExecutionStatus::FAILED) {
+                    $session = $this->present($view, $telegramState, $interactionState);
+                    if ($view->status === ExpenseReportStatus::DRAFT) {
+                        $messageId = $this->resultScreen->showFailure(
+                            $session,
+                            $telegramState->progressMessageId,
+                            'expense.report.settings_changed',
+                            false,
+                        );
+                        $this->saveDeliveryState(
+                            $telegramState,
+                            $session,
+                            ExpenseReportInteractionState::OUTCOME_ERROR,
+                            $messageId,
+                            ['message_key' => 'expense.report.settings_changed', 'has_rate_choices' => false],
+                        );
+                        $this->markDelivered($execution);
+
+                        return true;
+                    }
+                    $hasRateChoices = $this->requirementsFinder->find($session)->requirements !== [];
                     $messageId = $this->resultScreen->showFailure(
                         $session,
                         $telegramState->progressMessageId,
-                        'expense.report.settings_changed',
-                        false,
+                        'expense.report.technical_failure',
+                        true,
+                        $hasRateChoices,
                     );
                     $this->saveDeliveryState(
                         $telegramState,
                         $session,
                         ExpenseReportInteractionState::OUTCOME_ERROR,
                         $messageId,
-                        ['message_key' => 'expense.report.settings_changed', 'has_rate_choices' => false],
+                        ['message_key' => 'expense.report.technical_failure', 'has_rate_choices' => $hasRateChoices],
                     );
                     $this->markDelivered($execution);
 
                     return true;
                 }
-                $hasRateChoices = $this->requirementsFinder->find($session)->requirements !== [];
-                $messageId = $this->resultScreen->showFailure(
-                    $session,
-                    $telegramState->progressMessageId,
-                    'expense.report.technical_failure',
-                    true,
-                    $hasRateChoices,
-                );
-                $this->saveDeliveryState(
-                    $telegramState,
-                    $session,
-                    ExpenseReportInteractionState::OUTCOME_ERROR,
-                    $messageId,
-                    ['message_key' => 'expense.report.technical_failure', 'has_rate_choices' => $hasRateChoices],
-                );
+
+                /** @var ExpenseReportProcessingStatus $status */
+                $session = $this->present($view, $telegramState, $interactionState);
+                $this->deliverOutcome($status, $unavailable, $session, $telegramState);
                 $this->markDelivered($execution);
 
                 return true;
+            } finally {
+                $this->chatFenceCoordinator->release($fenceLease);
             }
-
-            /** @var ExpenseReportProcessingStatus $status */
-            $session = $this->present($view, $telegramState, $interactionState);
-            $this->deliverOutcome($status, $unavailable, $session, $telegramState);
-            $this->markDelivered($execution);
-
-            return true;
         } catch (NotFamilyMemberException) {
             $this->markDelivered($execution);
 

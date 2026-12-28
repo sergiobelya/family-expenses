@@ -10,6 +10,7 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinatorInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Export\ExpenseReportCsvExporter;
 use App\Reporting\Application\Export\ExpenseReportExportFormat;
@@ -32,6 +33,7 @@ final readonly class ExpenseReportExportOutcomeDelivery
         private ExpenseReportXlsxExporterInterface $xlsxExporter,
         private RedisExpenseReportTelegramStateRepository $telegramStates,
         private UserInteractionStateRepositoryInterface $interactionStates,
+        private TelegramChatFenceCoordinatorInterface $chatFenceCoordinator,
         private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportResultScreen $resultScreen,
         private TelegramApiClientInterface $telegram,
@@ -55,16 +57,36 @@ final readonly class ExpenseReportExportOutcomeDelivery
                 return false;
             }
 
-            $target = $this->resolveTarget($view, $message, $recoveryContext);
-            if ($target === null) {
+            $storedTelegramState = $this->telegramStates->find(
+                (string) $message->reportId,
+                (string) $message->requestedByUserId,
+            );
+            $matchingContext = $this->matchingRecoveryContext($recoveryContext, $message);
+            $chatId = $storedTelegramState->chatId ?? $matchingContext?->chatId;
+            $telegramUserId = $storedTelegramState->telegramUserId ?? $matchingContext?->telegramUserId;
+            if ($chatId === null || $telegramUserId === null) {
                 return false;
             }
 
-            if (!$this->hasFileOutcome($execution, $message, $view)) {
-                return $this->deliverFailure($execution, $view, $message, $target);
+            $fenceLease = $this->chatFenceCoordinator->tryEnter($chatId, $telegramUserId);
+            if ($fenceLease === null) {
+                return false;
             }
 
-            return $this->deliverFile($execution, $view, $message, $target);
+            try {
+                $target = $this->resolveTarget($view, $message, $recoveryContext);
+                if ($target === null || $target->chatId !== $fenceLease->fence->resourceId) {
+                    return false;
+                }
+
+                if (!$this->hasFileOutcome($execution, $message, $view)) {
+                    return $this->deliverFailure($execution, $view, $message, $target);
+                }
+
+                return $this->deliverFile($execution, $view, $message, $target);
+            } finally {
+                $this->chatFenceCoordinator->release($fenceLease);
+            }
         } catch (NotFamilyMemberException) {
             $this->markDelivered($execution);
 

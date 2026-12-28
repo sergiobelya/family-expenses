@@ -98,7 +98,7 @@ class TelegramUpdateRouterTest extends TestCase
             ],
         ]));
 
-        self::assertSame(['clear', 'get', 'supports', 'handle'], $events);
+        self::assertSame(['get', 'clear', 'supports', 'handle'], $events);
     }
 
     public function testOrdinaryTextDoesNotClearActiveFlow(): void

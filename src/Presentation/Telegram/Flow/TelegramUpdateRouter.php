@@ -52,11 +52,11 @@ readonly class TelegramUpdateRouter
             $update = $update->withText($fullMenuButtonText);
         }
 
+        $state = $this->stateRepository->get($context->telegramUserId);
         if ($this->isMainMenuNavigation($update, $context)) {
             $this->stateRepository->clear($context->telegramUserId);
+            $state = null;
         }
-
-        $state = $this->stateRepository->get($context->telegramUserId);
 
         foreach ($this->handlers as $handler) {
             if ($handler instanceof FamilyContextFlowHandlerInterface) {
@@ -69,6 +69,9 @@ readonly class TelegramUpdateRouter
                 try {
                     $handler->handle($update, $context, $state);
                 } catch (Throwable $e) {
+                    if (TelegramChatFenceFailureDetector::contains($e)) {
+                        throw $e;
+                    }
                     $this->handleUnhandledException($context, $e);
                 }
                 return;
@@ -81,6 +84,9 @@ readonly class TelegramUpdateRouter
                 try {
                     $handler->handle($update, $context, $state);
                 } catch (Throwable $e) {
+                    if (TelegramChatFenceFailureDetector::contains($e)) {
+                        throw $e;
+                    }
                     $this->handleUnhandledException($context, $e);
                 }
                 return;

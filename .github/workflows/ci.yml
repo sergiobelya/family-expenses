@@ -171,7 +171,7 @@ jobs:
             -   uses: ./.github/actions/setup-postgres
 
             -   name: Start PostgreSQL
-                run: docker compose up -d --wait postgres
+                run: docker compose up -d --wait postgres redis
 
             -   name: PostgreSQL integration tests
                 run: docker compose run --rm -T php-app composer test:integration

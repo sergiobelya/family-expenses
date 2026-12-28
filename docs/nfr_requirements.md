@@ -291,6 +291,12 @@ The inbox is the durable deduplication and processing record; it does not retain
 
 This checkpoint is independent of inbox retention and applies only to long polling; webhook deliveries do not advance it. The receipt sequence is the monotonic delivery order used to advance a contiguous done prefix, while `checkpoint_update_id` is the Telegram offset boundary.
 
+**TelegramChatFence**
+- `chat_id` (primary key, private Telegram chat identifier)
+- `token` (monotonically increasing fencing token)
+
+Retain one row per private chat so token values are never reused; a session-level PostgreSQL advisory lock serializes token increments, while command transactions hold a shared row lock during fence validation.
+
 **TelegramUpdateDeliveryReceipt**
 - `receipt_sequence` (monotonic primary key), `epoch`, `update_id` (FK to inbox), `received_at`
 - Unique `(epoch, update_id)`

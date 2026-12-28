@@ -11,6 +11,8 @@ parameters:
     app.messenger.interactive_retry_after_maximum_milliseconds: 300000
     app.telegram.update_inbox.lease_seconds: 300
     app.telegram.update_inbox.retention_days: 7
+    app.telegram.update_handler.deadline_seconds: 240
+    app.telegram.update_fence.meta_ttl_seconds: 600
     app.telegram.polling.quiet_period_seconds: 432000
     app.telegram_bot_token: '%env(TELEGRAM_BOT_TOKEN)%'
     app.telegram_bot_username: '%env(TELEGRAM_BOT_USERNAME)%'
@@ -97,6 +99,18 @@ services:
     App\Core\Application\Messenger\MessageBusDispatcherInterface:
         alias: App\Core\Infrastructure\Messenger\MessageBusDispatcher
 
+    App\Core\Application\Messenger\CommandFenceContextInterface:
+        alias: App\Presentation\Telegram\Interaction\TelegramChatFenceContext
+
+    App\Core\Application\Messenger\CommandFenceValidatorInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramChatFenceValidator
+
+    App\Core\Application\Messenger\CommandFenceMetadataKeyInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Redis\TelegramInteractionStateRedisKeys
+
+    App\Presentation\Telegram\Interaction\TelegramChatFenceContextInterface:
+        alias: App\Presentation\Telegram\Interaction\TelegramChatFenceContext
+
     App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface:
         alias: App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository
 
@@ -105,6 +119,33 @@ services:
 
     App\Presentation\Telegram\Inbox\TelegramPollingCheckpointStoreInterface:
         alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointStore
+
+    App\Presentation\Telegram\Inbox\TelegramChatFenceLockInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramChatFenceLock
+
+    App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinatorInterface:
+        alias: App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinator
+
+    App\Presentation\Telegram\Inbox\TelegramChatFencePublisherInterface:
+        alias: App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisTelegramChatFencePublisher
+
+    App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository:
+        arguments:
+            $fenceMetaTtlSeconds: '%app.telegram.update_fence.meta_ttl_seconds%'
+
+    App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftRepository:
+        arguments:
+            $fenceMetaTtlSeconds: '%app.telegram.update_fence.meta_ttl_seconds%'
+
+    App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository:
+        arguments:
+            $fenceMetaTtlSeconds: '%app.telegram.update_fence.meta_ttl_seconds%'
+
+    App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinator:
+        arguments:
+            $inboxLeaseSeconds: '%app.telegram.update_inbox.lease_seconds%'
+            $handlerDeadlineSeconds: '%app.telegram.update_handler.deadline_seconds%'
+            $fenceMetaTtlSeconds: '%app.telegram.update_fence.meta_ttl_seconds%'
 
     App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore:
         arguments:
@@ -120,9 +161,6 @@ services:
         arguments:
             $retentionDays: '%app.telegram.update_inbox.retention_days%'
 
-    App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository:
-        arguments:
-            $cache: '@cache.app'
 
     App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface:
         alias: App\Reporting\Infrastructure\Family\FamilyApplicationExpenseReportSettingsProvider

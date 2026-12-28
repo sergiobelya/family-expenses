@@ -5,12 +5,11 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\ExpenseReports;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\UserId;
-use App\Core\Application\Messenger\MessageBusDispatcherInterface;
-use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportCallbackData;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportOutcomeDelivery;
@@ -21,7 +20,7 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultTextBuilder
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSession;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSessionPresenterInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramState;
-use App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Message\GenerateExpenseReportMessage;
@@ -31,11 +30,13 @@ use App\Reporting\Domain\ValueObject\ExpenseReportFailureReason;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceTestRedisClient;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceCoordinator;
+use App\Tests\Fixtures\TelegramReportStateRepositoryTestFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -117,8 +118,9 @@ final class ExpenseReportOutcomeDeliveryTest extends TestCase
             $executions,
             $reports,
             $generation,
-            new RedisExpenseReportTelegramStateRepository(new ArrayAdapter()),
+            TelegramReportStateRepositoryTestFactory::create(new InMemoryTelegramChatFenceTestRedisClient()),
             $interactionStates,
+            new InMemoryTelegramChatFenceCoordinator(),
             $this->createMock(ExpenseReportSessionPresenterInterface::class),
             $this->createResultScreen(),
             new ExpenseReportRateRequirementsFinder($this->createMock(MessageBusDispatcherInterface::class)),
@@ -179,8 +181,8 @@ final class ExpenseReportOutcomeDeliveryTest extends TestCase
             null,
         );
         $telegramState = new ExpenseReportTelegramState($reportId, $familyId, $userId, 123456, 123456, 'en', 'Family', 501, 3);
-        $cache = new ArrayAdapter();
-        $telegramStates = new RedisExpenseReportTelegramStateRepository($cache);
+        $redis = new InMemoryTelegramChatFenceTestRedisClient();
+        $telegramStates = TelegramReportStateRepositoryTestFactory::create($redis, $telegramState);
         $telegramStates->save($telegramState);
 
         $executions = $this->createMock(CommandExecutionStoreInterface::class);
@@ -252,6 +254,7 @@ final class ExpenseReportOutcomeDeliveryTest extends TestCase
             $this->createMock(ExpenseReportGenerationServiceInterface::class),
             $telegramStates,
             $interactionStates,
+            new InMemoryTelegramChatFenceCoordinator(),
             $presenter,
             $resultScreen,
             new ExpenseReportRateRequirementsFinder($this->createMock(MessageBusDispatcherInterface::class)),
