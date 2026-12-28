@@ -46,7 +46,19 @@ Failed or incomplete output is retained under the checkpoint's `runs/<task-id>/`
 
 Checkpoint and minimal credential-free event records live under the repository's Git metadata, in a directory keyed by the manifest hash. Resume checks the manifest, branch, `HEAD`, worktree fingerprint, remote target, and original untracked-file baseline. It fails closed if any differ.
 
-After manually fixing a failed task, preview the paths that would be accepted into the checkpoint:
+If the current branch has advanced since the checkpoint, first inspect the intervening commits. HEAD adoption accepts only a descendant on the checkpoint branch (or the saved target branch during branch creation). It is unavailable while a commit or push is pending, after a task was pushed, or after the sequence has completed:
+
+```bash
+python3 tools/task-sequence-runner/runner.py --manifest path/to/sequence.json --adopt-current-head
+```
+
+Review every listed commit and the working-tree paths. Accepted commits become ancestors of the task branch; a later push may send commits not already on the remote. The confirmation token is tied to the exact commit range, branch, checkpoint, and current working-tree fingerprint. Confirm the new base explicitly:
+
+```bash
+python3 tools/task-sequence-runner/runner.py --manifest path/to/sequence.json --adopt-current-head --confirm-head-adopt TOKEN
+```
+
+HEAD adoption changes only the checkpoint's expected commit; it does not accept local file changes. If `working_tree_matches_checkpoint` is false, separately preview and confirm those changes:
 
 ```bash
 python3 tools/task-sequence-runner/runner.py --manifest path/to/sequence.json --adopt-current-state
@@ -59,7 +71,7 @@ python3 tools/task-sequence-runner/runner.py --manifest path/to/sequence.json --
 python3 tools/task-sequence-runner/runner.py --manifest path/to/sequence.json --resume
 ```
 
-Adoption requires the same branch and `HEAD`; pre-existing untracked files must remain unchanged. The token binds confirmation to the exact previewed worktree state.
+Worktree adoption requires the same branch and checkpoint `HEAD`; pre-existing untracked files must remain unchanged. Its token binds confirmation to the exact previewed worktree state. HEAD adoption requires the current commit to descend from the saved commit and preserves the independent worktree check; divergent history is rejected.
 
 The runner strips common Git/GitHub credentials from Junie's environment, isolates the GitHub CLI config, and blocks ordinary Git write commands in agent subprocesses. This is defense-in-depth, **not an OS-level sandbox**: Junie still runs as the host user with access to the project and may invoke other local programs. Use only trusted manifests/tasks and do not treat the command wrapper as protection from a malicious task or prompt.
 

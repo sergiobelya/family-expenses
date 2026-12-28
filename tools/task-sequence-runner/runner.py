@@ -8,11 +8,13 @@ from typing import Any
 
 from git_state import (
     RunnerError,
+    adopt_current_head,
     adopt_current_state,
     checkpoint_path,
     create_initial_checkpoint,
     discover_repository,
     inspect_git,
+    preview_current_head_adoption,
     preview_current_state_adoption,
     validate_preflight,
     validate_resume,
@@ -20,6 +22,11 @@ from git_state import (
 from git_operations import run_sequence
 from manifest import ManifestError, TaskManifest, load_manifest
 from runner_lock import sequence_lock
+
+
+HEAD_ADOPTION_WARNING = (
+    "Accepted commits become ancestors of the task branch; a later push may send commits not already on the remote."
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,12 +38,18 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--resume", action="store_true", help="Continue the sequence from its validated checkpoint.")
     mode.add_argument("--run", action="store_true", help="Initialize if needed, then run the explicit task sequence.")
     mode.add_argument("--adopt-current-state", action="store_true", help="Preview or explicitly accept the changed worktree in the checkpoint.")
+    mode.add_argument("--adopt-current-head", action="store_true", help="Preview or explicitly accept descendant commits in the checkpoint.")
     parser.add_argument("--confirm-adopt", metavar="TOKEN", help="Confirm only the exact worktree state shown by the adoption preview.")
+    parser.add_argument("--confirm-head-adopt", metavar="TOKEN", help="Confirm only the exact descendant commits shown by the HEAD adoption preview.")
     parser.add_argument("--timeout-seconds", type=int, default=3600)
     parser.add_argument("--max-review-cycles", type=int, default=8)
     arguments = parser.parse_args(argv)
     if arguments.confirm_adopt is not None and not arguments.adopt_current_state:
         parser.error("--confirm-adopt requires --adopt-current-state")
+    if arguments.confirm_head_adopt is not None and not arguments.adopt_current_head:
+        parser.error("--confirm-head-adopt requires --adopt-current-head")
+    if arguments.confirm_adopt is not None and arguments.confirm_head_adopt is not None:
+        parser.error("--confirm-adopt and --confirm-head-adopt cannot be used together")
 
     try:
         root = discover_repository(Path.cwd())
@@ -78,6 +91,49 @@ def main(argv: list[str] | None = None) -> int:
                         "paths_to_accept": list(changed_paths),
                         "confirmation_token": confirmation_token,
                         "confirmation_command": f"rerun with --adopt-current-state --confirm-adopt {confirmation_token}",
+                        "checkpoint_written": False,
+                        "state": state,
+                    }
+                )
+            return 0
+
+        if arguments.adopt_current_head:
+            if arguments.confirm_head_adopt is not None:
+                with sequence_lock(root):
+                    state_file, state, commits, working_tree_paths, working_tree_matches = adopt_current_head(
+                        root,
+                        manifest,
+                        arguments.confirm_head_adopt,
+                    )
+                _print_json(
+                    {
+                        "status": "checkpoint_head_accepted",
+                        "checkpoint": _display_path(root, state_file),
+                        "accepted_commits": list(commits),
+                        "working_tree_paths": list(working_tree_paths),
+                        "working_tree_matches_checkpoint": working_tree_matches,
+                        "warning": HEAD_ADOPTION_WARNING,
+                        "state": state,
+                    }
+                )
+            else:
+                state_file, state, commits, working_tree_paths, snapshot, confirmation_token = (
+                    preview_current_head_adoption(root, manifest)
+                )
+                _print_json(
+                    {
+                        "status": "head_adoption_preview",
+                        "checkpoint": _display_path(root, state_file),
+                        "checkpoint_head": state["expected_head"],
+                        "current_head": snapshot.head,
+                        "commits_to_accept": list(commits),
+                        "working_tree_paths": list(working_tree_paths),
+                        "working_tree_matches_checkpoint": snapshot.state_sha256 == state["git_state_sha256"],
+                        "warning": HEAD_ADOPTION_WARNING,
+                        "confirmation_token": confirmation_token,
+                        "confirmation_command": (
+                            "rerun with --adopt-current-head --confirm-head-adopt " + confirmation_token
+                        ),
                         "checkpoint_written": False,
                         "state": state,
                     }

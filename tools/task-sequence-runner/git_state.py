@@ -26,6 +26,7 @@ CHECKPOINT_PHASES = {
     "pushed",
     "sequence_complete",
 }
+HEAD_ADOPTION_PHASES = {"ready", "branch", "implement", "verify", "review"}
 
 
 class RunnerError(RuntimeError):
@@ -418,6 +419,104 @@ def preview_current_state_adoption(
     if snapshot.branch != state["branch"] or snapshot.head != state["expected_head"]:
         raise RunnerError("Checkpoint adoption blocked: current branch or HEAD differs from the checkpoint.")
 
+    _assert_original_untracked_baseline_unchanged(state, snapshot)
+
+    original_baseline_paths = set(state["untracked_baseline"])
+    adopted_paths = tuple(path for path in snapshot.changed_paths if path not in original_baseline_paths)
+    confirmation_token = hashlib.sha256(
+        (manifest.sha256 + "\0" + snapshot.state_sha256 + "\0" + "\0".join(adopted_paths)).encode("utf-8")
+    ).hexdigest()
+    return state_file, state, adopted_paths, snapshot, confirmation_token
+
+
+def preview_current_head_adoption(
+    root: Path,
+    manifest: TaskManifest,
+) -> tuple[Path, dict[str, Any], tuple[dict[str, str], ...], tuple[str, ...], GitSnapshot, str]:
+    state_file, state = read_checkpoint(root, manifest)
+    if state["phase"] not in HEAD_ADOPTION_PHASES:
+        raise RunnerError("Checkpoint adoption blocked: HEAD cannot be adopted during commit, push, or completed phases.")
+
+    snapshot = inspect_git(root)
+    if not snapshot.remotes:
+        raise RunnerError("Checkpoint adoption blocked: no Git remote is configured.")
+    if snapshot.push_remote != state["push_remote"] or snapshot.remote_fingerprints != state["remote_fingerprints"]:
+        raise RunnerError("Checkpoint adoption blocked: configured Git remote target changed.")
+
+    allowed_branches = {state["branch"]}
+    if state["phase"] == "branch" and state["target_branch"] is not None:
+        allowed_branches.add(state["target_branch"])
+    if snapshot.branch not in allowed_branches:
+        raise RunnerError("Checkpoint adoption blocked: current branch differs from the checkpoint.")
+    _assert_original_untracked_baseline_unchanged(state, snapshot)
+
+    expected_head = state["expected_head"]
+    if not _is_full_object_id(expected_head):
+        raise RunnerError("Checkpoint adoption blocked: saved HEAD is not a full Git object ID.")
+    if snapshot.head == expected_head:
+        raise RunnerError("Checkpoint adoption blocked: there are no new commits to accept.")
+
+    ancestry = _git(root, ["merge-base", "--is-ancestor", expected_head, snapshot.head], check=False)
+    if ancestry.returncode == 1:
+        raise RunnerError("Checkpoint adoption blocked: current HEAD is not a descendant of the checkpoint HEAD.")
+    if ancestry.returncode != 0:
+        raise RunnerError("Unable to verify that current HEAD descends from the checkpoint HEAD.")
+
+    log_result = _git(
+        root,
+        ["log", "--reverse", "--topo-order", "--format=%H%x09%s", f"{expected_head}..{snapshot.head}"],
+        check=False,
+    )
+    if log_result.returncode != 0:
+        raise RunnerError("Unable to list commits proposed for HEAD adoption.")
+    commits: list[dict[str, str]] = []
+    for line in log_result.stdout.decode("utf-8", errors="replace").splitlines():
+        object_id, separator, subject = line.partition("\t")
+        if not separator or not _is_full_object_id(object_id):
+            raise RunnerError("Git returned an invalid commit list for HEAD adoption.")
+        commits.append({"sha": object_id, "subject": subject})
+    if not commits:
+        raise RunnerError("Checkpoint adoption blocked: no new commits were found between the two HEADs.")
+
+    baseline_paths = {
+        path for path in state["untracked_baseline"] if not _is_generated_python_bytecode_path(path)
+    }
+    working_tree_paths = tuple(path for path in snapshot.changed_paths if path not in baseline_paths)
+    token_payload = {
+        "checkpoint": state,
+        "commits": commits,
+        "manifest_sha256": manifest.sha256,
+        "snapshot": {
+            "branch": snapshot.branch,
+            "head": snapshot.head,
+            "push_remote": snapshot.push_remote,
+            "remote_fingerprints": snapshot.remote_fingerprints,
+            "state_sha256": snapshot.state_sha256,
+        },
+    }
+    token_bytes = json.dumps(token_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    confirmation_token = hashlib.sha256(token_bytes).hexdigest()
+    return state_file, state, tuple(commits), working_tree_paths, snapshot, confirmation_token
+
+
+def adopt_current_head(
+    root: Path,
+    manifest: TaskManifest,
+    confirmation_token: str,
+) -> tuple[Path, dict[str, Any], tuple[dict[str, str], ...], tuple[str, ...], bool]:
+    state_file, state, commits, working_tree_paths, snapshot, current_token = preview_current_head_adoption(root, manifest)
+    if confirmation_token != current_token:
+        raise RunnerError("HEAD or working tree changed after the adoption preview; review a fresh preview first.")
+
+    working_tree_matches_checkpoint = snapshot.state_sha256 == state["git_state_sha256"]
+    state["expected_head"] = snapshot.head
+    state["last_step"] = "operator_adopt_head"
+    state["last_result"] = "checkpoint_head_accepted"
+    write_checkpoint(state_file, state)
+    return state_file, state, commits, working_tree_paths, working_tree_matches_checkpoint
+
+
+def _assert_original_untracked_baseline_unchanged(state: dict[str, Any], snapshot: GitSnapshot) -> None:
     original_baseline = state["untracked_baseline_sha256"]
     if any(
         snapshot.untracked_hashes.get(path) != digest
@@ -426,12 +525,9 @@ def preview_current_state_adoption(
     ):
         raise RunnerError("Checkpoint adoption blocked: a pre-existing untracked file changed or disappeared.")
 
-    original_baseline_paths = set(state["untracked_baseline"])
-    adopted_paths = tuple(path for path in snapshot.changed_paths if path not in original_baseline_paths)
-    confirmation_token = hashlib.sha256(
-        (manifest.sha256 + "\0" + snapshot.state_sha256 + "\0" + "\0".join(adopted_paths)).encode("utf-8")
-    ).hexdigest()
-    return state_file, state, adopted_paths, snapshot, confirmation_token
+
+def _is_full_object_id(value: str) -> bool:
+    return len(value) in {40, 64} and all(character in "0123456789abcdef" for character in value)
 
 
 def adopt_current_state(
