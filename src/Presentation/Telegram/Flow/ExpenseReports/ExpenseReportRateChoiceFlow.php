@@ -2,10 +2,11 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Flow\Expense\ManualExpenseRateParser;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
-use App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface;
+use App\Reporting\Application\Command\GenerateExpenseReportCommand;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Domain\ValueObject\ExpenseReportRateChoice;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
@@ -16,7 +17,7 @@ final readonly class ExpenseReportRateChoiceFlow implements ExpenseReportRateCho
 {
     public function __construct(
         private ExpenseReportServiceInterface $reports,
-        private ExpenseReportGenerationServiceInterface $generation,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseReportSessionPresenterInterface $presenter,
         private ExpenseReportRateRequirementsFinder $requirementsFinder,
         private ExpenseReportRateChoiceSelection $choiceSelection,
@@ -193,13 +194,13 @@ final readonly class ExpenseReportRateChoiceFlow implements ExpenseReportRateCho
         bool $retry = false,
     ): void {
         $progressMessageId = $this->showProgress($context, $session, $messageId);
-        $this->generation->generate(
+        $this->messageBusDispatcher->dispatchCommand(new GenerateExpenseReportCommand(
             ExpenseReportId::fromString($session->id),
             $session->familyId,
             $session->requestedByUserId,
             $session->revision,
-            retry: $retry,
-        );
+            $retry,
+        ));
     }
 
     /** @param list<string> $unavailableCurrencies */

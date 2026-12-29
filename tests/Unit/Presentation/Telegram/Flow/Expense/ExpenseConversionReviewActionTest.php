@@ -10,9 +10,9 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Currency\Application\Api\ExchangeRateReadModel;
-use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Currency\Application\Command\RequestExchangeRateResolutionCommand;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
-use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Currency\Application\RateResolution\ResolveExchangeRateMessage;
 use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
@@ -72,10 +72,10 @@ final class ExpenseConversionReviewActionTest extends TestCase
             'frankfurter',
             $rateDate,
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::once())
-            ->method('request')
-            ->with(self::isInstanceOf(ExchangeRateLookupRequest::class))
+            ->method('dispatchCommand')
+            ->with(self::isInstanceOf(RequestExchangeRateResolutionCommand::class))
             ->willReturn(ExchangeRateResolution::rateFound($rateDate, $rate, true, true));
         $logger = $this->createMock(LoggerInterface::class);
         $loggedException = null;
@@ -117,10 +117,10 @@ final class ExpenseConversionReviewActionTest extends TestCase
             null,
         );
         $lookupKeys = [];
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::exactly(2))
-            ->method('request')
-            ->with(self::callback(static function (ExchangeRateLookupRequest $request) use (&$lookupKeys): bool {
+            ->method('dispatchCommand')
+            ->with(self::callback(static function (RequestExchangeRateResolutionCommand $request) use (&$lookupKeys): bool {
                 $lookupKeys[] = $request->idempotencyKey;
                 return true;
             }))
@@ -194,7 +194,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         );
         $session->draft->setConversionDraft($conversion);
         $session->draft->setPurchaseDate($date->modify('+1 day'));
-        $action = $this->action($this->createMock(ExchangeRateResolutionRequestInterface::class));
+        $action = $this->action($this->createMock(MessageBusDispatcherInterface::class));
         $rate = ExchangeRate::create(
             CurrencyCode::fromString('PLN'),
             CurrencyCode::fromString('USD'),
@@ -222,8 +222,8 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $session = $this->session($context);
         $date = $session->draft->purchaseDate;
         self::assertNotNull($date);
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->method('request')->willReturn(ExchangeRateResolution::unavailable($date));
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->method('dispatchCommand')->willReturn(ExchangeRateResolution::unavailable($date));
 
         $this->action($request)->prepare($context, $session);
 
@@ -234,8 +234,8 @@ final class ExpenseConversionReviewActionTest extends TestCase
     {
         $context = $this->context();
         $session = $this->session($context);
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->method('request')->willThrowException(new RuntimeException('provider timeout'));
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->method('dispatchCommand')->willThrowException(new RuntimeException('provider timeout'));
 
         $this->action($request)->prepare($context, $session);
 
@@ -260,10 +260,10 @@ final class ExpenseConversionReviewActionTest extends TestCase
             null,
             null,
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::exactly(2))
-            ->method('request')
-            ->with(self::callback(static function (ExchangeRateLookupRequest $request) use (&$keys): bool {
+            ->method('dispatchCommand')
+            ->with(self::callback(static function (RequestExchangeRateResolutionCommand $request) use (&$keys): bool {
                 $keys[] = $request->idempotencyKey;
                 return true;
             }))
@@ -344,8 +344,8 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $session = $this->session($context);
         $date = $session->draft->purchaseDate;
         self::assertNotNull($date);
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->method('request')->willReturn(ExchangeRateResolution::settingsChanged($date));
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->method('dispatchCommand')->willReturn(ExchangeRateResolution::settingsChanged($date));
 
         $this->action($request)->prepare($context, $session);
 
@@ -371,10 +371,10 @@ final class ExpenseConversionReviewActionTest extends TestCase
             null,
             null,
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::exactly(2))
-            ->method('request')
-            ->with(self::callback(static function (ExchangeRateLookupRequest $request) use (&$keys): bool {
+            ->method('dispatchCommand')
+            ->with(self::callback(static function (RequestExchangeRateResolutionCommand $request) use (&$keys): bool {
                 $keys[] = $request->idempotencyKey;
                 return true;
             }))
@@ -432,10 +432,10 @@ final class ExpenseConversionReviewActionTest extends TestCase
             null,
             null,
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::exactly(2))
-            ->method('request')
-            ->with(self::callback(static function (ExchangeRateLookupRequest $request) use (&$keys): bool {
+            ->method('dispatchCommand')
+            ->with(self::callback(static function (RequestExchangeRateResolutionCommand $request) use (&$keys): bool {
                 $keys[] = $request->idempotencyKey;
                 return true;
             }))
@@ -500,9 +500,9 @@ final class ExpenseConversionReviewActionTest extends TestCase
             null,
             null,
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::once())
-            ->method('request')
+            ->method('dispatchCommand')
             ->willReturn(ExchangeRateResolution::queued($date, $execution));
 
         $this->action($request)->prepare($context, $session);
@@ -527,7 +527,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             $session->draft->revision,
             ExpenseConversionLookupStatus::UNAVAILABLE,
         ));
-        $action = $this->action($this->createMock(ExchangeRateResolutionRequestInterface::class));
+        $action = $this->action($this->createMock(MessageBusDispatcherInterface::class));
 
         $action->setManualRate($context, $session, ExchangeRateValue::fromString('0.25'));
 
@@ -598,8 +598,8 @@ final class ExpenseConversionReviewActionTest extends TestCase
     {
         $context = $this->context('PLN');
         $session = $this->session($context);
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->expects(self::never())->method('request');
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->expects(self::never())->method('dispatchCommand');
 
         $this->action($request)->prepare($context, $session);
 
@@ -607,7 +607,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
     }
 
     private function action(
-        ExchangeRateResolutionRequestInterface $request,
+        MessageBusDispatcherInterface $request,
         ?LoggerInterface $logger = null,
     ): ExpenseConversionReviewAction {
         return new ExpenseConversionReviewAction(

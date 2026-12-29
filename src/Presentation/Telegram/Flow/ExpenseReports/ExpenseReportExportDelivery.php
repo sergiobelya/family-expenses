@@ -5,9 +5,10 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
-use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
+use App\Reporting\Application\Command\ExportExpenseReportCommand;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Export\ExpenseReportExportFormat;
 use App\Reporting\Application\Message\ExportExpenseReportMessage;
@@ -18,7 +19,7 @@ final readonly class ExpenseReportExportDelivery implements ExpenseReportExportD
 {
     public function __construct(
         private CommandExecutionStoreInterface $executions,
-        private ExpenseReportExportServiceInterface $exports,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private ExpenseReportServiceInterface $reports,
         private UserInteractionStateRepositoryInterface $interactionStates,
         private ExpenseReportSessionPresenterInterface $presenter,
@@ -77,14 +78,14 @@ final readonly class ExpenseReportExportDelivery implements ExpenseReportExportD
             return;
         }
 
-        $this->exports->request(
+        $this->messageBusDispatcher->dispatchCommand(new ExportExpenseReportCommand(
             $format,
-            $session->id,
+            ExpenseReportId::fromString($session->id),
             $session->familyId,
             $session->requestedByUserId,
             $session->revision,
             $requestId,
-        );
+        ));
         $execution = $this->findExecution($format, $reportId, $requestId);
         if ($execution === null || $execution->status === CommandExecutionStatus::PENDING) {
             $this->showProgress($context, $session, $state, $format, $requestId, $messageId);
@@ -152,14 +153,14 @@ final readonly class ExpenseReportExportDelivery implements ExpenseReportExportD
         int $messageId,
     ): void {
         $this->showProgress($context, $session, $state, $format, $requestId, $messageId);
-        $this->exports->request(
+        $this->messageBusDispatcher->dispatchCommand(new ExportExpenseReportCommand(
             $format,
-            $session->id,
+            ExpenseReportId::fromString($session->id),
             $session->familyId,
             $session->requestedByUserId,
             $session->revision,
             $requestId,
-        );
+        ));
     }
 
     private function resumeCurrentExport(TelegramFamilyMemberContext $context): ?bool
@@ -192,14 +193,14 @@ final readonly class ExpenseReportExportDelivery implements ExpenseReportExportD
             return null;
         }
 
-        $this->exports->request(
+        $this->messageBusDispatcher->dispatchCommand(new ExportExpenseReportCommand(
             $format,
-            $reportId,
+            ExpenseReportId::fromString($reportId),
             $context->activeFamily->familyId,
             $context->user->getId(),
             $report->revision,
             $requestId,
-        );
+        ));
         $execution = $this->findExecution($format, $reportId, $requestId);
         if ($execution !== null && $execution->status !== CommandExecutionStatus::PENDING) {
             $this->outcomeDelivery->deliver($execution, $context);

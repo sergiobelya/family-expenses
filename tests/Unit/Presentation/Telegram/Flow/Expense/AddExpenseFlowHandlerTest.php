@@ -21,7 +21,6 @@ use App\Expense\Application\Query\GetExpenseStoreQuery;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
-use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Expense\Domain\Allocation\DTO\ExpenseAllocationData;
 use App\Expense\Domain\Entity\ExpenseStore;
 use App\Expense\Domain\Entity\ExpenseSaveAttempt;
@@ -1112,20 +1111,21 @@ final class AddExpenseFlowHandlerTest extends TestCase
                     : $session->interaction,
             );
         }
-        $messageBus ??= $this->createMock(MessageBusDispatcherInterface::class);
+        if ($messageBus === null) {
+            $messageBus = $this->createMock(MessageBusDispatcherInterface::class);
+            $messageBus->method('dispatchCommand')->willReturn(
+                ExchangeRateResolution::unavailable(new \DateTimeImmutable('2026-01-01', new \DateTimeZone('UTC'))),
+            );
+        }
         $callbackData = new ExpenseDraftCallbackData();
         $draftService = new ExpenseDraftService(
             $repository,
             $this->createMock(ExpenseAuthorizationService::class),
             $saveAttemptRepository ?? $this->createMock(ExpenseSaveAttemptRepositoryInterface::class),
         );
-        $rateResolution = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $rateResolution->method('request')->willReturn(
-            ExchangeRateResolution::unavailable(new \DateTimeImmutable('2026-01-01', new \DateTimeZone('UTC'))),
-        );
         $conversionCalculator = new ExpenseConversionCalculator();
         $conversionReviewAction = new ExpenseConversionReviewAction(
-            $rateResolution,
+            $messageBus,
             new ExpenseConversionReviewStateStore($draftService, $interactionRepository),
             $this->createMock(\Psr\Log\LoggerInterface::class),
             new ExpenseConversionLookupKeyGenerator(),

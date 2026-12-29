@@ -6,6 +6,7 @@ use App\Core\Application\Message\AsyncCommandHandlerInterface;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Core\Domain\ValueObject\UserId;
 use App\Family\Application\Query\GetActiveFamilyMemberUserIdsForNotificationQuery;
+use App\Family\Application\Message\NotifyFamilyMemberJoinedMessage;
 use App\Identity\Application\Query\GetUserNotificationDetailsQuery;
 use App\Identity\Application\Query\UserNotificationDetails;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;

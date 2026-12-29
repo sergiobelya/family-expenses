@@ -12,6 +12,18 @@ final class ArchitectureBaselineTest extends TestCase
         'target' => 'Doctrine\\Common\\Collections\\Collection',
     ];
 
+    public function testAsyncDispatchRuleCanBeOwnedByAh03b(): void
+    {
+        $violation = [
+            'rule' => 'async-dispatch-outside-transaction',
+            'source' => 'App\\Presentation\\Fixture\\DirectAsyncDispatchFixture',
+            'target' => 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface',
+        ];
+        $entry = [...$violation, 'owner' => 'AH-03b'];
+
+        self::assertSame([], (new ArchitectureBaseline())->validate([$violation], [$entry], ['AH-03b']));
+    }
+
     public function testUnknownOwnerFailsValidation(): void
     {
         $entries = [[...self::VIOLATION, 'owner' => 'AH-99']];

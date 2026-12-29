@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Presentation\Telegram\Notification;
+namespace App\Family\Application\Message;
 
 use App\Core\Application\Message\InteractiveMessageInterface;
 use App\Core\Domain\ValueObject\FamilyId;

@@ -6,9 +6,9 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\StoreId;
 use App\Core\Domain\ValueObject\Timezone;
-use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Currency\Application\Command\RequestExchangeRateResolutionCommand;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
-use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
@@ -42,8 +42,8 @@ final class ExpenseEditConversionActionTest extends TestCase
             $date,
         );
         $session = $this->session($date, $savedRate)->withAmount('20.00');
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->expects(self::never())->method('request');
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->expects(self::never())->method('dispatchCommand');
 
         $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
         $conversionDraft = $prepared->conversionDraft;
@@ -64,10 +64,10 @@ final class ExpenseEditConversionActionTest extends TestCase
             ExchangeRateValue::fromString('4.25'),
             $date,
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::exactly(2))
-            ->method('request')
-            ->willReturnCallback(static fn(ExchangeRateLookupRequest $lookup): ExchangeRateResolution
+            ->method('dispatchCommand')
+            ->willReturnCallback(static fn(RequestExchangeRateResolutionCommand $lookup): ExchangeRateResolution
                 => ExchangeRateResolution::unavailable($lookup->requestedRateDate));
         $action = new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
 
@@ -92,8 +92,8 @@ final class ExpenseEditConversionActionTest extends TestCase
     {
         $context = $this->context();
         $date = new DateTimeImmutable('2026-03-10T00:00:00+00:00');
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->method('request')->willReturn(ExchangeRateResolution::unavailable($date));
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->method('dispatchCommand')->willReturn(ExchangeRateResolution::unavailable($date));
         $action = new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
         $prepared = $action->prepare($context, $this->session($date));
 
@@ -111,10 +111,10 @@ final class ExpenseEditConversionActionTest extends TestCase
         $context = $this->context();
         $date = new DateTimeImmutable('2026-03-10T00:00:00+00:00');
         $requests = [];
-        $rateRequest = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $rateRequest = $this->createMock(MessageBusDispatcherInterface::class);
         $rateRequest->expects(self::exactly(2))
-            ->method('request')
-            ->willReturnCallback(static function (ExchangeRateLookupRequest $request) use (&$requests): ExchangeRateResolution {
+            ->method('dispatchCommand')
+            ->willReturnCallback(static function (RequestExchangeRateResolutionCommand $request) use (&$requests): ExchangeRateResolution {
                 $requests[] = $request;
                 if (count($requests) === 1) {
                     throw new RuntimeException('provider unavailable');
@@ -143,8 +143,8 @@ final class ExpenseEditConversionActionTest extends TestCase
             provider: 'nbp',
             timezone: 'Europe/Warsaw',
         );
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
-        $request->expects(self::never())->method('request');
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
+        $request->expects(self::never())->method('dispatchCommand');
 
         $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
 
@@ -169,10 +169,10 @@ final class ExpenseEditConversionActionTest extends TestCase
             requestedTimezone: Timezone::fromString('UTC'),
         );
         $session = $this->session($date)->withConversionDraft($conversionDraft);
-        $request = $this->createMock(ExchangeRateResolutionRequestInterface::class);
+        $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::once())
-            ->method('request')
-            ->willReturnCallback(static fn(ExchangeRateLookupRequest $lookup): ExchangeRateResolution
+            ->method('dispatchCommand')
+            ->willReturnCallback(static fn(RequestExchangeRateResolutionCommand $lookup): ExchangeRateResolution
                 => ExchangeRateResolution::unavailable($lookup->requestedRateDate));
 
         $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);

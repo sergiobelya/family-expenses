@@ -18,7 +18,7 @@ use App\Family\Domain\Enum\FamilyMemberStatus;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
 use App\Family\Application\Security\InvitationTokenHasher;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
-use App\Presentation\Telegram\Notification\NotifyFamilyMemberJoinedMessage;
+use App\Family\Application\Message\NotifyFamilyMemberJoinedMessage;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Repository\UserRepositoryInterface;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;

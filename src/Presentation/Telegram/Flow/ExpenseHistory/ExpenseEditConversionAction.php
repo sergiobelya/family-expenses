@@ -6,23 +6,24 @@ use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Currency\Application\Api\ExchangeRateReadModel;
-use App\Currency\Application\RateResolution\ExchangeRateLookupRequest;
+use App\Currency\Application\Command\RequestExchangeRateResolutionCommand;
 use App\Currency\Application\RateResolution\ExchangeRateResolution;
-use App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface;
 use App\Currency\Application\RateResolution\ExchangeRateResolutionStatus;
 use App\Expense\Application\Draft\ExpenseConversionDraft;
 use App\Expense\Application\Draft\ExpenseConversionLookupStatus;
 use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use LogicException;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 final readonly class ExpenseEditConversionAction
 {
     public function __construct(
-        private ExchangeRateResolutionRequestInterface $rateResolution,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
         private LoggerInterface $logger,
         private ExpenseConversionLookupKeyGenerator $lookupKeyGenerator,
     ) {}
@@ -220,7 +221,7 @@ final readonly class ExpenseEditConversionAction
         }
 
         try {
-            $resolution = $this->rateResolution->request(new ExchangeRateLookupRequest(
+            $resolution = $this->messageBusDispatcher->dispatchCommand(new RequestExchangeRateResolutionCommand(
                 familyId: $context->activeFamily->familyId,
                 requestedByUserId: $context->user->getId(),
                 sourceCurrency: $conversion->sourceCurrency,
@@ -228,6 +229,9 @@ final readonly class ExpenseEditConversionAction
                 requestedRateDate: $conversion->purchaseDate,
                 idempotencyKey: $lookupKey,
             ));
+            if (!$resolution instanceof ExchangeRateResolution) {
+                throw new LogicException('Exchange-rate resolution command returned an invalid result.');
+            }
             if ($resolution->status !== ExchangeRateResolutionStatus::QUEUED) {
                 return $this->applyResolution($context, $session, $conversion, $lookupKey, $resolution);
             }
