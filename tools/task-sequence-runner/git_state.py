@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import stat
@@ -25,6 +26,7 @@ CHECKPOINT_PHASES = {
     "push_pending",
     "pushed",
     "sequence_complete",
+    "sequence_cancelled",
 }
 HEAD_ADOPTION_PHASES = {"ready", "branch", "implement", "verify", "review"}
 
@@ -199,6 +201,8 @@ def create_initial_checkpoint(root: Path, manifest: TaskManifest) -> tuple[Path,
 
 def validate_resume(root: Path, manifest: TaskManifest) -> tuple[Path, dict[str, Any]]:
     state_file, state = read_checkpoint(root, manifest)
+    if state["phase"] == "sequence_cancelled":
+        raise RunnerError("This task sequence was cancelled and cannot be resumed.")
     snapshot = inspect_git(root)
     if not snapshot.remotes:
         raise RunnerError("Resume blocked: no Git remote is configured.")
@@ -297,7 +301,7 @@ def read_checkpoint(root: Path, manifest: TaskManifest) -> tuple[Path, dict[str,
     expected_task_id = None if completed_sequence else manifest.tasks[state["task_index"]].task_id
     if state["task_id"] != expected_task_id and not (
         state["phase"] in {"ready", "branch"} and state["task_id"] is None
-    ):
+    ) and not (state["phase"] == "sequence_cancelled" and state["task_id"] is None):
         raise RunnerError("Checkpoint task ID is invalid.")
     if state["target_branch"] is not None and not isinstance(state["target_branch"], str):
         raise RunnerError("Checkpoint target branch is invalid.")
@@ -367,6 +371,60 @@ def read_checkpoint(root: Path, manifest: TaskManifest) -> tuple[Path, dict[str,
     return state_file, state
 
 
+def preview_sequence_cancellation(
+    root: Path,
+    manifest: TaskManifest,
+) -> tuple[Path, dict[str, Any], GitSnapshot, str]:
+    state_file, state = read_checkpoint(root, manifest)
+    if state["phase"] in {"sequence_complete", "sequence_cancelled"}:
+        raise RunnerError(f"Cannot cancel a task sequence in phase {state['phase']}.")
+
+    snapshot = inspect_git(root)
+    confirmation_token = _sequence_cancellation_token(manifest, state, snapshot)
+    return state_file, state, snapshot, confirmation_token
+
+
+def cancel_sequence(
+    root: Path,
+    manifest: TaskManifest,
+    confirmation_token: str,
+) -> tuple[Path, dict[str, Any], str]:
+    state_file, state, snapshot, expected_token = preview_sequence_cancellation(root, manifest)
+    if not hmac.compare_digest(confirmation_token, expected_token):
+        raise RunnerError("Cancellation confirmation token is stale; preview cancellation again.")
+
+    cancelled_from_phase = state["phase"]
+    state.update(
+        {
+            "phase": "sequence_cancelled",
+            "target_branch": None,
+            "target_task_index": None,
+            "last_step": "sequence_cancelled",
+            "last_result": "cancelled_by_operator",
+        }
+    )
+    write_checkpoint(state_file, state)
+    return state_file, state, cancelled_from_phase
+
+
+def _sequence_cancellation_token(
+    manifest: TaskManifest,
+    state: dict[str, Any],
+    snapshot: GitSnapshot,
+) -> str:
+    token_payload = {
+        "manifest_sha256": manifest.sha256,
+        "checkpoint": state,
+        "current_branch": snapshot.branch,
+        "current_head": snapshot.head,
+        "git_state_sha256": snapshot.state_sha256,
+        "push_remote": snapshot.push_remote,
+        "remote_fingerprints": snapshot.remote_fingerprints,
+    }
+    encoded = json.dumps(token_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def commit_matches_checkpoint(root: Path, state: dict[str, Any], snapshot: GitSnapshot) -> bool:
     if snapshot.tracked_dirty:
         return False
@@ -402,7 +460,10 @@ def _assert_no_other_active_sequences(sequences_directory: Path, current_manifes
             raise RunnerError("An existing task-sequence checkpoint is unreadable; refusing a new sequence.") from error
         if not isinstance(state, dict) or not isinstance(state.get("manifest_sha256"), str):
             raise RunnerError("An existing task-sequence checkpoint is malformed; refusing a new sequence.")
-        if state["manifest_sha256"] != current_manifest_sha256 and state.get("phase") != "sequence_complete":
+        if state["manifest_sha256"] != current_manifest_sha256 and state.get("phase") not in {
+            "sequence_complete",
+            "sequence_cancelled",
+        }:
             raise RunnerError("Another manifest sequence is still active; resume or finish it before starting a new one.")
 
 

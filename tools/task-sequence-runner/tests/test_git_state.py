@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -417,6 +417,102 @@ class GitStateTest(unittest.TestCase):
         self.assertEqual("checkpoint_head_accepted", confirmed["status"])
         self.assertEqual(accepted_head, confirmed["state"]["expected_head"])
         self.assertEqual((state_file, confirmed["state"]), validate_resume(self.root, self.manifest))
+
+    def test_sequence_cancellation_requires_confirmation_and_preserves_git_state(self) -> None:
+        state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)
+        self._git("checkout", "--quiet", "-b", "task/runner-current")
+        changed_file = self.root / "task-output.txt"
+        changed_file.write_text("keep this work", encoding="utf-8")
+        before = inspect_git(self.root)
+        output = io.StringIO()
+
+        with patch.object(Path, "cwd", return_value=self.root), redirect_stdout(output):
+            preview_exit = main(["--manifest", str(self.manifest_path), "--cancel"])
+
+        preview = json.loads(output.getvalue())
+        self.assertEqual(0, preview_exit)
+        self.assertEqual("cancellation_preview", preview["status"])
+        self.assertEqual(initial_state["phase"], preview["phase"])
+        self.assertNotEqual(preview["checkpoint_branch"], preview["current_branch"])
+        self.assertFalse(preview["working_tree_matches_checkpoint"])
+        self.assertIn("task-output.txt", preview["working_tree_paths"])
+        self.assertFalse(preview["checkpoint_written"])
+        self.assertEqual(64, len(preview["confirmation_token"]))
+        self.assertEqual(initial_state, json.loads(state_file.read_text(encoding="utf-8")))
+
+        output = io.StringIO()
+        with patch.object(Path, "cwd", return_value=self.root), redirect_stdout(output):
+            confirm_exit = main(
+                [
+                    "--manifest",
+                    str(self.manifest_path),
+                    "--cancel",
+                    "--confirm-cancel",
+                    preview["confirmation_token"],
+                ]
+            )
+
+        confirmed = json.loads(output.getvalue())
+        self.assertEqual(0, confirm_exit)
+        self.assertEqual("sequence_cancelled", confirmed["status"])
+        self.assertEqual("sequence_cancelled", confirmed["state"]["phase"])
+        self.assertEqual(initial_state["branch"], confirmed["state"]["branch"])
+        self.assertEqual(initial_state["expected_head"], confirmed["state"]["expected_head"])
+        self.assertEqual(before.branch, inspect_git(self.root).branch)
+        self.assertEqual(before.head, inspect_git(self.root).head)
+        self.assertEqual(before.state_sha256, inspect_git(self.root).state_sha256)
+        self.assertEqual("keep this work", changed_file.read_text(encoding="utf-8"))
+        with self.assertRaisesRegex(RunnerError, "was cancelled"):
+            validate_resume(self.root, self.manifest)
+
+        second_manifest_path = self.root / "second-manifest.json"
+        second_manifest_path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "tasks": [
+                        {
+                            "id": "TST-01",
+                            "backlog": "docs/tasks/queue.md",
+                            "slug": "runner-task-second-sequence",
+                            "depends_on": [],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        second_manifest = load_manifest(second_manifest_path, self.root)
+        second_checkpoint, _ = create_initial_checkpoint(self.root, second_manifest)
+        self.assertTrue(second_checkpoint.is_file())
+
+    def test_sequence_cancellation_confirmation_expires_when_git_state_changes(self) -> None:
+        state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)
+        output = io.StringIO()
+        with patch.object(Path, "cwd", return_value=self.root), redirect_stdout(output):
+            preview_exit = main(["--manifest", str(self.manifest_path), "--cancel"])
+        preview = json.loads(output.getvalue())
+        self.assertEqual(0, preview_exit)
+
+        changed_file = self.root / "task-output.txt"
+        changed_file.write_text("keep this work", encoding="utf-8")
+        output = io.StringIO()
+        errors = io.StringIO()
+        with patch.object(Path, "cwd", return_value=self.root), redirect_stdout(output), redirect_stderr(errors):
+            confirm_exit = main(
+                [
+                    "--manifest",
+                    str(self.manifest_path),
+                    "--cancel",
+                    "--confirm-cancel",
+                    preview["confirmation_token"],
+                ]
+            )
+
+        self.assertEqual(2, confirm_exit)
+        self.assertIn("confirmation token is stale", errors.getvalue())
+        self.assertEqual(initial_state, json.loads(state_file.read_text(encoding="utf-8")))
+        self.assertEqual("keep this work", changed_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

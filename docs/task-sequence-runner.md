@@ -38,6 +38,14 @@ python3 tools/task-sequence-runner/runner.py --manifest tools/task-sequences/exa
 
 To create a checkpoint without starting work, use `--initialize`; to continue an existing sequence, use `--resume` with the same manifest. A second runner for the repository is rejected while a sequence is active. The first task branches from the current `HEAD`; each later task branches from the preceding task's successfully pushed commit.
 
+To abandon an unfinished sequence, first preview its checkpoint and current Git state:
+
+```bash
+python3 tools/task-sequence-runner/runner.py --manifest path/to/sequence.json --cancel
+```
+
+Review the task, phase, branch, `HEAD`, and worktree paths, then rerun the printed command with `--confirm-cancel TOKEN`. Cancellation marks only that checkpoint as terminal; it does not delete or reset files, branches, commits, or remote refs. Inspect any pending commit or push manually. A cancelled sequence cannot be resumed; a different manifest can be started afterward. The same manifest remains tied to its cancelled checkpoint.
+
 The Junie JSON file is an outer envelope; its `result` field contains the task response as text. The runner requires that text to be one JSON object (a single fenced `json` block is also accepted), validates the task-specific fields, and does not infer a review from prose. Missing, malformed, or ambiguous output stops the sequence.
 
 Failed or incomplete output is retained under the checkpoint's `runs/<task-id>/` directory, and the runner prints its path. The directory is private (`0700`) and result files are restricted (`0600`); outputs are removed only after the whole task passes its gate. Each implementation/review cycle uses the skills' contracts; the runner separately invokes `docker compose run --rm php-app composer verify`. The first review cycle fixes all findings; later cycles continue while critical findings remain. A push failure is recorded as push-pending and `--resume` retries the same commit.
