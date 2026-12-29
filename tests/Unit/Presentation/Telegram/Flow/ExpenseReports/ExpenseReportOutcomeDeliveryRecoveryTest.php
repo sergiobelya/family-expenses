@@ -5,12 +5,12 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\ExpenseReports;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
-use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
 use App\Identity\Domain\Entity\User;
@@ -27,8 +27,7 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultTextBuilder
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSession;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSessionPresenterInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramState;
-use App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository;
-use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Reporting\Application\Api\ExpenseReportGenerationServiceInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Message\ExpenseReportProcessingStatus;
@@ -40,12 +39,14 @@ use App\Reporting\Domain\ValueObject\ExpenseReportFailureReason;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceTestRedisClient;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceCoordinator;
+use App\Tests\Fixtures\TelegramReportStateRepositoryTestFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -100,8 +101,8 @@ final class ExpenseReportOutcomeDeliveryRecoveryTest extends TestCase
             ->method('find')
             ->with((string) $reportId, $familyId, $userId)
             ->willReturn($view);
-        $telegramStates = new RedisExpenseReportTelegramStateRepository(new ArrayAdapter());
-        $telegramStates->save(new ExpenseReportTelegramState(
+        $redis = new InMemoryTelegramChatFenceTestRedisClient();
+        $telegramState = new ExpenseReportTelegramState(
             $reportId,
             $familyId,
             $userId,
@@ -111,7 +112,9 @@ final class ExpenseReportOutcomeDeliveryRecoveryTest extends TestCase
             'Family',
             501,
             $view->revision,
-        ));
+        );
+        $telegramStates = TelegramReportStateRepositoryTestFactory::create($redis, $telegramState);
+        $telegramStates->save($telegramState);
         $interactionStates = new InMemoryUserInteractionStateRepository(new UserInteractionState(
             123456,
             ExpenseReportInteractionState::FLOW,
@@ -139,6 +142,7 @@ final class ExpenseReportOutcomeDeliveryRecoveryTest extends TestCase
             $this->createMock(ExpenseReportGenerationServiceInterface::class),
             $telegramStates,
             $interactionStates,
+            new InMemoryTelegramChatFenceCoordinator(),
             $presenter,
             $resultScreen,
             new ExpenseReportRateRequirementsFinder($this->createMock(MessageBusDispatcherInterface::class)),
@@ -302,8 +306,9 @@ final class ExpenseReportOutcomeDeliveryRecoveryTest extends TestCase
             $executions,
             $reports,
             $generation,
-            new RedisExpenseReportTelegramStateRepository(new ArrayAdapter()),
+            TelegramReportStateRepositoryTestFactory::create(new InMemoryTelegramChatFenceTestRedisClient()),
             new InMemoryUserInteractionStateRepository(null),
+            new InMemoryTelegramChatFenceCoordinator(),
             $presenter,
             $resultScreen,
             new ExpenseReportRateRequirementsFinder($messageBus),

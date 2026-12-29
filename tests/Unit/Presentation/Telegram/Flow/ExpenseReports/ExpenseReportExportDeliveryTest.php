@@ -21,7 +21,6 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportResultTextBuilder
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSession;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSessionPresenterInterface;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramState;
-use App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
 use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
@@ -36,12 +35,14 @@ use App\Reporting\Application\Result\ExpenseReportView;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceTestRedisClient;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceCoordinator;
+use App\Tests\Fixtures\TelegramReportStateRepositoryTestFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -162,7 +163,8 @@ final class ExpenseReportExportDeliveryTest extends TestCase
             77,
             3,
         );
-        $telegramStates = new RedisExpenseReportTelegramStateRepository(new ArrayAdapter());
+        $redis = new InMemoryTelegramChatFenceTestRedisClient();
+        $telegramStates = TelegramReportStateRepositoryTestFactory::create($redis, $telegramState);
         $telegramStates->save($telegramState);
         $interactionState = new UserInteractionState(123456, ExpenseReportInteractionState::FLOW, ExpenseReportInteractionState::EXPORT_PROCESSING, [
             'report_id' => (string) $reportId,
@@ -307,6 +309,7 @@ final class ExpenseReportExportDeliveryTest extends TestCase
             $xlsxExporter,
             $telegramStates,
             $interactionStates,
+            new InMemoryTelegramChatFenceCoordinator(),
             $presenter,
             $screen,
             $telegram,

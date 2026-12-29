@@ -11,6 +11,12 @@ use App\Expense\Application\Draft\ExpenseDraftConcurrencyException;
 use App\Expense\Application\Draft\ExpenseDraftStatus;
 use App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftRepository;
 use App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftSerializer;
+use App\Core\Application\Messenger\CommandFence;
+use App\Core\Application\Messenger\CommandFenceRejectedException;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\TelegramInteractionStateRedisKeys;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisTelegramChatFencePublisher;
+use App\Presentation\Telegram\Interaction\TelegramChatFenceContext;
+use App\Tests\Fixtures\TelegramChatFenceTestContextFactory;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftStep;
 use DateTimeImmutable;
@@ -34,21 +40,21 @@ final class ExpenseDraftRepositoryTest extends TestCase
         $interaction = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
         $redis = new RecordingPredisClient();
 
-        $repository = new ExpenseDraftRepository($redis, new ExpenseDraftSerializer());
+        $repository = $this->createRepository($redis);
         $repository->save($draft);
         $repository->saveInteractionState($draft, $interaction);
         $storedPayload = $redis->values[$key];
         $repository->remove($userId, $familyId);
 
         $payload = json_decode($storedPayload, true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(['get', 'eval', 'get', 'get', 'eval', 'del'], array_column($redis->commands, 0));
+        self::assertSame(['eval', 'eval', 'eval', 'eval', 'eval', 'eval'], array_column($redis->commands, 0));
         self::assertSame($key, $redis->commands[1][3]);
-        self::assertGreaterThanOrEqual(86399, $redis->commands[1][6]);
-        self::assertLessThanOrEqual(86400, $redis->commands[1][6]);
-        self::assertNull(json_decode($redis->commands[1][7], true, flags: JSON_THROW_ON_ERROR)['interaction']);
+        self::assertGreaterThanOrEqual(86399, $redis->commands[1][9]);
+        self::assertLessThanOrEqual(86400, $redis->commands[1][9]);
+        self::assertNull(json_decode($redis->commands[1][10], true, flags: JSON_THROW_ON_ERROR)['interaction']);
         self::assertSame($key, $redis->commands[4][3]);
-        self::assertGreaterThanOrEqual(86399, $redis->commands[4][6]);
-        self::assertLessThanOrEqual(86400, $redis->commands[4][6]);
+        self::assertGreaterThanOrEqual(86399, $redis->commands[4][9]);
+        self::assertLessThanOrEqual(86400, $redis->commands[4][9]);
         self::assertSame($userId->toRfc4122(), $payload['draft']['user_id']);
         self::assertSame($familyId->toRfc4122(), $payload['draft']['family_id']);
         self::assertSame(2, $payload['draft_revision']);
@@ -61,7 +67,7 @@ final class ExpenseDraftRepositoryTest extends TestCase
     public function testDurableDraftsDoNotExpireBeforeSaveAttemptResolution(): void
     {
         $redis = new RecordingPredisClient();
-        $repository = new ExpenseDraftRepository($redis, new ExpenseDraftSerializer());
+        $repository = $this->createRepository($redis);
 
         foreach ([ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN] as $status) {
             $userId = UserId::generate();
@@ -77,7 +83,7 @@ final class ExpenseDraftRepositoryTest extends TestCase
         }
 
         self::assertStringContainsString(
-            "redis.call('SET', KEYS[1], ARGV[4])",
+            "redis.call('SET', KEYS[1], ARGV[6])",
             (string) $redis->commands[1][1],
         );
     }
@@ -86,7 +92,8 @@ final class ExpenseDraftRepositoryTest extends TestCase
     {
         $userId = UserId::generate();
         $familyId = FamilyId::generate();
-        $repository = new ExpenseDraftRepository(new RecordingPredisClient(), new ExpenseDraftSerializer());
+        $redis = new RecordingPredisClient();
+        $repository = $this->createRepository($redis);
         $draft = ExpenseDraft::createNew($userId, $familyId, new DateTimeImmutable());
         $repository->save($draft);
         $interaction = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
@@ -101,7 +108,8 @@ final class ExpenseDraftRepositoryTest extends TestCase
     {
         $userId = UserId::generate();
         $familyId = FamilyId::generate();
-        $repository = new ExpenseDraftRepository(new RecordingPredisClient(), new ExpenseDraftSerializer());
+        $redis = new RecordingPredisClient();
+        $repository = $this->createRepository($redis);
         $draft = ExpenseDraft::createNew($userId, $familyId, new DateTimeImmutable());
         $repository->save($draft);
         $interaction = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
@@ -121,7 +129,8 @@ final class ExpenseDraftRepositoryTest extends TestCase
     {
         $userId = UserId::generate();
         $familyId = FamilyId::generate();
-        $repository = new ExpenseDraftRepository(new RecordingPredisClient(), new ExpenseDraftSerializer());
+        $redis = new RecordingPredisClient();
+        $repository = $this->createRepository($redis);
         $draft = ExpenseDraft::createNew($userId, $familyId, new DateTimeImmutable());
         $repository->save($draft);
         $firstDraft = $repository->find($userId, $familyId);
@@ -160,7 +169,8 @@ final class ExpenseDraftRepositoryTest extends TestCase
     {
         $userId = UserId::generate();
         $familyId = FamilyId::generate();
-        $repository = new ExpenseDraftRepository(new RecordingPredisClient(), new ExpenseDraftSerializer());
+        $redis = new RecordingPredisClient();
+        $repository = $this->createRepository($redis);
         $draft = ExpenseDraft::createNew($userId, $familyId, new DateTimeImmutable());
         $repository->save($draft);
         $state = ExpenseDraftInteractionState::createNew(123, 456, ExpenseDraftStep::STORE);
@@ -181,7 +191,8 @@ final class ExpenseDraftRepositoryTest extends TestCase
     {
         $userId = UserId::generate();
         $familyId = FamilyId::generate();
-        $repository = new ExpenseDraftRepository(new RecordingPredisClient(), new ExpenseDraftSerializer());
+        $redis = new RecordingPredisClient();
+        $repository = $this->createRepository($redis);
         $draft = ExpenseDraft::createNew($userId, $familyId, new DateTimeImmutable());
         $repository->save($draft);
         $staleDraft = $repository->find($userId, $familyId);
@@ -221,7 +232,7 @@ final class ExpenseDraftRepositoryTest extends TestCase
             'updated_at' => $now->format(DateTimeImmutable::RFC3339),
             'expires_at' => $now->modify('+1 day')->format(DateTimeImmutable::RFC3339),
         ], JSON_THROW_ON_ERROR);
-        $repository = new ExpenseDraftRepository($redis, new ExpenseDraftSerializer());
+        $repository = $this->createRepository($redis);
         $draft = $repository->find($userId, $familyId);
         self::assertNotNull($draft);
         self::assertSame(0, $draft->persistenceRevision);
@@ -230,6 +241,30 @@ final class ExpenseDraftRepositoryTest extends TestCase
         self::assertSame(1, $draft->persistenceRevision);
         self::assertSame(1, json_decode($redis->values[$key], true, flags: JSON_THROW_ON_ERROR)['draft_revision']);
         self::assertSame(ExpenseDraftStep::STORE, $repository->findInteractionState($userId, $familyId)?->currentStep);
+    }
+
+    public function testStaleFenceCannotOverwriteDraftAfterANewerChatUpdatePublishes(): void
+    {
+        $redis = new RecordingPredisClient();
+        $repository = $this->createRepository($redis);
+        $draft = ExpenseDraft::createNew(UserId::generate(), FamilyId::generate(), new DateTimeImmutable());
+        $repository->save($draft);
+        (new RedisTelegramChatFencePublisher($redis, new TelegramInteractionStateRedisKeys()))->publish(
+            new CommandFence(CommandFence::TELEGRAM_PRIVATE_CHAT, 456, 2, PHP_INT_MAX),
+            600,
+        );
+        $draft->setAmount('12.00', 'PLN');
+
+        $this->expectException(CommandFenceRejectedException::class);
+        $repository->save($draft);
+    }
+
+    private function createRepository(RecordingPredisClient $redis): ExpenseDraftRepository
+    {
+        $keys = new TelegramInteractionStateRedisKeys();
+        $context = $redis->fenceContext($keys);
+
+        return new ExpenseDraftRepository($redis, new ExpenseDraftSerializer(), $context, $keys, 600);
     }
 }
 
@@ -244,6 +279,14 @@ final class RecordingPredisClient implements ClientInterface
     /** @var list<array<mixed>> */
     public array $commands = [];
 
+    /** @var array<string, int> */
+    public array $fences = [];
+
+    /** @var array<string, int> */
+    public array $versions = [];
+
+    private ?TelegramChatFenceContext $fenceContext = null;
+
     /**
      * @param array<mixed> $arguments
      */
@@ -254,12 +297,18 @@ final class RecordingPredisClient implements ClientInterface
 
         return match ($method) {
             'get' => $this->values[$arguments[0]] ?? null,
-            'eval' => str_contains((string) $arguments[0], "redis.call('DEL'")
-                ? $this->compareAndDelete($arguments)
-                : $this->compareAndSet($arguments),
+            'eval' => $this->evaluate($arguments),
             'del' => $this->delete($arguments[0]),
             default => throw new \LogicException(sprintf('Unexpected Redis command "%s".', $method)),
         };
+    }
+
+    public function fenceContext(TelegramInteractionStateRedisKeys $keys): TelegramChatFenceContext
+    {
+        $this->fenceContext ??= TelegramChatFenceTestContextFactory::activate($this, 123, 456, $keys);
+        $this->commands = [];
+
+        return $this->fenceContext;
     }
 
     #[\Override]
@@ -310,16 +359,63 @@ final class RecordingPredisClient implements ClientInterface
 
     /**
      * @param array<mixed> $arguments
+     *
+     * @return list<int|string>
      */
-    private function compareAndSet(array $arguments): int
+    private function evaluate(array $arguments): array
+    {
+        $script = (string) $arguments[0];
+        if (str_contains($script, 'telegram_chat_fence_publish')) {
+            $metaKey = (string) $arguments[2];
+            $token = (int) $arguments[3];
+            $currentFence = $this->fences[$metaKey] ?? 0;
+            if ($token < $currentFence) {
+                return [-1, $this->versions[$metaKey] ?? 0, $currentFence];
+            }
+            $this->fences[$metaKey] = max($currentFence, $token);
+            $this->versions[$metaKey] ??= 0;
+
+            return [1, $this->versions[$metaKey], $this->fences[$metaKey]];
+        }
+        if (str_contains($script, 'expense_draft_fenced_read')) {
+            $key = (string) $arguments[2];
+            $metaKey = (string) $arguments[3];
+            $token = (int) $arguments[4];
+            if ($token < ($this->fences[$metaKey] ?? 0)) {
+                return [-1];
+            }
+
+            return [1, $this->values[$key] ?? ''];
+        }
+
+        return str_contains($script, "redis.call('DEL'")
+            ? $this->compareAndDelete($arguments)
+            : $this->compareAndSet($arguments);
+    }
+
+    /** @param array<mixed> $arguments
+     *  @return list<int>
+     */
+    private function compareAndSet(array $arguments): array
     {
         $key = (string) $arguments[2];
+        $metaKey = (string) $arguments[3];
+        $draftFence = (int) $arguments[6];
+        $expectedStateVersion = (int) $arguments[7];
+        $currentFence = $this->fences[$metaKey] ?? 0;
+        $currentStateVersion = $this->versions[$metaKey] ?? 0;
+        if ($draftFence < $currentFence) {
+            return [-1];
+        }
+        if ($expectedStateVersion !== $currentStateVersion) {
+            return [-2];
+        }
         $draftRevision = -1;
         $interactionRevision = -1;
         if (isset($this->values[$key])) {
             $payload = json_decode($this->values[$key], true);
             if (!is_array($payload)) {
-                return 0;
+                return [0];
             }
             $draftRevision = isset($payload['draft']) ? (int) ($payload['draft_revision'] ?? 0) : 0;
             if (is_array($payload['interaction'] ?? null)) {
@@ -329,38 +425,58 @@ final class RecordingPredisClient implements ClientInterface
             }
         }
 
-        if ($draftRevision !== (int) $arguments[3] || $interactionRevision !== (int) $arguments[4]) {
-            return 0;
+        if ($draftRevision !== (int) $arguments[4] || $interactionRevision !== (int) $arguments[5]) {
+            return [0];
         }
 
-        $ttl = (int) $arguments[5];
-        $this->set($key, (string) $arguments[6]);
+        $ttl = (int) $arguments[8];
+        $this->set($key, (string) $arguments[9]);
         $this->ttls[$key] = $ttl > 0 ? $ttl : null;
+        $this->fences[$metaKey] = $draftFence;
+        $this->versions[$metaKey] = $currentStateVersion + 1;
 
-        return 1;
+        return [1, $this->versions[$metaKey]];
     }
 
     /**
      * @param array<mixed> $arguments
+     *
+     * @return list<int>
      */
-    private function compareAndDelete(array $arguments): int
+    private function compareAndDelete(array $arguments): array
     {
         $key = (string) $arguments[2];
+        $metaKey = (string) $arguments[3];
+        $draftFence = (int) $arguments[5];
+        $expectedStateVersion = (int) $arguments[6];
+        $currentFence = $this->fences[$metaKey] ?? 0;
+        $currentStateVersion = $this->versions[$metaKey] ?? 0;
+        if ($draftFence < $currentFence) {
+            return [-1];
+        }
+        if ($expectedStateVersion !== $currentStateVersion) {
+            return [-2];
+        }
         if (!isset($this->values[$key])) {
-            return 1;
+            $this->fences[$metaKey] = $draftFence;
+            $this->versions[$metaKey] = $currentStateVersion + 1;
+
+            return [1, $this->versions[$metaKey]];
         }
         $payload = json_decode($this->values[$key], true);
         if (!is_array($payload)) {
-            return 0;
+            return [0];
         }
         $revision = isset($payload['draft']) ? (int) ($payload['draft_revision'] ?? 0) : 0;
-        if ($revision !== (int) $arguments[3]) {
-            return 0;
+        if ((int) $arguments[4] >= 0 && $revision !== (int) $arguments[4]) {
+            return [0];
         }
 
         $this->delete($key);
+        $this->fences[$metaKey] = $draftFence;
+        $this->versions[$metaKey] = $currentStateVersion + 1;
 
-        return 1;
+        return [1, $this->versions[$metaKey]];
     }
 
     private function delete(string $key): int

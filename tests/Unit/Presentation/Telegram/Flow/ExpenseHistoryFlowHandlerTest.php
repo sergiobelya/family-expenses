@@ -15,6 +15,8 @@ use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisUserInteractionStateRepository;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\TelegramInteractionStateRedisKeys;
+use App\Presentation\Telegram\Interaction\TelegramChatFenceContext;
 use App\Expense\Application\Query\ExpenseHistoryFilters;
 use App\Expense\Application\Result\ExpenseAllocationView;
 use App\Expense\Application\Result\ExpenseDetails;
@@ -72,6 +74,8 @@ use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditCallbackData;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditHandler;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditScreen;
 use App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditSessionValidator;
+use App\Tests\Fixtures\InMemoryTelegramInteractionStateRedisStorage;
+use App\Tests\Fixtures\TelegramChatFenceTestContextFactory;
 use App\Presentation\Telegram\Pagination\TelegramPaginationKeyboard;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
 use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
@@ -121,7 +125,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('sendMessage')->willReturn(['result' => ['message_id' => 502]]);
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
+        $states = $this->createStateRepository($redis);
         $renderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
 
         $renderer->render($context, null, $filters, null);
@@ -1195,7 +1199,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     {
         $context = $this->createContext();
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
+        $states = $this->createStateRepository($redis);
 
         $firstPage = new PaginationPage([$this->createItem()], 1, 8, false, true, null, 'next-token', null);
         $secondPage = new PaginationPage(
@@ -1484,7 +1488,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         );
 
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
+        $states = $this->createStateRepository($redis);
         $translator = $this->createTranslator();
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $editedCards = [];
@@ -1705,7 +1709,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             },
         ))->willReturn($details);
         $redis = new ExpenseHistoryTestRedisClient();
-        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
+        $states = $this->createStateRepository($redis);
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())->method('editMessageOrReplace')->willReturn(502);
         $detailsPresenter = new ExpenseDetailsPresenter(
@@ -2137,9 +2141,20 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
     private function redisWithState(UserInteractionState $state): ExpenseHistoryTestRedisClient
     {
         $redis = new ExpenseHistoryTestRedisClient();
-        $redis->serializedState = json_encode($state->toArray(), JSON_THROW_ON_ERROR);
+        $redis->setRaw(
+            'bot:interaction_state:' . $state->telegramUserId,
+            json_encode($state->toArray(), JSON_THROW_ON_ERROR),
+        );
 
         return $redis;
+    }
+
+    private function createStateRepository(ExpenseHistoryTestRedisClient $redis): HistoryStateRepository
+    {
+        $keys = new TelegramInteractionStateRedisKeys();
+        $context = $redis->fenceContext($keys);
+
+        return new HistoryStateRepository(new RedisUserInteractionStateRepository($redis, $keys, $context, 600));
     }
 
     private function stateFromRedis(ExpenseHistoryTestRedisClient $redis): ?UserInteractionState
@@ -2206,7 +2221,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         ?ExpenseHistoryFilterHandlerInterface $filterHandler = null,
         ?ExpenseEditHandlerInterface $editHandler = null,
     ): ExpenseHistoryFlowHandler {
-        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
+        $states = $this->createStateRepository($redis);
         $translator = $this->createTranslator();
         $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
         $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
@@ -2253,7 +2268,7 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
         ExpenseHistoryTestRedisClient $redis,
         ?LoggerInterface $logger = null,
     ): ExpenseEditHandler {
-        $states = new HistoryStateRepository(new RedisUserInteractionStateRepository($redis));
+        $states = $this->createStateRepository($redis);
         $translator = $this->createTranslator();
         $detailsScreen = new ExpenseDetailsScreen($telegram, $translator, new MoneyAmountFormatter());
         $pageRenderer = new ExpenseHistoryPageRenderer($messageBus, $this->createScreen($telegram), $states);
@@ -2425,8 +2440,18 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
 
 final class ExpenseHistoryTestRedisClient extends Client
 {
+    private InMemoryTelegramInteractionStateRedisStorage $storage;
+
+    private ?TelegramChatFenceContext $fenceContext = null;
+
     public ?string $serializedState = null;
     public int $getCalls = 0;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->storage = new InMemoryTelegramInteractionStateRedisStorage();
+    }
 
     /**
      * @param array<array-key, mixed> $arguments
@@ -2434,22 +2459,47 @@ final class ExpenseHistoryTestRedisClient extends Client
     #[\Override]
     public function __call($method, $arguments)
     {
+        if ($method === 'eval') {
+            $script = (string) ($arguments[0] ?? '');
+            if (str_contains($script, 'telegram_interaction_state_read')) {
+                ++$this->getCalls;
+            }
+            $result = $this->storage->evaluate($arguments);
+            $this->serializedState = $this->storage->valueFor('bot:interaction_state:123456');
+
+            return $result;
+        }
         if ($method === 'get') {
             ++$this->getCalls;
 
-            return $this->serializedState;
+            return $this->storage->valueFor((string) $arguments[0]);
         }
         if ($method === 'setex') {
-            $this->serializedState = $arguments[2];
+            $this->setRaw((string) $arguments[0], (string) $arguments[2]);
 
             return 'OK';
         }
         if ($method === 'del') {
-            $this->serializedState = null;
+            $key = (string) $arguments[0];
+            $this->storage->delete($key);
+            $this->serializedState = $this->storage->valueFor('bot:interaction_state:123456');
 
             return 1;
         }
 
         throw new \BadMethodCallException('Unexpected Redis command.');
+    }
+
+    public function setRaw(string $key, string $value): void
+    {
+        $this->storage->setRaw($key, $value);
+        $this->serializedState = $this->storage->valueFor('bot:interaction_state:123456');
+    }
+
+    public function fenceContext(TelegramInteractionStateRedisKeys $keys): TelegramChatFenceContext
+    {
+        $this->fenceContext ??= TelegramChatFenceTestContextFactory::activate($this, 123456, 111, $keys);
+
+        return $this->fenceContext;
     }
 }

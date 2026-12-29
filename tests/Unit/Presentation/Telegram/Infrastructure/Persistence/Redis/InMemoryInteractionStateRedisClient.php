@@ -4,34 +4,38 @@ namespace App\Tests\Unit\Presentation\Telegram\Infrastructure\Persistence\Redis;
 
 use LogicException;
 use Predis\Client;
+use App\Tests\Fixtures\InMemoryTelegramInteractionStateRedisStorage;
 
 final class InMemoryInteractionStateRedisClient extends Client
 {
-    /** @var array<string, string> */
-    private array $values = [];
+    private InMemoryTelegramInteractionStateRedisStorage $storage;
 
-    /** @var array<string, int> */
-    private array $ttls = [];
+    public function __construct()
+    {
+        parent::__construct();
+        $this->storage = new InMemoryTelegramInteractionStateRedisStorage();
+    }
 
     /** @param array<array-key, mixed> $arguments */
     #[\Override]
     public function __call($method, $arguments)
     {
+        if ($method === 'eval') {
+            return $this->storage->evaluate($arguments);
+        }
         if ($method === 'get') {
-            return $this->values[(string) $arguments[0]] ?? null;
+            return $this->storage->valueFor((string) $arguments[0]);
         }
 
         if ($method === 'setex') {
             [$key, $ttl, $value] = $arguments;
-            $this->values[(string) $key] = (string) $value;
-            $this->ttls[(string) $key] = (int) $ttl;
+            $this->storage->setRaw((string) $key, (string) $value);
 
             return null;
         }
 
         if ($method === 'del') {
-            $key = (string) $arguments[0];
-            unset($this->values[$key], $this->ttls[$key]);
+            $this->storage->setRaw((string) $arguments[0], '');
 
             return 1;
         }
@@ -41,16 +45,22 @@ final class InMemoryInteractionStateRedisClient extends Client
 
     public function setRaw(string $key, string $value): void
     {
-        $this->values[$key] = $value;
+        $this->storage->setRaw($key, $value);
     }
 
     public function valueFor(string $key): ?string
     {
-        return $this->values[$key] ?? null;
+        return $this->storage->valueFor($key);
     }
 
     public function ttlFor(string $key): ?int
     {
-        return $this->ttls[$key] ?? null;
+        return $this->storage->ttlFor($key);
+    }
+
+    /** @return array{version: int, fence: int}|null */
+    public function metaFor(string $key): ?array
+    {
+        return $this->storage->metaFor($key);
     }
 }

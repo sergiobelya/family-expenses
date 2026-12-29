@@ -2,7 +2,9 @@
 
 namespace App\Core\Infrastructure\Messenger;
 
+use App\Core\Application\Messenger\CommandFenceContextInterface;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
+use App\Core\Infrastructure\Outbox\CommandFenceStamp;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -17,6 +19,7 @@ final readonly class MessageBusDispatcher implements MessageBusDispatcherInterfa
     public function __construct(
         private MessageBusInterface $commandBus,
         private MessageBusInterface $queryBus,
+        private CommandFenceContextInterface $fenceContext,
     ) {}
 
     /**
@@ -25,7 +28,9 @@ final readonly class MessageBusDispatcher implements MessageBusDispatcherInterfa
     #[\Override]
     public function dispatchCommand(object $command): mixed
     {
-        $envelope = $this->commandBus->dispatch($command);
+        $fence = $this->fenceContext->currentFence();
+        $stamps = $fence === null ? [] : [new CommandFenceStamp($fence)];
+        $envelope = $this->commandBus->dispatch($command, $stamps);
         $handledStamp = $envelope->last(HandledStamp::class);
         return $handledStamp?->getResult();
     }

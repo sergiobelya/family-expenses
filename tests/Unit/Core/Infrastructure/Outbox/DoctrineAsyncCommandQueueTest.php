@@ -8,6 +8,10 @@ use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Core\Application\Message\InteractiveMessageInterface;
 use App\Core\Application\Message\ReportingMessageInterface;
+use App\Core\Application\Messenger\CommandFence;
+use App\Core\Application\Messenger\CommandFenceContextInterface;
+use App\Core\Application\Messenger\CommandFenceRejectedException;
+use App\Core\Application\Messenger\CommandFenceValidatorInterface;
 use App\Core\Domain\ValueObject\CommandExecutionId;
 use App\Core\Infrastructure\Outbox\DoctrineAsyncCommandQueue;
 use App\Core\Infrastructure\Outbox\OutboxMessageKind;
@@ -57,6 +61,8 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
+            $this->createMock(CommandFenceContextInterface::class),
+            $this->createMock(CommandFenceValidatorInterface::class),
         ))
             ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
 
@@ -83,6 +89,8 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
+            $this->createMock(CommandFenceContextInterface::class),
+            $this->createMock(CommandFenceValidatorInterface::class),
         ))
             ->enqueueReporting(new TestReportingMessage(), 'key-1');
     }
@@ -102,6 +110,8 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
+            $this->createMock(CommandFenceContextInterface::class),
+            $this->createMock(CommandFenceValidatorInterface::class),
         ))
             ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
     }
@@ -128,8 +138,66 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
+            $this->createMock(CommandFenceContextInterface::class),
+            $this->createMock(CommandFenceValidatorInterface::class),
         ))
             ->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+    }
+
+    public function testCurrentFenceIsValidatedBeforeEnqueue(): void
+    {
+        $fence = new CommandFence(CommandFence::TELEGRAM_PRIVATE_CHAT, 111, 4, PHP_INT_MAX);
+        $context = $this->createMock(CommandFenceContextInterface::class);
+        $context->expects(self::once())->method('currentFence')->willReturn($fence);
+        $validator = $this->createMock(CommandFenceValidatorInterface::class);
+        $validator->expects(self::once())->method('assertCurrent')->with($fence);
+        $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
+        $executionStore->expects(self::once())
+            ->method('start')
+            ->willReturn(new CommandExecutionStartResult($this->createExecution(), true));
+        $connection = $this->createMock(Connection::class);
+
+        (new DoctrineAsyncCommandQueue(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $executionStore,
+            $this->createMock(OutboxRepository::class),
+            $this->createTransactionCoordinator(),
+            $context,
+            $validator,
+        ))->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+    }
+
+    public function testStaleFenceRollsBackBeforeCreatingExecutionOrOutboxRow(): void
+    {
+        $fence = new CommandFence(CommandFence::TELEGRAM_PRIVATE_CHAT, 111, 3, PHP_INT_MAX);
+        $context = $this->createMock(CommandFenceContextInterface::class);
+        $context->method('currentFence')->willReturn($fence);
+        $validator = $this->createMock(CommandFenceValidatorInterface::class);
+        $validator->expects(self::once())
+            ->method('assertCurrent')
+            ->with($fence)
+            ->willThrowException(CommandFenceRejectedException::stale());
+        $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
+        $executionStore->expects(self::never())->method('start');
+        $outboxRepository = $this->createMock(OutboxRepository::class);
+        $outboxRepository->expects(self::never())->method('append');
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())->method('beginTransaction');
+        $connection->expects(self::once())->method('isTransactionActive')->willReturn(true);
+        $connection->expects(self::once())->method('rollBack');
+        $connection->expects(self::never())->method('commit');
+
+        $this->expectException(CommandFenceRejectedException::class);
+        (new DoctrineAsyncCommandQueue(
+            $connection,
+            $this->createMock(EntityManagerInterface::class),
+            $executionStore,
+            $outboxRepository,
+            $this->createTransactionCoordinator(),
+            $context,
+            $validator,
+        ))->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
     }
 
     private function createTransactionCoordinator(): DomainEventTransactionCoordinator

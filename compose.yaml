@@ -16,6 +16,7 @@ services:
       DATABASE_URL_TEST: postgresql://${POSTGRES_USER:-family_expenses}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-family_expenses}_test?serverVersion=18&charset=utf8
       MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-amqp://family_expenses:local-dev-only@rabbitmq:5672/%2f/messages}
       REDIS_URL: redis://redis:6379
+      REDIS_URL_TEST: redis://redis:6379/15
     command: ["php", "-v"]
 
   php-telegram-poll:

@@ -9,4 +9,6 @@ interface TelegramUpdateInboxStoreInterface
     public function markProcessed(TelegramUpdateInboxClaim $claim): bool;
 
     public function release(TelegramUpdateInboxClaim $claim): void;
+
+    public function releaseForRetry(TelegramUpdateInboxClaim $claim): void;
 }

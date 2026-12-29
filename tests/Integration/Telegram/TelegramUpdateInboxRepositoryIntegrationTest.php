@@ -11,6 +11,7 @@ use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore;
 use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceCoordinator;
 use App\Tests\Integration\PostgreSql\PostgreSqlTestDatabase;
 use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
 use App\Tests\Integration\PostgreSql\PostgreSqlOperationContext;
@@ -44,6 +45,20 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         $this->store->release($claim);
 
         self::assertSame(TelegramUpdateInboxClaimStatus::PROCESSED, $this->store->claim(123)->status);
+    }
+
+    public function testEarlyRetryReleaseAllowsImmediateClaimAfterChatLockContention(): void
+    {
+        $firstClaim = $this->store->claim(456)->claim;
+        self::assertNotNull($firstClaim);
+
+        $this->store->releaseForRetry($firstClaim);
+        $retryClaimResult = $this->store->claim(456);
+
+        self::assertSame(TelegramUpdateInboxClaimStatus::CLAIMED, $retryClaimResult->status);
+        self::assertNotSame($firstClaim->claimToken, $retryClaimResult->claim?->claimToken);
+        self::assertNotNull($retryClaimResult->claim);
+        $this->store->release($retryClaimResult->claim);
     }
 
     public function testConcurrentClaimsGrantOnlyOneOwner(): void
@@ -112,6 +127,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
             $failingRouter,
             $this->store,
             $this->createMock(TelegramApiClientInterface::class),
+            new InMemoryTelegramChatFenceCoordinator(),
         );
 
         try {
@@ -137,6 +153,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
             $retryRouter,
             $this->store,
             $this->createMock(TelegramApiClientInterface::class),
+            new InMemoryTelegramChatFenceCoordinator(),
         );
 
         self::assertSame(TelegramUpdateProcessingResult::PROCESSED, $retryProcessor->process($update));

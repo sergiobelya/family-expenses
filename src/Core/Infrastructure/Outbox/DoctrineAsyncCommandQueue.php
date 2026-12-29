@@ -4,6 +4,8 @@ namespace App\Core\Infrastructure\Outbox;
 
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Messenger\CommandFenceContextInterface;
+use App\Core\Application\Messenger\CommandFenceValidatorInterface;
 use App\Core\Application\Message\AsyncCommandMessageInterface;
 use App\Core\Application\Message\AsyncCommandQueueInterface;
 use App\Core\Application\Message\InteractiveMessageInterface;
@@ -25,6 +27,8 @@ final readonly class DoctrineAsyncCommandQueue implements AsyncCommandQueueInter
         private CommandExecutionStoreInterface $executionStore,
         private OutboxRepository $outboxRepository,
         private DomainEventTransactionCoordinator $domainEventTransactionCoordinator,
+        private CommandFenceContextInterface $fenceContext,
+        private CommandFenceValidatorInterface $fenceValidator,
     ) {}
 
     #[\Override]
@@ -49,6 +53,11 @@ final readonly class DoctrineAsyncCommandQueue implements AsyncCommandQueueInter
         $this->domainEventTransactionCoordinator->beginTransaction($this->connection);
 
         try {
+            $fence = $this->fenceContext->currentFence();
+            if ($fence !== null) {
+                $this->fenceValidator->assertCurrent($fence);
+            }
+
             $start = $this->executionStore->start($idempotencyKey, $message->getCommandType(), $payload, $now);
             if ($start->created) {
                 $this->outboxRepository->append(new OutboxMessage(

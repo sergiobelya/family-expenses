@@ -6,22 +6,28 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramState;
 use App\Presentation\Telegram\Flow\ExpenseReports\RedisExpenseReportTelegramStateRepository;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\RedisTelegramChatFencePublisher;
+use App\Presentation\Telegram\Infrastructure\Persistence\Redis\TelegramInteractionStateRedisKeys;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
+use App\Core\Application\Messenger\CommandFence;
+use App\Core\Application\Messenger\CommandFenceRejectedException;
+use App\Tests\Fixtures\InMemoryTelegramChatFenceTestRedisClient;
+use App\Tests\Fixtures\TelegramReportStateRepositoryTestFactory;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Uid\Uuid;
 
 final class RedisExpenseReportTelegramStateRepositoryTest extends TestCase
 {
     public function testStoresOnlyTelegramRoutingAndDeliveryState(): void
     {
-        $cache = new ArrayAdapter();
+        $redis = new InMemoryTelegramChatFenceTestRedisClient();
         $state = $this->state();
-        $repository = new RedisExpenseReportTelegramStateRepository($cache);
+        $keys = new TelegramInteractionStateRedisKeys();
+        $repository = TelegramReportStateRepositoryTestFactory::create($redis, $state, $keys);
         $repository->save($state);
 
-        $item = $cache->getItem('telegram.expense-report.' . $state->userId . '.' . $state->reportId);
-        self::assertTrue($item->isHit());
+        $payload = $redis->valueFor($keys->expenseReport((string) $state->userId, (string) $state->reportId));
+        self::assertNotNull($payload);
         self::assertSame([
             'report_id',
             'family_id',
@@ -32,14 +38,14 @@ final class RedisExpenseReportTelegramStateRepositoryTest extends TestCase
             'family_name',
             'progress_message_id',
             'revision',
-        ], array_keys(json_decode((string) $item->get(), true, 512, JSON_THROW_ON_ERROR)));
+        ], array_keys(json_decode($payload, true, 512, JSON_THROW_ON_ERROR)));
     }
 
     public function testRestoresTelegramPointerAndProgressMessage(): void
     {
         $state = $this->state();
-        $cache = new ArrayAdapter();
-        $repository = new RedisExpenseReportTelegramStateRepository($cache);
+        $redis = new InMemoryTelegramChatFenceTestRedisClient();
+        $repository = TelegramReportStateRepositoryTestFactory::create($redis, $state);
         $repository->save($state);
 
         $restored = $repository->find(
@@ -49,6 +55,33 @@ final class RedisExpenseReportTelegramStateRepositoryTest extends TestCase
 
         self::assertNotNull($restored);
         self::assertEquals($state, $restored);
+    }
+
+    public function testStaleFenceCannotOverwriteOrDeleteReportDeliveryState(): void
+    {
+        $redis = new InMemoryTelegramChatFenceTestRedisClient();
+        $state = $this->state();
+        $keys = new TelegramInteractionStateRedisKeys();
+        $repository = TelegramReportStateRepositoryTestFactory::create($redis, $state, $keys);
+        $repository->save($state);
+        (new RedisTelegramChatFencePublisher($redis, $keys))->publish(
+            new CommandFence(CommandFence::TELEGRAM_PRIVATE_CHAT, $state->chatId, 2, PHP_INT_MAX),
+            600,
+        );
+
+        try {
+            $repository->save($state);
+            self::fail('A stale report-delivery pointer write must be rejected.');
+        } catch (CommandFenceRejectedException) {
+            self::assertEquals($state, $repository->find((string) $state->reportId, (string) $state->userId));
+        }
+
+        try {
+            $repository->delete((string) $state->reportId, (string) $state->userId);
+            self::fail('A stale report-delivery pointer delete must be rejected.');
+        } catch (CommandFenceRejectedException) {
+            self::assertEquals($state, $repository->find((string) $state->reportId, (string) $state->userId));
+        }
     }
 
     private function state(): ExpenseReportTelegramState
