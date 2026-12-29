@@ -10,10 +10,12 @@ from git_state import (
     RunnerError,
     adopt_current_head,
     adopt_current_state,
+    cancel_sequence,
     checkpoint_path,
     create_initial_checkpoint,
     discover_repository,
     inspect_git,
+    preview_sequence_cancellation,
     preview_current_head_adoption,
     preview_current_state_adoption,
     validate_preflight,
@@ -39,8 +41,10 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--run", action="store_true", help="Initialize if needed, then run the explicit task sequence.")
     mode.add_argument("--adopt-current-state", action="store_true", help="Preview or explicitly accept the changed worktree in the checkpoint.")
     mode.add_argument("--adopt-current-head", action="store_true", help="Preview or explicitly accept descendant commits in the checkpoint.")
+    mode.add_argument("--cancel", action="store_true", help="Preview cancellation or confirm it with --confirm-cancel.")
     parser.add_argument("--confirm-adopt", metavar="TOKEN", help="Confirm only the exact worktree state shown by the adoption preview.")
     parser.add_argument("--confirm-head-adopt", metavar="TOKEN", help="Confirm only the exact descendant commits shown by the HEAD adoption preview.")
+    parser.add_argument("--confirm-cancel", metavar="TOKEN", help="Confirm cancellation of the exact checkpoint and Git state shown by preview.")
     parser.add_argument("--timeout-seconds", type=int, default=3600)
     parser.add_argument("--max-review-cycles", type=int, default=8)
     arguments = parser.parse_args(argv)
@@ -48,8 +52,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--confirm-adopt requires --adopt-current-state")
     if arguments.confirm_head_adopt is not None and not arguments.adopt_current_head:
         parser.error("--confirm-head-adopt requires --adopt-current-head")
+    if arguments.confirm_cancel is not None and not arguments.cancel:
+        parser.error("--confirm-cancel requires --cancel")
     if arguments.confirm_adopt is not None and arguments.confirm_head_adopt is not None:
         parser.error("--confirm-adopt and --confirm-head-adopt cannot be used together")
+    if arguments.confirm_adopt is not None and arguments.confirm_cancel is not None:
+        parser.error("--confirm-adopt and --confirm-cancel cannot be used together")
+    if arguments.confirm_head_adopt is not None and arguments.confirm_cancel is not None:
+        parser.error("--confirm-head-adopt and --confirm-cancel cannot be used together")
 
     try:
         root = discover_repository(Path.cwd())
@@ -136,6 +146,50 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                         "checkpoint_written": False,
                         "state": state,
+                    }
+                )
+            return 0
+
+        if arguments.cancel:
+            if arguments.confirm_cancel is not None:
+                with sequence_lock(root):
+                    state_file, state, cancelled_from_phase = cancel_sequence(
+                        root,
+                        manifest,
+                        arguments.confirm_cancel,
+                    )
+                _print_json(
+                    {
+                        "status": "sequence_cancelled",
+                        "checkpoint": _display_path(root, state_file),
+                        "cancelled_from_phase": cancelled_from_phase,
+                        "git_refs_and_worktree_unchanged": True,
+                        "state": state,
+                    }
+                )
+            else:
+                state_file, state, snapshot, confirmation_token = preview_sequence_cancellation(root, manifest)
+                _print_json(
+                    {
+                        "status": "cancellation_preview",
+                        "checkpoint": _display_path(root, state_file),
+                        "task_id": state["task_id"],
+                        "phase": state["phase"],
+                        "checkpoint_branch": state["branch"],
+                        "current_branch": snapshot.branch,
+                        "checkpoint_head": state["expected_head"],
+                        "current_head": snapshot.head,
+                        "working_tree_paths": list(snapshot.changed_paths),
+                        "working_tree_matches_checkpoint": snapshot.state_sha256 == state["git_state_sha256"],
+                        "warning": (
+                            "Cancellation closes only this checkpoint. It does not delete or reset files, "
+                            "branches, commits, or remote refs; inspect any pending commit/push manually."
+                        ),
+                        "confirmation_token": confirmation_token,
+                        "confirmation_command": (
+                            "rerun with --cancel --confirm-cancel " + confirmation_token
+                        ),
+                        "checkpoint_written": False,
                     }
                 )
             return 0
