@@ -28,9 +28,10 @@ final readonly class ExpenseConversionReviewPresenter
     public function review(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
+        ?int $updateId = null,
     ): ExpenseDraftStepPresentation {
-        if ($session->draft->status === ExpenseDraftStatus::ACTIVE) {
-            $this->conversionReviewAction?->prepare($context, $session);
+        if ($session->draft->status === ExpenseDraftStatus::ACTIVE && $updateId !== null) {
+            $this->conversionReviewAction?->prepare($context, $session, $updateId);
         }
 
         $prompt = $this->trans('expense.add.review.prompt', $context);

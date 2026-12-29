@@ -58,7 +58,7 @@ final readonly class ExpenseEditCallbackHandler
                 $context->activeFamily->defaultExchangeRateProvider,
                 Timezone::fromString($context->activeFamily->timezone),
             )) {
-                $session = $this->conversionAction->prepare($context, $session);
+                $session = $this->conversionAction->prepare($context, $session, $update->updateId);
                 $key = 'expense.history.edit.conversion_settings_changed';
                 $this->answer($update, $context, $key, true);
                 $this->sessionPresenter->render(
@@ -69,7 +69,7 @@ final readonly class ExpenseEditCallbackHandler
                 );
                 return;
             }
-            $session = $this->conversionAction->prepare($context, $session);
+            $session = $this->conversionAction->prepare($context, $session, $update->updateId);
             $this->saveHandler->save($update, $context, $state, $session);
             return;
         }
@@ -138,7 +138,11 @@ final readonly class ExpenseEditCallbackHandler
             return;
         }
         $this->answer($update);
-        $session = $this->conversionAction->prepare($context, $session->transition(ExpenseEditView::REVIEW));
+        $session = $this->conversionAction->prepare(
+            $context,
+            $session->transition(ExpenseEditView::REVIEW),
+            $update->updateId,
+        );
         $this->sessionPresenter->render($context, $state, $session);
     }
 

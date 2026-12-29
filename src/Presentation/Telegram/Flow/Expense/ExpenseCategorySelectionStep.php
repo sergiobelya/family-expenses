@@ -87,18 +87,19 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
 
         $categoryId = $this->callbackData->categoryIdFromAction($callback['action']);
         if ($categoryId !== null) {
-            return $this->selectCategory($context, $draft, $categoryId);
+            return $this->selectCategory($update->updateId, $context, $draft, $categoryId);
         }
-        return $this->handleAction($context, $draft, $callback['action']);
+        return $this->handleAction($update->updateId, $context, $draft, $callback['action']);
     }
 
     private function handleAction(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         string $action,
     ): ExpenseDraftSession {
         if ($action === CallbackActions::EXPENSE_CATEGORY_CONTINUE_ACTION) {
-            return $this->continueDefault($context, $draftSession);
+            return $this->continueDefault($updateId, $context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_SEARCH_ACTION) {
             return $this->openSearch($context, $draftSession);
@@ -106,10 +107,11 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
         if ($action === CallbackActions::EXPENSE_CATEGORY_SEARCH_BACK_ACTION) {
             return $this->showCategoryList($context, $draftSession);
         }
-        return $this->handleCategoryAction($context, $draftSession, $action);
+        return $this->handleCategoryAction($updateId, $context, $draftSession, $action);
     }
 
     private function handleCategoryAction(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         string $action,
@@ -118,7 +120,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
             return $this->startSplit($context, $draftSession);
         }
         if ($action === CallbackActions::EXPENSE_CATEGORY_BACK_ACTION) {
-            return $this->back($context, $draftSession);
+            return $this->back($updateId, $context, $draftSession);
         }
         return $this->handleCreationAction($context, $draftSession, $action);
     }
@@ -140,6 +142,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     }
 
     private function selectCategory(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         CategoryId $categoryId,
@@ -158,12 +161,18 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
         ]);
         $draftSession->interaction->setCategoryFlowState(null, 0);
         $draftSession->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->draftScreen->renderReviewSummary($context, $draftSession, $draftSession->interaction->cardMessageId);
+        $this->draftScreen->renderReviewSummary(
+            $context,
+            $draftSession,
+            $draftSession->interaction->cardMessageId,
+            updateId: $updateId,
+        );
 
         return $draftSession;
     }
 
     private function continueDefault(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
@@ -172,7 +181,7 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
             return $draft;
         }
 
-        return $this->selectCategory($context, $draft, $draft->draft->defaultCategoryId);
+        return $this->selectCategory($updateId, $context, $draft, $draft->draft->defaultCategoryId);
     }
 
     private function openSearch(
@@ -212,12 +221,18 @@ final readonly class ExpenseCategorySelectionStep implements AddExpenseStepInter
     }
 
     private function back(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
         if ($draft->interaction->returnStep === 'review') {
             $draft->interaction->setStep(ExpenseDraftStep::REVIEW);
-            $this->draftScreen->renderReviewSummary($context, $draft, $draft->interaction->cardMessageId);
+            $this->draftScreen->renderReviewSummary(
+                $context,
+                $draft,
+                $draft->interaction->cardMessageId,
+                updateId: $updateId,
+            );
             return $draft;
         }
         $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');

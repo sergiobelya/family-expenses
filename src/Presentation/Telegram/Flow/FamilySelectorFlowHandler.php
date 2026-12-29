@@ -19,6 +19,7 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\Expense\ExpenseDraftEntry;
 use App\Presentation\Telegram\Flow\Expense\ExpenseEntryIntent;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -72,15 +73,18 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
             $this->telegramClient->answerCallbackQuery($update->callbackQueryId);
         }
 
-        if ($this->handleFamilySelectionCallback($update->callbackData ?? '', $context)) {
+        if ($this->handleFamilySelectionCallback($update->updateId, $update->callbackData ?? '', $context)) {
             return;
         }
 
         $this->showFamilySelector($update, $context);
     }
 
-    private function handleFamilySelectionCallback(string $callbackData, TelegramUserContext $context): bool
-    {
+    private function handleFamilySelectionCallback(
+        int $updateId,
+        string $callbackData,
+        TelegramUserContext $context,
+    ): bool {
         $callbackFamilySelectPrefix = array_find([
             CallbackActions::FAMILY_SELECT_FOR_EXPENSE_CONTINUE_PREFIX,
             CallbackActions::FAMILY_SELECT_FOR_EXPENSE_ADD_PREFIX,
@@ -100,6 +104,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         };
 
         $this->handleFamilySelection(
+            $updateId,
             FamilyId::fromString(substr($callbackData, strlen($callbackFamilySelectPrefix))),
             $context,
             $expenseIntent,
@@ -161,6 +166,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
     }
 
     private function handleFamilySelection(
+        int $updateId,
         FamilyId $familyId,
         TelegramUserContext $context,
         ?ExpenseEntryIntent $expenseIntent,
@@ -168,6 +174,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
         $this->messageBusDispatcher->dispatchCommand(new SwitchActiveFamilyCommand(
             userId: $context->user->getId(),
             activeFamilyId: $familyId,
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($updateId, 'identity.active_family.select'),
         ));
 
         /** @var FamilySettingsView[] $families */
@@ -198,6 +205,7 @@ final readonly class FamilySelectorFlowHandler implements UserContextFlowHandler
             $this->expenseDraftEntry->startOrResume(
                 new TelegramFamilyMemberContext($context, $selectedFamily),
                 $expenseIntent,
+                $updateId,
             );
         }
     }

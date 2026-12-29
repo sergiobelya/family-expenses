@@ -15,6 +15,7 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Presentation\Telegram\Keyboard\MainMenuKeyboard;
 use App\Presentation\Telegram\Keyboard\SupportedLanguages;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Symfony\Contracts\Translation\LocaleAwareInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -85,6 +86,7 @@ final readonly class SettingsFlowHandler implements UserContextFlowHandlerInterf
         $this->messageBusDispatcher->dispatchCommand(new ChangeUserLanguageCommand(
             userId: $context->user->getId(),
             language: $language,
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($update->updateId, 'identity.language.change'),
         ));
 
         $this->localeAwareTranslator->setLocale($language);

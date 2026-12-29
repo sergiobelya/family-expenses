@@ -45,7 +45,7 @@ final class ExpenseEditConversionActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::never())->method('dispatchCommand');
 
-        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
+        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session, 201);
         $conversionDraft = $prepared->conversionDraft;
         self::assertNotNull($conversionDraft);
 
@@ -71,10 +71,11 @@ final class ExpenseEditConversionActionTest extends TestCase
                 => ExchangeRateResolution::unavailable($lookup->requestedRateDate));
         $action = new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
 
-        $currencyChanged = $action->prepare($context, $this->session($date, $savedRate)->withCurrency('USD'));
+        $currencyChanged = $action->prepare($context, $this->session($date, $savedRate)->withCurrency('USD'), 202);
         $dateChanged = $action->prepare(
             $context,
             $this->session($date, $savedRate)->withPurchaseDate(new DateTimeImmutable('2026-03-11T00:00:00+00:00')),
+            203,
         );
         $currencyConversion = $currencyChanged->conversionDraft;
         $dateConversion = $dateChanged->conversionDraft;
@@ -95,7 +96,7 @@ final class ExpenseEditConversionActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->method('dispatchCommand')->willReturn(ExchangeRateResolution::unavailable($date));
         $action = new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
-        $prepared = $action->prepare($context, $this->session($date));
+        $prepared = $action->prepare($context, $this->session($date), 204);
 
         $selected = $action->useManualRate($context, $prepared, ExchangeRateValue::fromString('4.1'));
 
@@ -124,9 +125,9 @@ final class ExpenseEditConversionActionTest extends TestCase
             });
         $action = new ExpenseEditConversionAction($rateRequest, new NullLogger(), new ExpenseConversionLookupKeyGenerator());
 
-        $failed = $action->prepare($context, $this->session($date));
+        $failed = $action->prepare($context, $this->session($date), 205);
         $failedStatus = $failed->conversionDraft?->lookupStatus;
-        $retried = $action->retry($context, $failed);
+        $retried = $action->retry($context, $failed, 206);
 
         self::assertSame(ExpenseConversionLookupStatus::TECHNICAL_FAILURE, $failedStatus);
         self::assertNotNull($retried);
@@ -146,7 +147,7 @@ final class ExpenseEditConversionActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::never())->method('dispatchCommand');
 
-        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
+        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session, 207);
 
         self::assertSame($session->revision + 1, $prepared->revision);
         self::assertSame('PLN', $prepared->reportingCurrencySnapshot);
@@ -175,7 +176,7 @@ final class ExpenseEditConversionActionTest extends TestCase
             ->willReturnCallback(static fn(RequestExchangeRateResolutionCommand $lookup): ExchangeRateResolution
                 => ExchangeRateResolution::unavailable($lookup->requestedRateDate));
 
-        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session);
+        $prepared = (new ExpenseEditConversionAction($request, new NullLogger(), new ExpenseConversionLookupKeyGenerator()))->prepare($context, $session, 208);
         $preparedDraft = $prepared->conversionDraft;
         self::assertNotNull($preparedDraft);
 

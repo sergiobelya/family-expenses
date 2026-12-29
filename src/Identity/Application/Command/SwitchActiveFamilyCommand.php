@@ -10,5 +10,6 @@ final readonly class SwitchActiveFamilyCommand
     public function __construct(
         public UserId $userId,
         public ?FamilyId $activeFamilyId,
+        public ?string $idempotencyKey = null,
     ) {}
 }

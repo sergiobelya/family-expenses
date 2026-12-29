@@ -12,6 +12,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\ExchangeRateProviderOptions;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class FamilySettingsProviderStep implements FamilySettingsStepInterface
@@ -50,6 +51,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
                     familyId: $context->activeFamily->familyId,
                     userId: $context->user->getId(),
                     clearDefaultExchangeRateProvider: true,
+                    idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($update->updateId, 'family.settings.update'),
                 ));
 
                 $this->telegramClient->sendMessage(
@@ -73,6 +75,7 @@ final class FamilySettingsProviderStep implements FamilySettingsStepInterface
                 familyId: $context->activeFamily->familyId,
                 defaultExchangeRateProvider: $provider->id,
                 userId: $context->user->getId(),
+                idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($update->updateId, 'family.settings.update'),
             ));
 
             $this->telegramClient->sendMessage(

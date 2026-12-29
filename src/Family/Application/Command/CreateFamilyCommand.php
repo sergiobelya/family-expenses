@@ -14,5 +14,6 @@ final readonly class CreateFamilyCommand
         public string $reportingCurrency,
         public ?string $defaultExchangeRateProvider = null,
         public ?string $countryCode = null,
+        public ?string $idempotencyKey = null,
     ) {}
 }

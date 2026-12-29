@@ -4,6 +4,7 @@ namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use App\Reporting\Application\Command\ExportExpenseReportCommand;
 use App\Reporting\Application\Export\ExpenseReportExportFormat;
 use App\Reporting\Domain\ValueObject\ExpenseReportId;
@@ -26,6 +27,7 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         int $messageId,
+        int $updateId,
     ): bool {
         $step = match ($action) {
             'pg', 'rr' => ExpenseReportInteractionState::RESULT,
@@ -38,10 +40,10 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
             'rd' => $this->showRateDetails($session, $messageId, $value) !== null,
             'rr' => $this->returnToReport($session, $messageId, $value),
             'ex' => $this->showExportChoices($session, $messageId, $value) !== null,
-            'csv' => $this->startExport($context, $session, $messageId, $value, ExpenseReportExportFormat::CSV),
-            'xl' => $this->startExport($context, $session, $messageId, $value, ExpenseReportExportFormat::XLSX),
-            'cs' => $this->changeSettings($context, $session, $messageId),
-            'nr' => $this->startNewReport($context),
+            'csv' => $this->startExport($context, $session, $messageId, $value, ExpenseReportExportFormat::CSV, $updateId),
+            'xl' => $this->startExport($context, $session, $messageId, $value, ExpenseReportExportFormat::XLSX, $updateId),
+            'cs' => $this->changeSettings($context, $session, $messageId, $updateId),
+            'nr' => $this->startNewReport($context, $updateId),
             're' => $this->retry($context, $session, $messageId),
             'st' => $this->showProcessing($session),
             default => false,
@@ -167,13 +169,17 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         int $messageId,
         ?string $value,
         ExpenseReportExportFormat $format,
+        int $updateId,
     ): bool {
         if ($session->result === null) {
             return false;
         }
 
         $returnPage = $this->pageNumber($value);
-        $requestId = bin2hex(random_bytes(16));
+        $requestId = TelegramUpdateIdempotencyKey::tokenForUpdate(
+            $updateId,
+            'reports.export.' . $format->value,
+        );
         $progressMessageId = $this->screen->showExportProgress($session, $returnPage, $format, $messageId);
         $this->presenter->saveInteraction(
             $context,
@@ -202,15 +208,16 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         ?int $messageId,
+        int $updateId,
     ): bool {
-        $this->settingsFlow->startFrom($context, $session);
+        $this->settingsFlow->startFrom($context, $session, $updateId);
 
         return true;
     }
 
-    private function startNewReport(TelegramFamilyMemberContext $context): bool
+    private function startNewReport(TelegramFamilyMemberContext $context, int $updateId): bool
     {
-        $this->settingsFlow->start($context);
+        $this->settingsFlow->start($context, $updateId);
 
         return true;
     }

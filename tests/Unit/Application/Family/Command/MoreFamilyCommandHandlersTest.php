@@ -8,6 +8,7 @@ use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\UserId;
 use App\Family\Application\Command\CreateInvitationCommand;
 use App\Family\Application\Command\CreateInvitationHandler;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Family\Application\Command\CreateInvitationResult;
 use App\Family\Application\Command\RevokeInvitationCommand;
 use App\Family\Application\Command\RevokeInvitationHandler;
@@ -52,7 +53,13 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $tokenGenerator->expects(self::once())->method('generateToken')->willReturn($rawToken);
         $tokenHasher = new InvitationTokenHasher();
 
-        $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator, $tokenHasher);
+        $handler = new CreateInvitationHandler(
+            $memberRepo,
+            $invitationRepo,
+            $tokenGenerator,
+            $tokenHasher,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
         $result = $handler(new CreateInvitationCommand($familyId, $userId, maxUses: 3));
 
         $this->assertInstanceOf(CreateInvitationResult::class, $result);
@@ -74,7 +81,13 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $tokenGenerator = $this->createMock(InvitationTokenGeneratorInterface::class);
         $tokenGenerator->expects(self::never())->method('generateToken');
 
-        $handler = new CreateInvitationHandler($memberRepo, $invitationRepo, $tokenGenerator, new InvitationTokenHasher());
+        $handler = new CreateInvitationHandler(
+            $memberRepo,
+            $invitationRepo,
+            $tokenGenerator,
+            new InvitationTokenHasher(),
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
 
         $this->expectException(NotFamilyMemberException::class);
         $handler(new CreateInvitationCommand($familyId, $userId));
@@ -111,7 +124,11 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
         $familyRepo->expects($this->once())->method('save')->with($family);
 
-        $handler = new UpdateFamilySettingsHandler($familyRepo, $memberRepo);
+        $handler = new UpdateFamilySettingsHandler(
+            $familyRepo,
+            $memberRepo,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
         $handler(new UpdateFamilySettingsCommand(
             familyId: $family->getId(),
             updatedByUserId: $userId,
@@ -147,7 +164,11 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
         $familyRepo->expects(self::once())->method('save')->with($family);
 
-        (new UpdateFamilySettingsHandler($familyRepo, $memberRepo))(
+        (new UpdateFamilySettingsHandler(
+            $familyRepo,
+            $memberRepo,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        ))(
             new UpdateFamilySettingsCommand(
                 familyId: $family->getId(),
                 updatedByUserId: $userId,

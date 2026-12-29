@@ -17,6 +17,7 @@ use App\Expense\Application\Conversion\ExpenseConversionLookupKeyGenerator;
 use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use LogicException;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -30,14 +31,18 @@ final readonly class ExpenseConversionReviewAction
         private ExpenseConversionLookupKeyGenerator $lookupKeyGenerator,
     ) {}
 
-    public function prepare(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
+    public function prepare(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, int $updateId): void
     {
         $conversion = $this->prepareConversionDraft($context, $session);
         if ($conversion === null || $this->hasFinalLookupResult($context, $session, $conversion)) {
             return;
         }
 
-        $lookupKey = $this->lookupKeyGenerator->forDraft($session->draft, $conversion);
+        $lookupKey = $this->lookupKeyGenerator->forDraft(
+            $session->draft,
+            $conversion,
+            TelegramUpdateIdempotencyKey::forUpdate($updateId, 'expense.rate_resolution'),
+        );
         $this->beginLookupIfRequired($context, $session, $conversion, $lookupKey);
         $this->requestLookup($context, $session, $conversion, $lookupKey);
     }

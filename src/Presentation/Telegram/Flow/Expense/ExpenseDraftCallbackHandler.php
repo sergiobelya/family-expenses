@@ -64,7 +64,7 @@ final readonly class ExpenseDraftCallbackHandler
             return;
         }
         if ($callback['action'] === CallbackActions::EXPENSE_SHOW_CARD_ACTION) {
-            $this->answerAndReanchor($callbackQueryId, $context, $session);
+            $this->answerAndReanchor($update->updateId, $callbackQueryId, $context, $session);
             return;
         }
         if ($callback['action'] === CallbackActions::EXPENSE_CANCEL) {
@@ -136,7 +136,12 @@ final readonly class ExpenseDraftCallbackHandler
             $this->replyKeyboardUpdater->update($context, false);
         } elseif ($callback['action'] === CallbackActions::EXPENSE_EXPIRED_RESTART_ACTION) {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
-            $this->draftEntry->startDraft($context, $update->callbackMessageId, notifyAboutStart: true);
+            $this->draftEntry->startDraft(
+                $context,
+                $update->callbackMessageId,
+                notifyAboutStart: true,
+                updateId: $update->updateId,
+            );
         } else {
             $this->telegramClient->answerCallbackQuery($callbackQueryId);
             $this->screen->showExpired(
@@ -236,12 +241,13 @@ final readonly class ExpenseDraftCallbackHandler
     }
 
     private function answerAndReanchor(
+        int $updateId,
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
     ): void {
         $this->telegramClient->answerCallbackQuery($callbackQueryId);
-        $this->draftCard->reanchor($context, $session);
+        $this->draftCard->reanchor($context, $session, $updateId);
     }
 
     private function handleCancelCallback(
@@ -289,7 +295,7 @@ final readonly class ExpenseDraftCallbackHandler
         }
         if ($session !== null && !$session->draft->isExpired()) {
             if ($session->draft->status === ExpenseDraftStatus::ACTIVE) {
-                $this->draftCard->reanchor($context, $session);
+                $this->draftCard->reanchor($context, $session, $update->updateId);
                 return;
             }
             if ($session->draft->status === ExpenseDraftStatus::PAUSED) {

@@ -35,7 +35,7 @@ final readonly class ExpenseEditConversionCallbackHandler
         }
 
         $next = match ($action) {
-            'retry_rate' => $this->conversionAction->retry($context, $session),
+            'retry_rate' => $this->conversionAction->retry($context, $session, $update->updateId),
             'use_automatic' => $this->conversionAction->useAutomatic($context, $session),
             'no_conversion' => $this->conversionAction->saveWithoutConversion($context, $session),
             default => null,

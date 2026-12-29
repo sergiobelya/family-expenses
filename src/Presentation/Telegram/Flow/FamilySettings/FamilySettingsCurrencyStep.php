@@ -13,6 +13,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\FamilyCurrencySelectorKeyboard;
 use App\Presentation\Telegram\Keyboard\FamilyCurrencySelectorPage;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInterface
@@ -85,7 +86,7 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
             return $navigationState;
         }
 
-        return $this->selectCurrency($context, $field, $callbackData, $state);
+        return $this->selectCurrency($update, $context, $field, $callbackData, $state);
     }
 
     /** @param array<string, mixed> $data */
@@ -152,6 +153,7 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
     }
 
     private function setCurrency(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ?string $defaultExpenseCurrency = null,
         ?string $reportingCurrency = null,
@@ -161,6 +163,7 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
             defaultExpenseCurrency: $defaultExpenseCurrency,
             reportingCurrency: $reportingCurrency,
             userId: $context->user->getId(),
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($updateId, 'family.settings.update'),
         ));
 
         $this->telegramClient->sendMessage(
@@ -267,6 +270,7 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
     }
 
     private function selectCurrency(
+        TelegramUpdate $update,
         TelegramFamilyMemberContext $context,
         string $field,
         ?string $callbackData,
@@ -286,9 +290,9 @@ final readonly class FamilySettingsCurrencyStep implements FamilySettingsStepInt
         }
 
         if ($field === 'default_expense_currency') {
-            $this->setCurrency($context, defaultExpenseCurrency: $currency->value);
+            $this->setCurrency($update->updateId, $context, defaultExpenseCurrency: $currency->value);
         } else {
-            $this->setCurrency($context, reportingCurrency: $currency->value);
+            $this->setCurrency($update->updateId, $context, reportingCurrency: $currency->value);
         }
 
         return null;

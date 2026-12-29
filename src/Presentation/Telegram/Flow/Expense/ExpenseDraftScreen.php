@@ -173,8 +173,9 @@ final readonly class ExpenseDraftScreen
         ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null,
+        ?int $updateId = null,
     ): int {
-        $presentation = $this->reviewPresenter->review($context, $draftSession);
+        $presentation = $this->reviewPresenter->review($context, $draftSession, $updateId);
 
         return $this->renderFlowStep(
             $context,

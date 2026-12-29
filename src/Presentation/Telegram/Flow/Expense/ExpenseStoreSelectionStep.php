@@ -131,11 +131,21 @@ final readonly class ExpenseStoreSelectionStep implements AddExpenseStepInterfac
                     $draft->draft->setCategoryAllocations($allocations, false);
                 }
                 $draft->interaction->setStep(ExpenseDraftStep::REVIEW);
-                $this->draftScreen->renderReviewSummary($context, $draft, $draft->interaction->cardMessageId);
+                $this->draftScreen->renderReviewSummary(
+                    $context,
+                    $draft,
+                    $draft->interaction->cardMessageId,
+                    updateId: $update->updateId,
+                );
                 return $draft;
             }
             $draft->interaction->setStep(ExpenseDraftStep::AMOUNT, 'amount');
-            $this->draftCard->render($context, $draft, $draft->interaction->cardMessageId);
+            $this->draftCard->render(
+                $context,
+                $draft,
+                $draft->interaction->cardMessageId,
+                updateId: $update->updateId,
+            );
             return $draft;
         }
 

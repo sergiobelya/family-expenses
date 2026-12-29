@@ -24,9 +24,9 @@ final readonly class ExpenseDraftEntry
         private ExpenseDraftReplyKeyboardUpdater $replyKeyboardUpdater,
     ) {}
 
-    public function startOrResume(TelegramFamilyMemberContext $context, ExpenseEntryIntent $intent): void
+    public function startOrResume(TelegramFamilyMemberContext $context, ExpenseEntryIntent $intent, int $updateId): void
     {
-        $this->handleEntry($context, $intent, $this->findDraft($context));
+        $this->handleEntry($updateId, $context, $intent, $this->findDraft($context));
     }
 
     public function findDraft(TelegramFamilyMemberContext $context): ?ExpenseDraftSession
@@ -69,6 +69,7 @@ final readonly class ExpenseDraftEntry
         TelegramFamilyMemberContext $context,
         ?int $messageId = null,
         bool $notifyAboutStart = false,
+        ?int $updateId = null,
     ): void {
         $draft = $this->draftService->createDraft(
             $context->user->getId(),
@@ -90,7 +91,7 @@ final readonly class ExpenseDraftEntry
             $session->draft,
             $session->interaction,
         );
-        $this->draftCard->render($context, $session, $messageId);
+        $this->draftCard->render($context, $session, $messageId, updateId: $updateId);
         if ($notifyAboutStart) {
             $this->replyKeyboardUpdater->update($context, true);
         } else {
@@ -99,24 +100,26 @@ final readonly class ExpenseDraftEntry
     }
 
     private function handleEntry(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseEntryIntent $intent,
         ?ExpenseDraftSession $session,
     ): void {
         if ($session === null) {
-            $this->handleMissingSession($context, $intent);
+            $this->handleMissingSession($updateId, $context, $intent);
             return;
         }
 
         if ($session->draft->isExpired()) {
-            $this->handleExpiredSession($context, $intent, $session);
+            $this->handleExpiredSession($updateId, $context, $intent, $session);
             return;
         }
 
-        $this->handleExistingSession($context, $intent, $session);
+        $this->handleExistingSession($updateId, $context, $intent, $session);
     }
 
     private function handleMissingSession(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseEntryIntent $intent,
         bool $notifyAboutStart = false,
@@ -127,10 +130,11 @@ final readonly class ExpenseDraftEntry
             return;
         }
 
-        $this->startDraft($context, notifyAboutStart: $notifyAboutStart);
+        $this->startDraft($context, notifyAboutStart: $notifyAboutStart, updateId: $updateId);
     }
 
     private function handleExpiredSession(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseEntryIntent $intent,
         ExpenseDraftSession $session,
@@ -141,6 +145,7 @@ final readonly class ExpenseDraftEntry
             $session->draft->persistenceRevision,
         );
         $this->handleMissingSession(
+            $updateId,
             $context,
             $intent,
             notifyAboutStart: $session->draft->status !== ExpenseDraftStatus::SAVED,
@@ -148,6 +153,7 @@ final readonly class ExpenseDraftEntry
     }
 
     private function handleExistingSession(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseEntryIntent $intent,
         ExpenseDraftSession $session,
@@ -159,16 +165,16 @@ final readonly class ExpenseDraftEntry
         }
 
         if (in_array($draft->status, [ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN], true)) {
-            $this->reconcileSaveStatus($context, $session);
+            $this->reconcileSaveStatus($updateId, $context, $session);
             return;
         }
 
         if (in_array($draft->status, [ExpenseDraftStatus::ACTIVE, ExpenseDraftStatus::PAUSED], true)) {
-            $this->resumeSession($context, $session);
+            $this->resumeSession($updateId, $context, $session);
             return;
         }
 
-        $this->handleMissingSession($context, $intent);
+        $this->handleMissingSession($updateId, $context, $intent);
     }
 
     private function handleTerminalDraft(
@@ -185,8 +191,11 @@ final readonly class ExpenseDraftEntry
         $this->screen->showExpired($context, null, null, null, 'expense.add.callback.stale');
     }
 
-    private function resumeSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
-    {
+    private function resumeSession(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+    ): void {
         $createdStoreId = $session->interaction->pendingCreatedStoreId;
         if ($createdStoreId !== null) {
             if ($session->interaction->currentStep === ExpenseDraftStep::STORE) {
@@ -219,7 +228,7 @@ final readonly class ExpenseDraftEntry
             $this->interactionStateRepository->saveInteractionState($session->draft, $session->interaction);
         }
 
-        $this->draftCard->reanchor($context, $session);
+        $this->draftCard->reanchor($context, $session, $updateId);
         $this->replyKeyboardUpdater->refreshWithoutNotice($context, true);
     }
 
@@ -246,8 +255,11 @@ final readonly class ExpenseDraftEntry
         return $interaction;
     }
 
-    private function reconcileSaveStatus(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
-    {
+    private function reconcileSaveStatus(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+    ): void {
         $draft = $session->draft;
         $status = $this->draftService->getSaveAttemptStatus(
             $draft,
@@ -270,7 +282,7 @@ final readonly class ExpenseDraftEntry
 
         $draft->setStatus(ExpenseDraftStatus::ACTIVE);
         $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->draftCard->render($context, $session, $session->interaction->cardMessageId);
+        $this->draftCard->render($context, $session, $session->interaction->cardMessageId, updateId: $updateId);
     }
 
     private function persistSession(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void

@@ -18,6 +18,7 @@ use App\Expense\Domain\Exception\InvalidExpenseConversionException;
 use App\Expense\Domain\Exception\StoreNotFoundException;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\ExceptionMapper\CoreExceptionMapper;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
@@ -46,14 +47,23 @@ final readonly class ExpenseDraftSaveAction
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         ?bool $saveWithoutConversion = null,
+        ?int $updateId = null,
     ): void {
         $choice = $this->saveChoiceSelector->select($context, $session->draft, $saveWithoutConversion);
         if ($choice === null) {
-            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+            $this->screen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
             return;
         }
 
-        $validation = $this->inputValidator->validate($this->input($context, $session, $choice));
+        $commandExecutionKey = $updateId === null
+            ? null
+            : TelegramUpdateIdempotencyKey::forUpdate($updateId, 'expense.add');
+        $validation = $this->inputValidator->validate($this->input($context, $session, $choice, $commandExecutionKey));
         if (!$validation->isValid()) {
             $problem = $validation->problems[0] ?? throw new \LogicException('An invalid expense input must contain a problem.');
             $this->handleInvalidValue(
@@ -72,13 +82,14 @@ final readonly class ExpenseDraftSaveAction
 
         $session->draft->setSaveWithoutConversion($choice->saveWithoutConversion);
         $this->persistSavingState($context, $session);
-        $this->dispatchSave($context, $session, $command);
+        $this->dispatchSave($context, $session, $command, $updateId);
     }
 
     private function input(
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         ExpenseDraftSaveChoice $choice,
+        ?string $commandExecutionIdempotencyKey,
     ): ExpenseInput {
         $draft = $session->draft;
 
@@ -94,6 +105,7 @@ final readonly class ExpenseDraftSaveAction
             conversion: $choice->conversion,
             saveWithoutConversion: $choice->saveWithoutConversion,
             conversionRequestedProvider: $choice->requestedProvider,
+            commandExecutionIdempotencyKey: $commandExecutionIdempotencyKey,
         );
     }
 
@@ -109,6 +121,7 @@ final readonly class ExpenseDraftSaveAction
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         AddExpenseCommand $command,
+        ?int $updateId,
     ): void {
         $attemptPrepared = false;
         try {
@@ -117,7 +130,7 @@ final readonly class ExpenseDraftSaveAction
             $this->saveCommandDispatcher->dispatch($command);
             $this->completeSuccessfulSave($context, $session);
         } catch (Throwable $exception) {
-            $this->handleSaveFailure($context, $session, $attemptPrepared, $exception);
+            $this->handleSaveFailure($context, $session, $attemptPrepared, $exception, $updateId);
         }
     }
 
@@ -133,6 +146,7 @@ final readonly class ExpenseDraftSaveAction
         ExpenseDraftSession $session,
         bool $attemptPrepared,
         Throwable $exception,
+        ?int $updateId,
     ): void {
         $exception = $this->unwrapHandlerException($exception);
         if ($exception instanceof StoreNotFoundException) {
@@ -142,7 +156,7 @@ final readonly class ExpenseDraftSaveAction
         } elseif ($exception instanceof InvalidValueException) {
             $this->handleInvalidValue($context, $session, $attemptPrepared, $exception);
         } elseif ($exception instanceof InvalidExpenseConversionException) {
-            $this->handleConversionRejection($context, $session, $attemptPrepared, $exception);
+            $this->handleConversionRejection($context, $session, $attemptPrepared, $exception, $updateId);
         } elseif ($exception instanceof NotFamilyMemberException) {
             $this->draftService->discardAfterMembershipLoss($session->draft, $context->user->getId(), $context->activeFamily->familyId);
             $session->draft->setStatus(ExpenseDraftStatus::DISCARDED);
@@ -172,6 +186,7 @@ final readonly class ExpenseDraftSaveAction
         ExpenseDraftSession $session,
         bool $attemptPrepared,
         InvalidExpenseConversionException $exception,
+        ?int $updateId,
     ): void {
         if (!$this->markAttemptFailed($context, $session, $attemptPrepared)) {
             return;
@@ -191,6 +206,7 @@ final readonly class ExpenseDraftSaveAction
             $session,
             $session->interaction->cardMessageId,
             $errorKey,
+            $updateId,
         ));
     }
 

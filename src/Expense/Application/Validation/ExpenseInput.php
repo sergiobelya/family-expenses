@@ -26,5 +26,6 @@ final readonly class ExpenseInput
         public ?ExpenseConversionSnapshot $conversion,
         public bool $saveWithoutConversion,
         public ?string $conversionRequestedProvider,
+        public ?string $commandExecutionIdempotencyKey = null,
     ) {}
 }

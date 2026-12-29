@@ -16,10 +16,13 @@ final readonly class ExpenseDraftCard
         private ExpenseSaveScreen $saveScreen,
     ) {}
 
-    public function reanchor(TelegramFamilyMemberContext $context, ExpenseDraftSession $draftSession): void
-    {
+    public function reanchor(
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $draftSession,
+        ?int $updateId = null,
+    ): void {
         $previousMessageId = $draftSession->interaction->cardMessageId;
-        $newMessageId = $this->render($context, $draftSession, null);
+        $newMessageId = $this->render($context, $draftSession, null, updateId: $updateId);
 
         if ($previousMessageId !== null && $previousMessageId !== $newMessageId) {
             $this->screen->closeMovedCard($context->chatId, $previousMessageId);
@@ -31,9 +34,17 @@ final readonly class ExpenseDraftCard
         ExpenseDraftSession $draftSession,
         ?int $messageId,
         ?string $errorKey = null,
+        ?int $updateId = null,
     ): int {
         $step = $this->stepRouter->resolve($draftSession);
-        if ($step !== null) {
+        if ($draftSession->interaction->currentStep === ExpenseDraftStep::REVIEW) {
+            $renderedMessageId = $this->screen->renderReviewSummary(
+                $context,
+                $draftSession,
+                $messageId,
+                updateId: $updateId,
+            );
+        } elseif ($step !== null) {
             $renderedMessageId = $step->render($context, $draftSession, $messageId, $errorKey);
         } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::STORE) {
             $renderedMessageId = $this->screen->renderDraft($context, $draftSession, $messageId, $errorKey);
@@ -41,8 +52,6 @@ final readonly class ExpenseDraftCard
             $renderedMessageId = $this->screen->renderAmountPrompt($context, $draftSession, $messageId, $errorKey);
         } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::CATEGORY) {
             $renderedMessageId = $this->screen->renderCategoryPrompt($context, $draftSession, $messageId, $errorKey);
-        } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::REVIEW) {
-            $renderedMessageId = $this->screen->renderReviewSummary($context, $draftSession, $messageId);
         } else {
             throw new LogicException('No renderer is registered for the current expense draft step.');
         }

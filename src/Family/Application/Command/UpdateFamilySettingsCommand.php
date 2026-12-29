@@ -28,6 +28,7 @@ final readonly class UpdateFamilySettingsCommand
         ?string $countryCode = null,
         ?UserId $userId = null,
         bool $clearDefaultExchangeRateProvider = false,
+        public ?string $idempotencyKey = null,
     ) {
         $this->familyId = $familyId;
         $this->updatedByUserId = $updatedByUserId ?? $userId ?? throw new \InvalidArgumentException('Actor user ID is required.');

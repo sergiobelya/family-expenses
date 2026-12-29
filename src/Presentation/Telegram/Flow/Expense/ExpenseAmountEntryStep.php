@@ -69,7 +69,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         }
 
         if ($draft->interaction->currentStep === ExpenseDraftStep::AMOUNT && $update->text !== null) {
-            return $this->handleAmountInput($context, $draft, $update->text);
+            return $this->handleAmountInput($update->updateId, $context, $draft, $update->text);
         }
 
         $this->draftScreen->showUnexpectedInput($context, $draft);
@@ -78,6 +78,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
     }
 
     private function handleAmountInput(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         string $rawAmount,
@@ -100,12 +101,13 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
             return $draftSession;
         }
 
-        $this->saveAmount($context, $draftSession, $amount->toDecimalString(), $currency);
+        $this->saveAmount($updateId, $context, $draftSession, $amount->toDecimalString(), $currency);
 
         return $draftSession;
     }
 
     private function saveAmount(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draftSession,
         string $amount,
@@ -125,7 +127,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         }
 
         $draftSession->interaction->setStep($this->returnStep($draftSession));
-        $this->renderNextStep($context, $draftSession);
+        $this->renderNextStep($updateId, $context, $draftSession);
     }
 
     private function showSplitTotalChanged(
@@ -159,16 +161,17 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
             return $draft;
         }
 
-        return $this->dispatchCallback($callbackQueryId, $callback['action'], $context, $draft);
+        return $this->dispatchCallback($update->updateId, $callbackQueryId, $callback['action'], $context, $draft);
     }
 
     private function dispatchCallback(
+        int $updateId,
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
     ): ExpenseDraftSession {
-        if ($this->handleAmountNavigationCallback($callbackQueryId, $action, $context, $draft)) {
+        if ($this->handleAmountNavigationCallback($updateId, $callbackQueryId, $action, $context, $draft)) {
             return $draft;
         }
 
@@ -178,13 +181,14 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
     }
 
     private function handleAmountNavigationCallback(
+        int $updateId,
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
     ): bool {
         if ($action === CallbackActions::EXPENSE_AMOUNT_CONTINUE_ACTION) {
-            $this->continueFromAmountStep($callbackQueryId, $context, $draft);
+            $this->continueFromAmountStep($updateId, $callbackQueryId, $context, $draft);
             return true;
         }
 
@@ -192,7 +196,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
             $action === CallbackActions::EXPENSE_AMOUNT_BACK_ACTION
             || $action === CallbackActions::EXPENSE_AMOUNT_BACK_REVIEW_ACTION
         ) {
-            $this->returnFromAmountStep($callbackQueryId, $action, $context, $draft);
+            $this->returnFromAmountStep($updateId, $callbackQueryId, $action, $context, $draft);
             return true;
         }
 
@@ -200,6 +204,7 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
     }
 
     private function continueFromAmountStep(
+        int $updateId,
         string $callbackQueryId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $draft,
@@ -216,10 +221,11 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         }
 
         $draft->interaction->setStep($this->returnStep($draft));
-        $this->renderNextStep($context, $draft);
+        $this->renderNextStep($updateId, $context, $draft);
     }
 
     private function returnFromAmountStep(
+        int $updateId,
         string $callbackQueryId,
         string $action,
         TelegramFamilyMemberContext $context,
@@ -230,6 +236,14 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         $session->interaction->setStep($isReviewBack ? ExpenseDraftStep::REVIEW : ExpenseDraftStep::STORE);
         if (!$isReviewBack) {
             $messageId = $this->storePickerScreen->renderList($context, $session, $session->interaction->cardMessageId);
+            $session->interaction->setCardMessage($messageId);
+        } else {
+            $messageId = $this->draftScreen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
             $session->interaction->setCardMessage($messageId);
         }
     }
@@ -250,12 +264,17 @@ final readonly class ExpenseAmountEntryStep implements AddExpenseStepInterface
         $draftSession->interaction->setCardMessage($messageId);
     }
 
-    private function renderNextStep(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
+    private function renderNextStep(int $updateId, TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
     {
         $messageId = match ($session->interaction->currentStep) {
             ExpenseDraftStep::STORE => $this->storePickerScreen->renderList($context, $session, $session->interaction->cardMessageId),
             ExpenseDraftStep::CATEGORY => $this->categoryPickerScreen->render($context, $session, $session->interaction->cardMessageId),
-            ExpenseDraftStep::REVIEW => $this->draftScreen->renderReviewSummary($context, $session, $session->interaction->cardMessageId),
+            ExpenseDraftStep::REVIEW => $this->draftScreen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            ),
             default => $session->interaction->cardMessageId ?? throw new \LogicException(
                 sprintf('No renderer is available for expense draft step "%s".', $session->interaction->currentStep->value),
             ),

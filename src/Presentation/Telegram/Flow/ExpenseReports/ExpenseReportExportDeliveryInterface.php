@@ -22,5 +22,6 @@ interface ExpenseReportExportDeliveryInterface
         ExpenseReportSession $session,
         ExpenseReportInteractionState $state,
         int $messageId,
+        int $updateId,
     ): void;
 }

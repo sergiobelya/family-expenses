@@ -10,6 +10,7 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -36,6 +37,7 @@ final readonly class CreateInvitationStep implements FamilyInvitationsStepInterf
             maxUses: 1,
             expiresInHours: 48,
             userId: $context->user->getId(),
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($update->updateId, 'family.invitation.create'),
         ));
 
         $deepLink = sprintf('https://t.me/%s?start=invite_%s', $this->botUsername, $result->rawToken);
