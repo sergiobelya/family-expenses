@@ -5,6 +5,7 @@ namespace App\Tests\Architecture;
 final class ArchitectureBaseline
 {
     private const RULES = [
+        'async-dispatch-outside-transaction',
         'application-boundary',
         'context-dependency',
         'domain-collection-property',

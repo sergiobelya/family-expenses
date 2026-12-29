@@ -2288,9 +2288,9 @@ final class ExpenseHistoryFlowHandlerTest extends TestCase
             new MoneyAmountFormatter(),
             $translator,
         );
-        $rateResolution = $this->createMock(\App\Currency\Application\RateResolution\ExchangeRateResolutionRequestInterface::class);
-        $rateResolution->method('request')->willReturnCallback(
-            static fn(\App\Currency\Application\RateResolution\ExchangeRateLookupRequest $request): \App\Currency\Application\RateResolution\ExchangeRateResolution
+        $rateResolution = $this->createMock(\App\Core\Application\Messenger\MessageBusDispatcherInterface::class);
+        $rateResolution->method('dispatchCommand')->willReturnCallback(
+            static fn(\App\Currency\Application\Command\RequestExchangeRateResolutionCommand $request): \App\Currency\Application\RateResolution\ExchangeRateResolution
                 => \App\Currency\Application\RateResolution\ExchangeRateResolution::unavailable($request->requestedRateDate),
         );
         $conversionAction = new \App\Presentation\Telegram\Flow\ExpenseHistory\ExpenseEditConversionAction(

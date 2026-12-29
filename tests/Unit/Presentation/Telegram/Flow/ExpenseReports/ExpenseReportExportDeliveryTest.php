@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Presentation\Telegram\Flow\ExpenseReports;
 use App\Core\Application\CommandExecution\CommandExecution;
 use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Core\Domain\ValueObject\CommandExecutionId;
 use App\Core\Domain\ValueObject\CurrencyCode;
 use App\Core\Domain\ValueObject\FamilyId;
@@ -23,7 +24,6 @@ use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportSessionPresenterI
 use App\Presentation\Telegram\Flow\ExpenseReports\ExpenseReportTelegramState;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
-use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Export\ExpenseReportCsvExporter;
 use App\Reporting\Application\Export\ExpenseReportExportFormat;
@@ -319,7 +319,7 @@ final class ExpenseReportExportDeliveryTest extends TestCase
         );
         $delivery = new ExpenseReportExportDelivery(
             $executions,
-            $this->createMock(ExpenseReportExportServiceInterface::class),
+            $this->createMock(MessageBusDispatcherInterface::class),
             $reports,
             $interactionStates,
             $presenter,

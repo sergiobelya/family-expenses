@@ -2,9 +2,11 @@
 
 namespace App\Presentation\Telegram\Flow\ExpenseReports;
 
+use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
-use App\Reporting\Application\Api\ExpenseReportExportServiceInterface;
+use App\Reporting\Application\Command\ExportExpenseReportCommand;
 use App\Reporting\Application\Export\ExpenseReportExportFormat;
+use App\Reporting\Domain\ValueObject\ExpenseReportId;
 
 final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowInterface
 {
@@ -14,7 +16,7 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
         private ExpenseReportResultScreen $screen,
         private ExpenseReportSettingsFlow $settingsFlow,
         private ExpenseReportRateChoiceFlow $rateChoiceFlow,
-        private ExpenseReportExportServiceInterface $exportService,
+        private MessageBusDispatcherInterface $messageBusDispatcher,
     ) {}
 
     #[\Override]
@@ -184,14 +186,14 @@ final readonly class ExpenseReportResultFlow implements ExpenseReportResultFlowI
                 'export_format' => $format->value,
             ],
         );
-        $this->exportService->request(
+        $this->messageBusDispatcher->dispatchCommand(new ExportExpenseReportCommand(
             $format,
-            $session->id,
+            ExpenseReportId::fromString($session->id),
             $session->familyId,
             $session->requestedByUserId,
             $session->revision,
             $requestId,
-        );
+        ));
 
         return true;
     }

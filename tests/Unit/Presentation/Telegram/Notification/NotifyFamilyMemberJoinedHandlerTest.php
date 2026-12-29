@@ -10,7 +10,7 @@ use App\Identity\Application\Query\GetUserNotificationDetailsQuery;
 use App\Identity\Application\Query\UserNotificationDetails;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Notification\NotifyFamilyMemberJoinedHandler;
-use App\Presentation\Telegram\Notification\NotifyFamilyMemberJoinedMessage;
+use App\Family\Application\Message\NotifyFamilyMemberJoinedMessage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Contracts\Translation\TranslatorInterface;

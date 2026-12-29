@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Presentation\Telegram\Notification;
+namespace App\Family\Application\Event;
 
-use App\Core\Application\Message\AsyncCommandQueueInterface;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Core\Domain\ValueObject\UserId;
+use App\Family\Application\Command\QueueFamilyMemberJoinedNotificationCommand;
+use App\Family\Application\Message\NotifyFamilyMemberJoinedMessage;
 use App\Family\Application\Query\GetActiveFamilyMemberUserIdsForNotificationQuery;
 use App\Family\Domain\Event\MemberJoined;
 use RuntimeException;
@@ -15,7 +16,6 @@ final readonly class NotifyFamilyMembersOnMemberJoined
 {
     public function __construct(
         private MessageBusDispatcherInterface $messageBusDispatcher,
-        private AsyncCommandQueueInterface $commandQueue,
     ) {}
 
     public function __invoke(MemberJoined $event): void
@@ -47,13 +47,12 @@ final readonly class NotifyFamilyMembersOnMemberJoined
                 continue;
             }
 
-            $message = new NotifyFamilyMemberJoinedMessage(
+            $this->messageBusDispatcher->dispatchCommand(new QueueFamilyMemberJoinedNotificationCommand(
                 $event->familyId,
                 $event->userId,
                 $activeUserId,
                 $eventId,
-            );
-            $this->commandQueue->enqueueInteractive($message, $message->idempotencyKey());
+            ));
         }
     }
 }

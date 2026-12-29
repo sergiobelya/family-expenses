@@ -73,7 +73,53 @@ final class ArchitectureAnalyzerTest extends TestCase
     {
         $violations = $this->analyze('Rules');
 
-        self::assertSame([], $violations);
+        self::assertSame([], array_values(array_filter(
+            $violations,
+            static fn(array $violation): bool => $violation['rule'] !== 'async-dispatch-outside-transaction',
+        )));
+    }
+
+    public function testAsyncDispatchOutsideCommandTransactionIsRejected(): void
+    {
+        self::assertSame([
+            [
+                'rule' => 'async-dispatch-outside-transaction',
+                'source' => 'App\\Currency\\Application\\Message\\AsyncQueueSubscriber',
+                'target' => 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface',
+            ],
+            [
+                'rule' => 'async-dispatch-outside-transaction',
+                'source' => 'App\\Expense\\Application\\Command\\DirectAsyncCommandHandler',
+                'target' => 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface',
+            ],
+            [
+                'rule' => 'async-dispatch-outside-transaction',
+                'source' => 'App\\Presentation\\Fixture\\DirectAsyncDispatchFixture',
+                'target' => 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface',
+            ],
+        ], $this->analyze('Rules'));
+    }
+
+    public function testAsyncQueueServicesMustBeCalledThroughFencedCommandHandlers(): void
+    {
+        self::assertSame([
+            [
+                'rule' => 'async-dispatch-outside-transaction',
+                'source' => 'App\\Reporting\\Application\\Service\\DirectAsyncQueueService',
+                'target' => 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface',
+            ],
+        ], $this->analyze('AsyncQueueServiceBypass/Application'));
+    }
+
+    public function testPresentationCannotCallQueueOwningApplicationServiceDirectly(): void
+    {
+        self::assertSame([
+            [
+                'rule' => 'async-dispatch-outside-transaction',
+                'source' => 'App\\Presentation\\Fixture\\DirectAsyncServiceCallFixture',
+                'target' => 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface',
+            ],
+        ], $this->analyze('AsyncQueueServiceBypass/Presentation'));
     }
 
     /** @return list<array{rule: string, source: string, target: string}> */

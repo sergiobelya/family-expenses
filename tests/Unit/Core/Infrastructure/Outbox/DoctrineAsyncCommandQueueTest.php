@@ -17,20 +17,38 @@ use App\Core\Infrastructure\Outbox\DoctrineAsyncCommandQueue;
 use App\Core\Infrastructure\Outbox\OutboxMessageKind;
 use App\Core\Infrastructure\Outbox\OutboxTransport;
 use App\Core\Infrastructure\Persistence\Doctrine\Entity\OutboxMessage;
+use App\Core\Infrastructure\Persistence\Doctrine\Listener\DomainEventsFlushListener;
 use App\Core\Infrastructure\Persistence\Doctrine\Repository\OutboxRepository;
+use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
-use App\Core\Infrastructure\Persistence\Doctrine\Listener\DomainEventsFlushListener;
-use App\Core\Infrastructure\Persistence\Doctrine\Transaction\DomainEventTransactionCoordinator;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
 final class DoctrineAsyncCommandQueueTest extends TestCase
 {
+    public function testRejectsEnqueueWithoutAnActiveCommandTransaction(): void
+    {
+        $connection = $this->createConnection(false);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Asynchronous commands must be enqueued inside an active transaction.');
+
+        (new DoctrineAsyncCommandQueue(
+            $this->createEntityManager($connection),
+            $this->createMock(CommandExecutionStoreInterface::class),
+            $this->createMock(OutboxRepository::class),
+            $this->createTransactionCoordinator(),
+            $this->createMock(CommandFenceContextInterface::class),
+            $this->createMock(CommandFenceValidatorInterface::class),
+        ))->enqueueInteractive(new TestInteractiveMessage(), 'key-1');
+    }
+
     public function testInteractiveCommandAndExecutionAreQueuedAtomically(): void
     {
         $executionStore = $this->createMock(CommandExecutionStoreInterface::class);
@@ -51,13 +69,10 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
             }));
         $outboxRepository->expects(self::once())->method('flush');
 
-        $connection = $this->createMock(Connection::class);
-        $connection->expects(self::once())->method('beginTransaction');
-        $connection->expects(self::once())->method('commit');
+        $connection = $this->createConnection();
 
         $result = (new DoctrineAsyncCommandQueue(
-            $connection,
-            $this->createMock(EntityManagerInterface::class),
+            $this->createEntityManager($connection),
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
@@ -81,11 +96,10 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
                 => $message->getTransport() === OutboxTransport::REPORTING,
             ));
         $outboxRepository->expects(self::once())->method('flush');
-        $connection = $this->createMock(Connection::class);
+        $connection = $this->createConnection();
 
         (new DoctrineAsyncCommandQueue(
-            $connection,
-            $this->createMock(EntityManagerInterface::class),
+            $this->createEntityManager($connection),
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
@@ -102,11 +116,10 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $outboxRepository = $this->createMock(OutboxRepository::class);
         $outboxRepository->expects(self::never())->method('append');
         $outboxRepository->expects(self::never())->method('flush');
-        $connection = $this->createMock(Connection::class);
+        $connection = $this->createConnection();
 
         (new DoctrineAsyncCommandQueue(
-            $connection,
-            $this->createMock(EntityManagerInterface::class),
+            $this->createEntityManager($connection),
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
@@ -125,16 +138,11 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $outboxRepository->expects(self::once())
             ->method('flush')
             ->willThrowException(new RuntimeException('outbox insert failed'));
-        $connection = $this->createMock(Connection::class);
-        $connection->expects(self::once())->method('beginTransaction');
-        $connection->expects(self::once())->method('isTransactionActive')->willReturn(true);
-        $connection->expects(self::once())->method('rollBack');
-        $connection->expects(self::never())->method('commit');
+        $connection = $this->createConnection();
 
         $this->expectException(RuntimeException::class);
         (new DoctrineAsyncCommandQueue(
-            $connection,
-            $this->createMock(EntityManagerInterface::class),
+            $this->createEntityManager($connection),
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
@@ -155,11 +163,10 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $executionStore->expects(self::once())
             ->method('start')
             ->willReturn(new CommandExecutionStartResult($this->createExecution(), true));
-        $connection = $this->createMock(Connection::class);
+        $connection = $this->createConnection();
 
         (new DoctrineAsyncCommandQueue(
-            $connection,
-            $this->createMock(EntityManagerInterface::class),
+            $this->createEntityManager($connection),
             $executionStore,
             $this->createMock(OutboxRepository::class),
             $this->createTransactionCoordinator(),
@@ -182,16 +189,11 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
         $executionStore->expects(self::never())->method('start');
         $outboxRepository = $this->createMock(OutboxRepository::class);
         $outboxRepository->expects(self::never())->method('append');
-        $connection = $this->createMock(Connection::class);
-        $connection->expects(self::once())->method('beginTransaction');
-        $connection->expects(self::once())->method('isTransactionActive')->willReturn(true);
-        $connection->expects(self::once())->method('rollBack');
-        $connection->expects(self::never())->method('commit');
+        $connection = $this->createConnection();
 
         $this->expectException(CommandFenceRejectedException::class);
         (new DoctrineAsyncCommandQueue(
-            $connection,
-            $this->createMock(EntityManagerInterface::class),
+            $this->createEntityManager($connection),
             $executionStore,
             $outboxRepository,
             $this->createTransactionCoordinator(),
@@ -210,6 +212,25 @@ final class DoctrineAsyncCommandQueueTest extends TestCase
             ),
             10,
         );
+    }
+
+    private function createConnection(bool $transactionActive = true): Connection
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())->method('isTransactionActive')->willReturn($transactionActive);
+        $connection->expects(self::never())->method('beginTransaction');
+        $connection->expects(self::never())->method('commit');
+        $connection->expects(self::never())->method('rollBack');
+
+        return $connection;
+    }
+
+    private function createEntityManager(Connection $connection): EntityManagerInterface
+    {
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getConnection')->willReturn($connection);
+
+        return $entityManager;
     }
 
     private function createExecution(): CommandExecution

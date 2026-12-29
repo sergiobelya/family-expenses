@@ -4,6 +4,7 @@ namespace App\Tests\Architecture;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
@@ -19,6 +20,21 @@ final class ArchitectureAnalyzer
     private const DOCTRINE_COLLECTIONS = [
         'Doctrine\\Common\\Collections\\Collection',
         'Doctrine\\Common\\Collections\\ArrayCollection',
+    ];
+
+    private const APPROVED_APPLICATION_ASYNC_QUEUE_SERVICES = [
+        'App\\Currency\\Application\\RateResolution\\ExchangeRateResolutionService' => true,
+        'App\\Reporting\\Application\\Service\\ExpenseReportExportService' => true,
+        'App\\Reporting\\Application\\Service\\ExpenseReportGenerationService' => true,
+    ];
+
+    private const ASYNC_QUEUE_SERVICE_METHODS = [
+        'App\\Currency\\Application\\RateResolution\\ExchangeRateResolutionRequestInterface' => ['request'],
+        'App\\Currency\\Application\\RateResolution\\ExchangeRateResolutionService' => ['request'],
+        'App\\Reporting\\Application\\Api\\ExpenseReportExportServiceInterface' => ['request'],
+        'App\\Reporting\\Application\\Api\\ExpenseReportGenerationServiceInterface' => ['generate'],
+        'App\\Reporting\\Application\\Service\\ExpenseReportExportService' => ['request'],
+        'App\\Reporting\\Application\\Service\\ExpenseReportGenerationService' => ['generate'],
     ];
 
     /** @var array<string, array{node: ClassLike, imports: array<string, string>}> */
@@ -39,6 +55,7 @@ final class ArchitectureAnalyzer
         $violations = [];
         foreach ($this->classes as $source => $class) {
             $this->checkDomainCollections($source, $class, $violations);
+            $this->checkAsyncDispatchBoundaries($source, $class, $violations);
         }
 
         $uniqueViolations = [];
@@ -161,6 +178,132 @@ final class ArchitectureAnalyzer
 
             $this->addViolation('domain-collection-usage', $source, $target, $violations);
         });
+    }
+
+    /**
+     * @param array{node: ClassLike, imports: array<string, string>} $class
+     * @param list<array{rule: string, source: string, target: string}> $violations
+     */
+    private function checkAsyncDispatchBoundaries(string $source, array $class, array &$violations): void
+    {
+        $queue = 'App\\Core\\Application\\Message\\AsyncCommandQueueInterface';
+        $isPresentation = str_starts_with($source, 'App\\Presentation\\');
+        $isHandler = str_ends_with($source, 'Handler') || $this->hasMessageHandlerAttribute($class['node']);
+        $isTransactionalHandler = $this->isTransactionalMessageHandler($class['node']);
+        if ($this->usesAsyncQueueServiceApi($class['node']) && !$isTransactionalHandler) {
+            $this->addViolation('async-dispatch-outside-transaction', $source, $queue, $violations);
+        }
+
+        $usesQueue = $this->nodeFinder->findFirst(
+            $class['node'],
+            static fn(Node $node): bool => $node instanceof Name && self::resolvedName($node) === $queue,
+        ) !== null;
+        if (!$usesQueue) {
+            return;
+        }
+
+        $isUnapprovedApplicationService = str_contains($source, '\\Application\\')
+            && !$isHandler
+            && !isset(self::APPROVED_APPLICATION_ASYNC_QUEUE_SERVICES[$source]);
+        if ($isPresentation || ($isHandler && !$isTransactionalHandler) || $isUnapprovedApplicationService) {
+            $this->addViolation('async-dispatch-outside-transaction', $source, $queue, $violations);
+        }
+    }
+
+    private function usesAsyncQueueServiceApi(ClassLike $class): bool
+    {
+        /** @var array<string, list<string>> $propertyTypes */
+        $propertyTypes = [];
+        foreach ($class->stmts ?? [] as $statement) {
+            if ($statement instanceof Property) {
+                foreach ($statement->props as $property) {
+                    $propertyTypes[$property->name->toString()] = $this->typeNames($statement->type);
+                }
+            }
+            if (!$statement instanceof ClassMethod || $statement->name->toString() !== '__construct') {
+                continue;
+            }
+            foreach ($statement->getParams() as $parameter) {
+                if ($parameter->flags === 0 || !$parameter->var instanceof Variable || !is_string($parameter->var->name)) {
+                    continue;
+                }
+                $propertyTypes[$parameter->var->name] = $this->typeNames($parameter->type);
+            }
+        }
+
+        foreach ($this->nodeFinder->find($class, static fn(Node $node): bool => $node instanceof MethodCall) as $call) {
+            if (
+                !$call instanceof MethodCall
+                || !$call->var instanceof PropertyFetch
+                || !$call->var->var instanceof Variable
+                || $call->var->var->name !== 'this'
+                || !$call->var->name instanceof Identifier
+                || !$call->name instanceof Identifier
+            ) {
+                continue;
+            }
+            $methods = $call->name->toString();
+            foreach ($propertyTypes[$call->var->name->toString()] ?? [] as $propertyType) {
+                if (in_array($methods, self::ASYNC_QUEUE_SERVICE_METHODS[$propertyType] ?? [], true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    private function typeNames(?Node $type): array
+    {
+        if ($type === null) {
+            return [];
+        }
+
+        $names = [];
+        foreach ($this->nodeFinder->find($type, static fn(Node $node): bool => $node instanceof Name) as $name) {
+            if ($name instanceof Name) {
+                $names[] = self::resolvedName($name);
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    private function hasMessageHandlerAttribute(ClassLike $class): bool
+    {
+        foreach ($class->attrGroups as $attributeGroup) {
+            foreach ($attributeGroup->attrs as $attribute) {
+                if (self::resolvedName($attribute->name) === 'Symfony\\Component\\Messenger\\Attribute\\AsMessageHandler') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function isTransactionalMessageHandler(ClassLike $class): bool
+    {
+        foreach ($class->attrGroups as $attributeGroup) {
+            foreach ($attributeGroup->attrs as $attribute) {
+                if (self::resolvedName($attribute->name) !== 'Symfony\\Component\\Messenger\\Attribute\\AsMessageHandler') {
+                    continue;
+                }
+
+                foreach ($attribute->args as $argument) {
+                    if (
+                        $argument->name?->toString() === 'bus'
+                        && $argument->value instanceof \PhpParser\Node\Scalar\String_
+                        && $argument->value->value === 'command.bus'
+                    ) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
 
