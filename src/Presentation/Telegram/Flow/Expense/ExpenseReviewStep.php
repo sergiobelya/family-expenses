@@ -45,13 +45,13 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
             in_array($draftSession->interaction->currentStep, [ExpenseDraftStep::REVIEW, ExpenseDraftStep::RATE], true)
             && $draftSession->draft->status === ExpenseDraftStatus::ACTIVE
         ) {
-            $this->conversionReviewAction->prepare($context, $draftSession);
+            $this->conversionReviewAction->prepare($context, $draftSession, $update->updateId);
         }
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::DATE && $draftSession->interaction->awaitingInput === 'date' && $update->text !== null) {
-            return $this->handleDateText($context, $draftSession, $update->text);
+            return $this->handleDateText($update->updateId, $context, $draftSession, $update->text);
         }
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::RATE && $draftSession->interaction->awaitingInput === 'rate' && $update->text !== null) {
-            return $this->handleRateText($context, $draftSession, $update->text);
+            return $this->handleRateText($update->updateId, $context, $draftSession, $update->text);
         }
         $callback = $this->callbackData->parse($update->callbackData ?? '');
         if ($callback === null) {
@@ -63,15 +63,15 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         }
         $action = $callback['action'];
         if ($draftSession->interaction->currentStep === ExpenseDraftStep::CANCEL_CONFIRM) {
-            $this->cancelAction->handle($context, $draftSession, $action);
+            $this->cancelAction->handle($update->updateId, $context, $draftSession, $action);
         } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::DATE) {
-            $this->handleDateAction($context, $draftSession, $action);
+            $this->handleDateAction($update->updateId, $context, $draftSession, $action);
         } elseif ($draftSession->interaction->currentStep === ExpenseDraftStep::RATE) {
-            $this->handleRateAction($context, $draftSession, $action);
+            $this->handleRateAction($update->updateId, $context, $draftSession, $action);
         } elseif ($draftSession->draft->status === ExpenseDraftStatus::SAVE_UNKNOWN) {
-            $this->handleUnknownAction($context, $draftSession, $action);
+            $this->handleUnknownAction($update->updateId, $context, $draftSession, $action);
         } else {
-            $this->handleReviewAction($context, $draftSession, $action);
+            $this->handleReviewAction($update->updateId, $context, $draftSession, $action);
         }
 
         return $draftSession;
@@ -90,10 +90,14 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         return $this->screen->renderReviewSummary($context, $draftSession, $messageId);
     }
 
-    private function handleUnknownAction(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
-    {
+    private function handleUnknownAction(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $action,
+    ): void {
         if ($action === CallbackActions::EXPENSE_RETRY_ACTION) {
-            $this->saveAction->save($context, $session);
+            $this->saveAction->save($context, $session, updateId: $updateId);
         } elseif ($action === CallbackActions::EXPENSE_REVIEW_DRAFT_ACTION) {
             $this->saveScreen->renderUnknownReview($context, $session);
         } elseif ($action === CallbackActions::EXPENSE_CANCEL) {
@@ -103,8 +107,12 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         }
     }
 
-    private function handleReviewAction(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
-    {
+    private function handleReviewAction(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $action,
+    ): void {
         if ($action === CallbackActions::EXPENSE_EDIT_DATE) {
             $session->interaction->setStep(ExpenseDraftStep::DATE);
             $this->screen->renderDatePrompt($context, $session, $session->interaction->cardMessageId);
@@ -121,31 +129,50 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
             $session->interaction->setStep(ExpenseDraftStep::RATE, 'rate');
             $this->screen->renderRatePrompt($context, $session, $session->interaction->cardMessageId);
         } elseif ($action === CallbackActions::EXPENSE_CONFIRM) {
-            $this->saveAction->save($context, $session, false);
+            $this->saveAction->save($context, $session, false, $updateId);
         } elseif ($action === CallbackActions::EXPENSE_CONFIRM_NO_CONVERSION) {
-            $this->saveAction->save($context, $session, true);
+            $this->saveAction->save($context, $session, true, $updateId);
         } elseif ($action === CallbackActions::EXPENSE_RATE_RETRY) {
             $this->conversionReviewAction->retryLookup($context, $session);
-            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+            $this->screen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
         } else {
-            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+            $this->screen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
         }
     }
 
-    private function handleDateAction(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
-    {
+    private function handleDateAction(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $action,
+    ): void {
         if (preg_match('/^m:(\d{6})$/D', $action, $matches) === 1) {
             $session->interaction->setStep(ExpenseDraftStep::DATE, returnStep: 'date:' . $matches[1]);
             $this->screen->renderDatePrompt($context, $session, $session->interaction->cardMessageId);
             return;
         }
         if (preg_match('/^d:(\d{8})$/D', $action, $matches) === 1) {
-            $this->selectCalendarDate($context, $session, $matches[1]);
+            $this->selectCalendarDate($updateId, $context, $session, $matches[1]);
             return;
         }
         if ($action === CallbackActions::EXPENSE_BACK) {
             $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+            $this->screen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
             return;
         }
         if ($action === CallbackActions::EXPENSE_DATE_TYPE) {
@@ -153,11 +180,15 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
             $this->screen->renderDatePrompt($context, $session, $session->interaction->cardMessageId);
             return;
         }
-        $this->selectShortcutDate($context, $session, $action);
+        $this->selectShortcutDate($updateId, $context, $session, $action);
     }
 
-    private function handleRateAction(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
-    {
+    private function handleRateAction(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $action,
+    ): void {
         if ($action === CallbackActions::EXPENSE_RATE_USE_AUTOMATIC) {
             if (!$this->conversionReviewAction->selectAutomatic($context, $session)) {
                 $this->screen->renderRatePrompt(
@@ -174,10 +205,16 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         }
 
         $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+        $this->screen->renderReviewSummary(
+            $context,
+            $session,
+            $session->interaction->cardMessageId,
+            updateId: $updateId,
+        );
     }
 
     private function handleRateText(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         string $text,
@@ -201,17 +238,27 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
                 $session,
                 $session->interaction->cardMessageId,
                 'expense.add.review.reporting_currency_changed',
+                $updateId,
             );
             return $session;
         }
         $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+        $this->screen->renderReviewSummary(
+            $context,
+            $session,
+            $session->interaction->cardMessageId,
+            updateId: $updateId,
+        );
 
         return $session;
     }
 
-    private function selectCalendarDate(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $value): void
-    {
+    private function selectCalendarDate(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $value,
+    ): void {
         $timezone = new \DateTimeZone($context->activeFamily->timezone);
         $date = DateTimeImmutable::createFromFormat('!Ymd', $value, $timezone);
         if ($date === false || $date->format('Ymd') !== $value || $date > new DateTimeImmutable('today', $timezone) || $date < new DateTimeImmutable('2020-01-01', $timezone)) {
@@ -220,11 +267,20 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
 
         $session->draft->setPurchaseDate($date);
         $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+        $this->screen->renderReviewSummary(
+            $context,
+            $session,
+            $session->interaction->cardMessageId,
+            updateId: $updateId,
+        );
     }
 
-    private function selectShortcutDate(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $action): void
-    {
+    private function selectShortcutDate(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $action,
+    ): void {
         $timezone = new \DateTimeZone($context->activeFamily->timezone);
         $date = match ($action) {
             CallbackActions::EXPENSE_DATE_TODAY => new DateTimeImmutable('today', $timezone),
@@ -234,12 +290,21 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         if ($date !== null) {
             $session->draft->setPurchaseDate($date);
             $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+            $this->screen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
         }
     }
 
-    private function handleDateText(TelegramFamilyMemberContext $context, ExpenseDraftSession $session, string $text): ExpenseDraftSession
-    {
+    private function handleDateText(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+        string $text,
+    ): ExpenseDraftSession {
         $result = $this->dateParser->parse($text, new \DateTimeZone($context->activeFamily->timezone));
         if (isset($result['error'])) {
             $this->screen->renderDatePrompt($context, $session, $session->interaction->cardMessageId, 'expense.add.' . $result['error']);
@@ -247,7 +312,12 @@ final readonly class ExpenseReviewStep implements AddExpenseStepInterface
         }
         $session->draft->setPurchaseDate($result['date']);
         $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+        $this->screen->renderReviewSummary(
+            $context,
+            $session,
+            $session->interaction->cardMessageId,
+            updateId: $updateId,
+        );
         return $session;
     }
 }

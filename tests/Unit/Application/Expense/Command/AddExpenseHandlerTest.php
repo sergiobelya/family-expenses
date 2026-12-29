@@ -16,6 +16,7 @@ use App\Currency\Domain\Entity\ExchangeRate;
 use App\Currency\Application\Api\ExchangeRateReadModel;
 use App\Expense\Application\Command\AddExpenseCommand;
 use App\Expense\Application\Command\AddExpenseHandler;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Expense\Application\Command\AllocationItem;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
@@ -94,6 +95,7 @@ final class AddExpenseHandlerTest extends TestCase
             $this->conversionRepository,
             $this->familyRepository,
             new ExpenseConversionCalculator(),
+            $this->createMock(CommandExecutionStoreInterface::class),
         );
 
         $this->store = new ExpenseStore($this->storeId, 'Aldi', $this->familyId);

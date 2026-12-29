@@ -6,6 +6,7 @@ use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\Repository\FamilyMembershipInterface;
 use App\Identity\Application\Command\ChangeUserLanguageCommand;
 use App\Identity\Application\Command\ChangeUserLanguageHandler;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Identity\Application\Command\EnsureUserExistsCommand;
 use App\Identity\Application\Command\EnsureUserExistsHandler;
 use App\Identity\Application\Command\SwitchActiveFamilyCommand;
@@ -55,7 +56,7 @@ class IdentityCommandHandlersTest extends TestCase
         $userRepo->expects($this->once())->method('findById')->with($user->getId())->willReturn($user);
         $userRepo->expects($this->once())->method('save')->with($user);
 
-        $handler = new ChangeUserLanguageHandler($userRepo);
+        $handler = new ChangeUserLanguageHandler($userRepo, $this->createMock(CommandExecutionStoreInterface::class));
         $handler(new ChangeUserLanguageCommand($user->getId(), 'pl'));
 
         $this->assertSame('pl', $user->getLanguage());
@@ -75,7 +76,11 @@ class IdentityCommandHandlersTest extends TestCase
             ->with($newFamilyId, $user->getId())
             ->willReturn(true);
 
-        $handler = new SwitchActiveFamilyHandler($userRepo, $familyMembership);
+        $handler = new SwitchActiveFamilyHandler(
+            $userRepo,
+            $familyMembership,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
         $handler(new SwitchActiveFamilyCommand($user->getId(), $newFamilyId));
 
         $activeFamilyId = $user->getActiveFamilyId();
@@ -97,7 +102,11 @@ class IdentityCommandHandlersTest extends TestCase
             ->with($familyId, $user->getId())
             ->willReturn(false);
 
-        $handler = new SwitchActiveFamilyHandler($userRepo, $familyMembership);
+        $handler = new SwitchActiveFamilyHandler(
+            $userRepo,
+            $familyMembership,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
 
         $this->expectException(NotFamilyMemberException::class);
         $handler(new SwitchActiveFamilyCommand($user->getId(), $familyId));
@@ -115,7 +124,11 @@ class IdentityCommandHandlersTest extends TestCase
         $familyMembership = $this->createMock(FamilyMembershipInterface::class);
         $familyMembership->expects(self::never())->method('isMember');
 
-        $handler = new SwitchActiveFamilyHandler($userRepo, $familyMembership);
+        $handler = new SwitchActiveFamilyHandler(
+            $userRepo,
+            $familyMembership,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
         $handler(new SwitchActiveFamilyCommand($user->getId(), null));
 
         self::assertNull($user->getActiveFamilyId());

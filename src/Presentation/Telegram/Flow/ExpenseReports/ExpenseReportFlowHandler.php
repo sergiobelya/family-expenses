@@ -62,7 +62,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
                 || $this->exportDelivery->deliverPendingForUser($context)) {
                 return;
             }
-            $this->settingsFlow->start($context);
+            $this->settingsFlow->start($context, $update->updateId);
 
             return;
         }
@@ -136,7 +136,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
             }
         }
         if ($callback->action === 'cr') {
-            $this->exportDelivery->retry($context, $session, $interactionState, $messageId);
+            $this->exportDelivery->retry($context, $session, $interactionState, $messageId, $update->updateId);
 
             return;
         }
@@ -161,6 +161,7 @@ final readonly class ExpenseReportFlowHandler implements ExpenseReportFlowHandle
             $context,
             $session,
             $messageId,
+            $update->updateId,
         );
         if (!$handled) {
             $this->telegramClient->sendMessage($context->chatId, $this->trans('expense.report.stale', $context));

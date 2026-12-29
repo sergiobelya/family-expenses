@@ -7,9 +7,12 @@ use App\Core\Domain\ValueObject\ExchangeRateValue;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Application\Transaction\TransactionRunnerInterface;
 use App\Reporting\Application\Result\ExpenseReportAggregateMapper;
 use App\Reporting\Application\Result\ExpenseReportViewMapper;
 use App\Reporting\Application\Service\ExpenseReportService;
+use App\Reporting\Application\Service\ExpenseReportCreationService;
 use App\Reporting\Application\Settings\ExpenseReportFamilySettings;
 use App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface;
 use App\Reporting\Domain\Entity\ExpenseReport;
@@ -53,6 +56,14 @@ final class ExpenseReportServiceTest extends TestCase
             $familySettings,
             new ExpenseReportViewMapper(new ExpenseReportAggregateMapper()),
             new MockClock('2026-12-20T12:01:00+00:00'),
+            new ExpenseReportCreationService(
+                $repository,
+                $familySettings,
+                new ExpenseReportViewMapper(new ExpenseReportAggregateMapper()),
+                new MockClock('2026-12-20T12:01:00+00:00'),
+                $this->createMock(CommandExecutionStoreInterface::class),
+                $this->createMock(TransactionRunnerInterface::class),
+            ),
         );
 
         $settingsView = $service->updateSettings(

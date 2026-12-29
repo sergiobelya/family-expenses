@@ -16,6 +16,7 @@ use App\Expense\Application\ExpenseConversionSnapshot;
 use App\Expense\Domain\ValueObject\ExpenseConversionRateType;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use LogicException;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -28,8 +29,11 @@ final readonly class ExpenseEditConversionAction
         private ExpenseConversionLookupKeyGenerator $lookupKeyGenerator,
     ) {}
 
-    public function prepare(TelegramFamilyMemberContext $context, ExpenseEditSession $session): ExpenseEditSession
-    {
+    public function prepare(
+        TelegramFamilyMemberContext $context,
+        ExpenseEditSession $session,
+        int $updateId,
+    ): ExpenseEditSession {
         $reportingCurrency = CurrencyCode::fromString($context->activeFamily->reportingCurrency);
         $timezone = Timezone::fromString($context->activeFamily->timezone);
         if ($session->familySettingsChanged(
@@ -62,17 +66,20 @@ final readonly class ExpenseEditConversionAction
             return $session;
         }
 
-        return $this->requestLookup($context, $session, $conversion);
+        return $this->requestLookup($context, $session, $conversion, $updateId);
     }
 
-    public function retry(TelegramFamilyMemberContext $context, ExpenseEditSession $session): ?ExpenseEditSession
-    {
+    public function retry(
+        TelegramFamilyMemberContext $context,
+        ExpenseEditSession $session,
+        int $updateId,
+    ): ?ExpenseEditSession {
         $conversion = $session->conversionDraft;
         if ($conversion === null || !$conversion->retryAfterTechnicalFailure($session->revision)) {
             return null;
         }
 
-        return $this->prepare($context, $session->withConversionDraft($conversion));
+        return $this->prepare($context, $session->withConversionDraft($conversion), $updateId);
     }
 
     public function useManualRate(
@@ -209,8 +216,12 @@ final readonly class ExpenseEditConversionAction
         TelegramFamilyMemberContext $context,
         ExpenseEditSession $session,
         ExpenseConversionDraft $conversion,
+        int $updateId,
     ): ExpenseEditSession {
-        $lookupKey = $this->lookupKeyGenerator->forEdit($session->token, $session->revision, $conversion);
+        $lookupKey = $this->lookupKeyGenerator->forEdit(
+            TelegramUpdateIdempotencyKey::forUpdate($updateId, 'expense.rate_resolution'),
+            $conversion,
+        );
         if ($conversion->lookupIdempotencyKey !== $lookupKey) {
             $conversion->beginLookup(
                 $lookupKey,

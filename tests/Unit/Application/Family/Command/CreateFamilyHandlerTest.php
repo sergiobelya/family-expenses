@@ -9,6 +9,7 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Core\Domain\ValueObject\UserId;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -31,7 +32,11 @@ class CreateFamilyHandlerTest extends TestCase
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
         $memberRepo->expects($this->once())->method('save')->with($this->isInstanceOf(FamilyMember::class));
 
-        $handler = new CreateFamilyHandler($familyRepo, $memberRepo);
+        $handler = new CreateFamilyHandler(
+            $familyRepo,
+            $memberRepo,
+            $this->createMock(CommandExecutionStoreInterface::class),
+        );
 
         $command = new CreateFamilyCommand(
             userId: $userId,

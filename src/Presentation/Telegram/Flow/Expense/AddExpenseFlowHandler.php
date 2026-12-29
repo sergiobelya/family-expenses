@@ -91,7 +91,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
 
         $intent = $this->entryIntent($update->text, $context);
         if ($intent !== null) {
-            $this->draftEntry->startOrResume($context, $intent);
+            $this->draftEntry->startOrResume($context, $intent, $update->updateId);
             return;
         }
 
@@ -113,7 +113,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         }
 
         if (in_array($draft->status, [ExpenseDraftStatus::SAVING, ExpenseDraftStatus::SAVE_UNKNOWN], true)) {
-            $this->reconcileSaveState($context, $session);
+            $this->reconcileSaveState($update->updateId, $context, $session);
             return;
         }
 
@@ -127,6 +127,7 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
                 $session,
                 $session->interaction->cardMessageId,
                 'expense.add.input.not_text',
+                $update->updateId,
             );
             return;
         }
@@ -164,8 +165,11 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         }
     }
 
-    private function reconcileSaveState(TelegramFamilyMemberContext $context, ExpenseDraftSession $session): void
-    {
+    private function reconcileSaveState(
+        int $updateId,
+        TelegramFamilyMemberContext $context,
+        ExpenseDraftSession $session,
+    ): void {
         $status = $this->draftService->getSaveAttemptStatus(
             $session->draft,
             $context->user->getId(),
@@ -180,7 +184,12 @@ final readonly class AddExpenseFlowHandler implements FamilyContextFlowHandlerIn
         } else {
             $session->draft->setStatus(ExpenseDraftStatus::ACTIVE);
             $session->interaction->setStep(ExpenseDraftStep::REVIEW);
-            $this->screen->renderReviewSummary($context, $session, $session->interaction->cardMessageId);
+            $this->screen->renderReviewSummary(
+                $context,
+                $session,
+                $session->interaction->cardMessageId,
+                updateId: $updateId,
+            );
         }
         $this->saveSession($context, $session);
     }

@@ -22,12 +22,13 @@ final readonly class ExpenseDraftCancelAction
     ) {}
 
     public function handle(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
         string $action,
     ): void {
         if ($action === CallbackActions::EXPENSE_CANCEL_NO) {
-            $this->keepEditing($context, $session);
+            $this->keepEditing($updateId, $context, $session);
             return;
         }
 
@@ -70,6 +71,7 @@ final readonly class ExpenseDraftCancelAction
     }
 
     private function keepEditing(
+        int $updateId,
         TelegramFamilyMemberContext $context,
         ExpenseDraftSession $session,
     ): void {
@@ -80,7 +82,7 @@ final readonly class ExpenseDraftCancelAction
             $session->interaction->setCardMessage($this->saveScreen->showSaveUnknown($context, $session));
             return;
         }
-        $this->draftCard->reanchor($context, $session);
+        $this->draftCard->reanchor($context, $session, $updateId);
     }
 
     private function confirmDiscard(

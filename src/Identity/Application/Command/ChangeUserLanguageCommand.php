@@ -9,5 +9,6 @@ final readonly class ChangeUserLanguageCommand
     public function __construct(
         public UserId $userId,
         public string $language,
+        public ?string $idempotencyKey = null,
     ) {}
 }

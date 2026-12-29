@@ -84,7 +84,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         });
         $action = $this->action($request, $logger);
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 101);
 
         if ($loggedException instanceof Throwable) {
             self::fail($loggedException::class . ': ' . $loggedException->getMessage());
@@ -127,7 +127,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             ->willReturn(ExchangeRateResolution::queued($date, $execution));
         $action = $this->action($request);
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 102);
         $conversion = $session->draft->conversionDraft;
         self::assertNotNull($conversion);
         $lookupKey = $conversion->lookupIdempotencyKey;
@@ -138,7 +138,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $session->draft->setCategoryAllocations([
             new ExpenseAllocationData(CategoryId::generate(), '200.00'),
         ]);
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 102);
 
         self::assertSame($lookupKey, $conversion->lookupIdempotencyKey);
         self::assertSame($session->draft->revision, $conversion->draftRevision);
@@ -225,7 +225,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->method('dispatchCommand')->willReturn(ExchangeRateResolution::unavailable($date));
 
-        $this->action($request)->prepare($context, $session);
+        $this->action($request)->prepare($context, $session, 103);
 
         self::assertSame(ExpenseConversionLookupStatus::UNAVAILABLE, $session->draft->conversionDraft?->lookupStatus);
     }
@@ -237,7 +237,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->method('dispatchCommand')->willThrowException(new RuntimeException('provider timeout'));
 
-        $this->action($request)->prepare($context, $session);
+        $this->action($request)->prepare($context, $session, 104);
 
         self::assertSame(ExpenseConversionLookupStatus::TECHNICAL_FAILURE, $session->draft->conversionDraft?->lookupStatus);
     }
@@ -273,17 +273,17 @@ final class ExpenseConversionReviewActionTest extends TestCase
             );
         $action = $this->action($request);
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 105);
         $firstKey = $session->draft->conversionDraft?->lookupIdempotencyKey;
         self::assertNotNull($firstKey);
         self::assertTrue($action->applyTechnicalFailure($context, $session, $firstKey));
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 105);
         self::assertSame(ExpenseConversionLookupStatus::TECHNICAL_FAILURE, $session->draft->conversionDraft?->lookupStatus);
         self::assertCount(1, $keys);
 
         self::assertTrue($action->retryLookup($context, $session));
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 106);
 
         $conversion = $session->draft->conversionDraft;
         self::assertNotNull($conversion);
@@ -347,7 +347,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->method('dispatchCommand')->willReturn(ExchangeRateResolution::settingsChanged($date));
 
-        $this->action($request)->prepare($context, $session);
+        $this->action($request)->prepare($context, $session, 107);
 
         self::assertSame(ExpenseConversionLookupStatus::SETTINGS_CHANGED, $session->draft->conversionDraft?->lookupStatus);
     }
@@ -384,7 +384,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             );
         $action = $this->action($request);
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 108);
         $firstKey = $session->draft->conversionDraft?->lookupIdempotencyKey;
         self::assertNotNull($firstKey);
         $family->updateSettings(
@@ -403,7 +403,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             ExchangeRateResolution::settingsChanged($date),
         ));
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 109);
 
         $conversion = $session->draft->conversionDraft;
         self::assertNotNull($conversion);
@@ -446,7 +446,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $action = $this->action($request);
         $timezone = Timezone::fromString($context->activeFamily->timezone);
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 110);
         $firstKey = $session->draft->conversionDraft?->lookupIdempotencyKey;
         self::assertNotNull($firstKey);
 
@@ -474,7 +474,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             ExchangeRateResolution::settingsChanged($date),
         ));
 
-        $action->prepare($context, $session);
+        $action->prepare($context, $session, 111);
 
         $conversion = $session->draft->conversionDraft;
         self::assertNotNull($conversion);
@@ -505,7 +505,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
             ->method('dispatchCommand')
             ->willReturn(ExchangeRateResolution::queued($date, $execution));
 
-        $this->action($request)->prepare($context, $session);
+        $this->action($request)->prepare($context, $session, 112);
 
         $conversion = $session->draft->conversionDraft;
         self::assertNotNull($conversion);
@@ -601,7 +601,7 @@ final class ExpenseConversionReviewActionTest extends TestCase
         $request = $this->createMock(MessageBusDispatcherInterface::class);
         $request->expects(self::never())->method('dispatchCommand');
 
-        $this->action($request)->prepare($context, $session);
+        $this->action($request)->prepare($context, $session, 113);
 
         self::assertNull($session->draft->conversionDraft);
     }

@@ -25,6 +25,13 @@ use App\Reporting\Domain\ValueObject\ExpenseReportSettings;
 use App\Reporting\Domain\ValueObject\ExpenseReportStatus;
 use App\Reporting\Domain\ValueObject\ReportRateBasis;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
+use App\Reporting\Application\Message\ExpenseReportProcessingOutcome;
+use App\Reporting\Application\Message\ExpenseReportProcessingStatus;
+use App\Reporting\Application\Message\GenerateExpenseReportHandler;
+use App\Reporting\Application\Message\GenerateExpenseReportMessage;
+use App\Reporting\Application\Service\ExpenseReportGenerationProcessorInterface;
+use App\Reporting\Application\Settings\ExpenseReportFamilySettings;
+use App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface;
 use App\Reporting\Infrastructure\Persistence\Doctrine\Repository\DbalExpenseReportRepository;
 use App\Reporting\Infrastructure\Persistence\Doctrine\Repository\ExpenseReportDbalChildRepository;
 use App\Reporting\Infrastructure\Persistence\Doctrine\Repository\ExpenseReportDbalMapper;
@@ -32,6 +39,7 @@ use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
 
 final class DbalExpenseReportRepositoryIntegrationTest extends PostgreSqlIntegrationTestCase
@@ -117,6 +125,57 @@ final class DbalExpenseReportRepositoryIntegrationTest extends PostgreSqlIntegra
         self::assertNotNull($persisted);
         self::assertTrue($persisted->getSettings()->groupByStore);
         self::assertFalse($persisted->getSettings()->groupByCategory);
+    }
+
+    public function testStaleReportGenerationCannotOverwriteAConcurrentCompletion(): void
+    {
+        $report = ExpenseReport::create($this->familyId, $this->userId, $this->settings(), $this->now);
+        $this->reports->create($report);
+        $generation = $report->startGeneration($this->now->modify('+1 second'));
+        self::assertTrue($this->reports->save($report, 1));
+
+        $message = new GenerateExpenseReportMessage(
+            $report->getId(),
+            $this->familyId,
+            $this->userId,
+            $report->getRevision(),
+        );
+        $familySettings = $this->createMock(ExpenseReportFamilySettingsProviderInterface::class);
+        $familySettings->method('findForUser')->willReturn(new ExpenseReportFamilySettings(
+            $report->getSettings()->reportingCurrency,
+            $report->getSettings()->timezone,
+            $report->getSettings()->rateProviderId,
+        ));
+        $processor = $this->createMock(ExpenseReportGenerationProcessorInterface::class);
+        $processor->expects(self::once())
+            ->method('generate')
+            ->with($generation)
+            ->willReturn(new ExpenseReportProcessingOutcome(
+                ExpenseReportProcessingStatus::GENERATED,
+                $this->buildResult($report->getSettings()),
+            ));
+        $handler = new GenerateExpenseReportHandler(
+            $this->reports,
+            $familySettings,
+            $processor,
+            new MockClock('2026-12-20T12:05:00+00:00'),
+        );
+        $prepared = $handler->prepare($message->toPayload(), $message->idempotencyKey());
+
+        $concurrent = $this->reports->find($this->familyId, $this->userId, $report->getId());
+        self::assertNotNull($concurrent);
+        $concurrent->markGenerated($this->buildResult($concurrent->getSettings()), $this->now->modify('+2 seconds'));
+        self::assertTrue($this->reports->save($concurrent, $report->getRevision()));
+
+        $outcome = $handler->commit($prepared, $message->idempotencyKey());
+        $persisted = $this->reports->find($this->familyId, $this->userId, $report->getId());
+
+        self::assertSame(ExpenseReportProcessingStatus::SESSION_CHANGED->value, $outcome['status']);
+        self::assertNotNull($persisted);
+        self::assertSame(ExpenseReportStatus::GENERATED, $persisted->getStatus());
+        self::assertSame(3, $persisted->getRevision());
+        self::assertNotNull($persisted->getResult());
+        self::assertSame('5132', $persisted->getResult()->convertedSubtotal->getMinorUnits());
     }
 
     public function testGeneratedResultAndChildrenAreSavedAtomicallyAndRoundTrip(): void

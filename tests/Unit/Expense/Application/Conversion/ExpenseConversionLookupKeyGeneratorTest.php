@@ -23,11 +23,11 @@ final class ExpenseConversionLookupKeyGeneratorTest extends TestCase
         $conversion = $this->conversion($draft->revision);
         $generator = new ExpenseConversionLookupKeyGenerator();
 
-        $key = $generator->forDraft($draft, $conversion);
+        $key = $generator->forDraft($draft, $conversion, 'telegram-update:3:expense.rate_resolution');
 
-        self::assertSame($this->expectedDraftKey($draft), $key);
+        self::assertSame('telegram-update:3:expense.rate_resolution', $key);
         $conversion->beginLookup($key, $draft->revision, 'ecb');
-        self::assertSame($key, $generator->forDraft($draft, $conversion));
+        self::assertSame($key, $generator->forDraft($draft, $conversion, 'telegram-update:4:expense.rate_resolution'));
     }
 
     public function testEditLookupKeyIsStableAndReusesAnActiveLookupKey(): void
@@ -35,21 +35,11 @@ final class ExpenseConversionLookupKeyGeneratorTest extends TestCase
         $conversion = $this->conversion(3);
         $generator = new ExpenseConversionLookupKeyGenerator();
 
-        $key = $generator->forEdit('edit-token', 3, $conversion);
+        $key = $generator->forEdit('telegram-update:5:expense.rate_resolution', $conversion);
 
-        self::assertSame(hash('sha256', implode(':', [
-            'expense-edit',
-            'edit-token',
-            '3',
-            'EUR',
-            'PLN',
-            '2026-03-10',
-            'ecb',
-            'UTC',
-            '0',
-        ])), $key);
+        self::assertSame('telegram-update:5:expense.rate_resolution', $key);
         $conversion->beginLookup($key, 3, 'ecb');
-        self::assertSame($key, $generator->forEdit('edit-token', 4, $conversion));
+        self::assertSame($key, $generator->forEdit('telegram-update:6:expense.rate_resolution', $conversion));
     }
 
     private function draft(): ExpenseDraft
@@ -75,17 +65,4 @@ final class ExpenseConversionLookupKeyGeneratorTest extends TestCase
         );
     }
 
-    private function expectedDraftKey(ExpenseDraft $draft): string
-    {
-        return hash('sha256', implode(':', [
-            $draft->idempotencyKey,
-            (string) $draft->revision,
-            'EUR',
-            'PLN',
-            '2026-03-10',
-            'ecb',
-            'UTC',
-            '0',
-        ]));
-    }
 }

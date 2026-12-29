@@ -18,5 +18,6 @@ interface ExpenseReportResultFlowInterface
         TelegramFamilyMemberContext $context,
         ExpenseReportSession $session,
         int $messageId,
+        int $updateId,
     ): bool;
 }

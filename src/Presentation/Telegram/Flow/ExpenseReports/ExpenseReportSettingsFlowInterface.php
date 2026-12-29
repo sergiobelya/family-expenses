@@ -7,9 +7,9 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 
 interface ExpenseReportSettingsFlowInterface
 {
-    public function start(TelegramFamilyMemberContext $context): void;
+    public function start(TelegramFamilyMemberContext $context, int $updateId): void;
 
-    public function startFrom(TelegramFamilyMemberContext $context, ExpenseReportSession $source): void;
+    public function startFrom(TelegramFamilyMemberContext $context, ExpenseReportSession $source, int $updateId): void;
 
     public function render(
         TelegramFamilyMemberContext $context,

@@ -121,6 +121,7 @@ final readonly class ExpenseInputValidator
             conversion: $input->conversion,
             saveWithoutConversion: $input->saveWithoutConversion,
             conversionRequestedProvider: $input->conversionRequestedProvider,
+            commandExecutionIdempotencyKey: $input->commandExecutionIdempotencyKey,
         );
     }
 }

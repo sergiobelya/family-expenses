@@ -32,7 +32,7 @@ readonly class TelegramUserContextResolver
         $userLanguage = $user->getLanguage();
         $this->translator->setLocale($userLanguage);
 
-        $activeFamily = ($this->resolveActiveFamily)($user);
+        $activeFamily = ($this->resolveActiveFamily)($user, $update->updateId);
 
         $context = new TelegramUserContext(
             user: $user,

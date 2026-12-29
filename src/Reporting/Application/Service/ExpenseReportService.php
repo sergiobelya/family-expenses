@@ -31,6 +31,7 @@ final readonly class ExpenseReportService implements ExpenseReportServiceInterfa
         private ExpenseReportFamilySettingsProviderInterface $familySettings,
         private ExpenseReportViewMapper $viewMapper,
         private ClockInterface $clock,
+        private ExpenseReportCreationService $creation,
     ) {}
 
     #[\Override]
@@ -42,17 +43,18 @@ final readonly class ExpenseReportService implements ExpenseReportServiceInterfa
         ReportTimeGrouping $timeGrouping,
         bool $groupByStore = false,
         bool $groupByCategory = false,
+        ?string $idempotencyKey = null,
     ): ExpenseReportView {
-        $family = $this->authorizedSettings($familyId, $createdByUserId);
-        $report = ExpenseReport::create(
+        return $this->creation->create(
             $familyId,
             $createdByUserId,
-            $this->settings($family, $periodStart, $periodEnd, $timeGrouping, $groupByStore, $groupByCategory),
-            $this->clock->now(),
+            $periodStart,
+            $periodEnd,
+            $timeGrouping,
+            $groupByStore,
+            $groupByCategory,
+            $idempotencyKey,
         );
-        $this->reports->create($report);
-
-        return $this->viewMapper->map($report);
     }
 
     #[\Override]
@@ -61,21 +63,14 @@ final readonly class ExpenseReportService implements ExpenseReportServiceInterfa
         FamilyId $familyId,
         UserId $createdByUserId,
         int $expectedRevision,
+        ?string $idempotencyKey = null,
     ): ExpenseReportView {
-        $source = $this->requireOwned((string) $sourceReportId, $familyId, $createdByUserId);
-        if ($source->getStatus() !== ExpenseReportStatus::GENERATED || $source->getRevision() !== $expectedRevision) {
-            throw ExpenseReportConflictException::changed();
-        }
-        $settings = $source->getSettings();
-
-        return $this->create(
+        return $this->creation->createFrom(
+            $sourceReportId,
             $familyId,
             $createdByUserId,
-            $this->dateInTimezone($settings->period->startDate, $settings->timezone),
-            $this->dateInTimezone($settings->period->endDate, $settings->timezone),
-            $settings->timeGrouping,
-            $settings->groupByStore,
-            $settings->groupByCategory,
+            $expectedRevision,
+            $idempotencyKey,
         );
     }
 

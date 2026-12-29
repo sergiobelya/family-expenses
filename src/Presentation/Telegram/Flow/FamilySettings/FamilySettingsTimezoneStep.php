@@ -12,6 +12,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Presentation\Telegram\Keyboard\TimezoneSelector;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
@@ -64,7 +65,7 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
             && (str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_TIMEZONE_SET_PREFIX)
                 || str_starts_with($callbackData, CallbackActions::SETTINGS_FAMILY_SET_TZ_PREFIX))
         ) {
-            $this->setTimezone($callbackData, $context);
+            $this->setTimezone($update->updateId, $callbackData, $context);
             return null;
         }
 
@@ -112,6 +113,7 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
     }
 
     private function setTimezone(
+        int $updateId,
         string $callbackData,
         TelegramFamilyMemberContext $context,
     ): void {
@@ -128,6 +130,7 @@ final class FamilySettingsTimezoneStep implements FamilySettingsStepInterface
             familyId: $context->activeFamily->familyId,
             userId: $context->user->getId(),
             timezone: $tz,
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($updateId, 'family.settings.update'),
         ));
 
         $this->telegramClient->sendMessage(

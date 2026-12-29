@@ -21,6 +21,7 @@ interface ExpenseReportServiceInterface
         ReportTimeGrouping $timeGrouping,
         bool $groupByStore = false,
         bool $groupByCategory = false,
+        ?string $idempotencyKey = null,
     ): ExpenseReportView;
 
     public function createFrom(
@@ -28,6 +29,7 @@ interface ExpenseReportServiceInterface
         FamilyId $familyId,
         UserId $createdByUserId,
         int $expectedRevision,
+        ?string $idempotencyKey = null,
     ): ExpenseReportView;
 
     public function find(string $reportId, FamilyId $familyId, UserId $createdByUserId): ?ExpenseReportView;

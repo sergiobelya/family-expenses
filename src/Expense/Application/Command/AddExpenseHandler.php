@@ -2,12 +2,15 @@
 
 namespace App\Expense\Application\Command;
 
-use App\Core\Domain\ValueObject\{
-    CurrencyCode,
-    FamilyId,
-    MoneyAmount,
-    StoreId
-};
+use App\Core\Application\CommandExecution\CommandExecution;
+use App\Core\Application\CommandExecution\CommandExecutionStartResult;
+use App\Core\Application\CommandExecution\CommandExecutionStatus;
+use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
+use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\ExpenseId;
+use App\Core\Domain\ValueObject\FamilyId;
+use App\Core\Domain\ValueObject\MoneyAmount;
+use App\Core\Domain\ValueObject\StoreId;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\ExpenseConversionSnapshot;
@@ -18,7 +21,8 @@ use App\Expense\Domain\Entity\{
     ExpenseAllocation,
     ExpenseCategory,
     ExpenseConversion,
-    ExpenseStore
+    ExpenseSaveAttempt,
+    ExpenseStore,
 };
 use App\Expense\Domain\Exception\{
     CategoryNotFoundException,
@@ -38,6 +42,7 @@ use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use DateTimeImmutable;
+use LogicException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -54,11 +59,53 @@ final readonly class AddExpenseHandler
         private ExpenseConversionRepositoryInterface $conversionRepository,
         private FamilyRepositoryInterface $familyRepository,
         private ExpenseConversionCalculator $conversionCalculator,
+        private CommandExecutionStoreInterface $executions,
     ) {}
 
     public function __invoke(AddExpenseCommand $command): Expense
     {
         $this->authorization->assertMember($command->familyId, $command->userId);
+        $executionStart = $this->startExecution($command);
+        if ($executionStart !== null && !$executionStart->created) {
+            return $this->expenseFromExecution($executionStart->execution, $command);
+        }
+
+        $expense = $this->saveExpense($command);
+        if ($command->commandExecutionIdempotencyKey !== null) {
+            $this->executions->succeed($command->commandExecutionIdempotencyKey, [
+                'expense_id' => (string) $expense->getId(),
+            ]);
+        }
+
+        return $expense;
+    }
+
+    private function saveExpense(AddExpenseCommand $command): Expense
+    {
+        $attempt = $this->findSaveAttempt($command);
+        if ($attempt instanceof Expense) {
+            return $attempt;
+        }
+        $this->allocationCountValidator->validate(count($command->allocations));
+
+        $currency = CurrencyCode::fromString($command->currency);
+        $reportingCurrency = $this->familyRepository->findReportingCurrencyForExpenseWrite($command->familyId)
+            ?? throw FamilyNotFoundException::withId((string) $command->familyId);
+        $this->validateConversionSelection($command, $currency, $reportingCurrency);
+        $totalAmount = MoneyAmount::fromDecimalWithValidation($command->amount, $currency);
+        $this->amountValidator->validate($totalAmount);
+
+        $expense = $this->createExpense($command, $currency, $totalAmount);
+        if ($attempt !== null) {
+            $attempt->markCompleted($expense->getId(), new DateTimeImmutable());
+            $this->saveAttemptRepository->save($attempt);
+        }
+
+        return $expense;
+    }
+
+    private function findSaveAttempt(AddExpenseCommand $command): Expense|ExpenseSaveAttempt|null
+    {
         $attempt = null;
         if ($command->idempotencyKey !== null) {
             $attempt = $this->saveAttemptRepository->findByIdempotencyKeyForUpdate($command->idempotencyKey, $command->familyId);
@@ -82,18 +129,17 @@ final readonly class AddExpenseHandler
                 throw new ExpenseSaveAttemptConflictException();
             }
         }
-        $this->allocationCountValidator->validate(count($command->allocations));
 
-        $currency = CurrencyCode::fromString($command->currency);
-        $reportingCurrency = $this->familyRepository->findReportingCurrencyForExpenseWrite($command->familyId)
-            ?? throw FamilyNotFoundException::withId((string) $command->familyId);
-        $this->validateConversionSelection($command, $currency, $reportingCurrency);
-        $totalAmount = MoneyAmount::fromDecimalWithValidation($command->amount, $currency);
-        $this->amountValidator->validate($totalAmount);
+        return $attempt;
+    }
 
+    private function createExpense(
+        AddExpenseCommand $command,
+        CurrencyCode $currency,
+        MoneyAmount $totalAmount,
+    ): Expense {
         $store = $this->assertStoreExists($command->familyId, $command->storeId);
         $categories = $this->assertCategoriesExist($command->familyId, $command->allocations);
-
         $expense = Expense::create(
             familyId: $command->familyId,
             authorUserId: $command->userId,
@@ -102,17 +148,43 @@ final readonly class AddExpenseHandler
             purchaseDate: $command->purchaseDate,
             allocations: $this->buildAllocations($command->allocations, $currency, $categories),
         );
-
         $this->expenseRepository->save($expense);
         if ($command->conversion !== null) {
             $this->saveConversion($command, $expense, $currency, $command->conversion);
         }
-        if ($attempt !== null) {
-            $attempt->markCompleted($expense->getId(), new DateTimeImmutable());
-            $this->saveAttemptRepository->save($attempt);
-        }
 
         return $expense;
+    }
+
+    private function startExecution(AddExpenseCommand $command): ?CommandExecutionStartResult
+    {
+        if ($command->commandExecutionIdempotencyKey === null) {
+            return null;
+        }
+
+        return $this->executions->start(
+            $command->commandExecutionIdempotencyKey,
+            'expense.add',
+            [
+                'family_id' => (string) $command->familyId,
+                'requested_by_user_id' => (string) $command->userId,
+                'save_attempt_idempotency_key' => $command->idempotencyKey,
+                'expense' => $command->snapshot(),
+            ],
+        );
+    }
+
+    private function expenseFromExecution(CommandExecution $execution, AddExpenseCommand $command): Expense
+    {
+        $expenseId = $execution->outcomePayload['expense_id'] ?? null;
+        if ($execution->status !== CommandExecutionStatus::SUCCEEDED || !is_string($expenseId)) {
+            throw new ExpenseSaveAttemptConflictException();
+        }
+
+        return $this->expenseRepository->findByIdAndFamily(
+            ExpenseId::fromString($expenseId),
+            $command->familyId,
+        ) ?? throw new LogicException('A completed expense creation has no saved expense.');
     }
 
     private function validateConversionSelection(

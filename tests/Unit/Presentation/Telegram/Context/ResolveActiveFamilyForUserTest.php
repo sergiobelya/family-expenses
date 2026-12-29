@@ -24,7 +24,7 @@ class ResolveActiveFamilyForUserTest extends TestCase
 
         $resolve = new ResolveActiveFamilyForUser($messageBusDispatcher);
 
-        self::assertNull($resolve($user));
+        self::assertNull($resolve($user, 123));
     }
 
     public function testReturnsActiveFamilyFromApplicationQuery(): void
@@ -44,7 +44,7 @@ class ResolveActiveFamilyForUserTest extends TestCase
 
         $resolve = new ResolveActiveFamilyForUser($messageBusDispatcher);
 
-        self::assertEquals(FamilySettingsView::fromFamily($family), $resolve($user));
+        self::assertEquals(FamilySettingsView::fromFamily($family), $resolve($user, 123));
     }
 
     public function testClearsStaleActiveFamilyThroughApplicationCommand(): void
@@ -64,12 +64,13 @@ class ResolveActiveFamilyForUserTest extends TestCase
             ->method('dispatchCommand')
             ->with(self::callback(
                 static fn(SwitchActiveFamilyCommand $command): bool => $command->userId->equals($user->getId())
-                    && $command->activeFamilyId === null,
+                    && $command->activeFamilyId === null
+                    && $command->idempotencyKey === 'telegram-update:123:identity.active_family.clear',
             ));
 
         $resolve = new ResolveActiveFamilyForUser($messageBusDispatcher);
 
-        self::assertNull($resolve($user));
+        self::assertNull($resolve($user, 123));
     }
 
     private function createFamily(): Family

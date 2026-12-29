@@ -14,6 +14,7 @@ use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Keyboard\InlineKeyboardBuilder;
 use App\Presentation\Telegram\MapExceptionToTranslatableMessage;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class FamilySettingsNameStep implements FamilySettingsStepInterface
@@ -39,7 +40,7 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
         }
 
         if ($update->text !== null && !str_starts_with($update->text, '/')) {
-            $this->processNameInput($update->text, $context);
+            $this->processNameInput($update->updateId, $update->text, $context);
             return null;
         }
 
@@ -58,6 +59,7 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
     }
 
     private function processNameInput(
+        int $updateId,
         string $text,
         TelegramFamilyMemberContext $context,
     ): void {
@@ -79,6 +81,7 @@ final class FamilySettingsNameStep implements FamilySettingsStepInterface
             familyId: $context->activeFamily->familyId,
             name: (string) $familyName,
             userId: $context->user->getId(),
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($updateId, 'family.settings.update'),
         ));
 
         $this->telegramClient->sendMessage(

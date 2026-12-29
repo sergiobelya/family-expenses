@@ -49,6 +49,10 @@ final class FamilyConfirmStep implements FamilyCreationStepInterface
                 defaultExpenseCurrency: (string) $data['default_currency'],
                 reportingCurrency: (string) $data['reporting_currency'],
                 defaultExchangeRateProvider: is_string($data['provider'] ?? null) ? $data['provider'] : null,
+                idempotencyKey: \App\Presentation\Telegram\TelegramUpdateIdempotencyKey::forUpdate(
+                    $update->updateId,
+                    'family.create',
+                ),
             ));
 
             $this->stateRepository->clear($context->telegramUserId);

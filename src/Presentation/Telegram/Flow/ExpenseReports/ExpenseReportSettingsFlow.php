@@ -6,6 +6,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Presentation\Telegram\Interaction\UserInteractionState;
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Domain\ValueObject\ReportTimeGrouping;
 use DateTimeImmutable;
@@ -26,7 +27,7 @@ final readonly class ExpenseReportSettingsFlow implements ExpenseReportSettingsF
     ) {}
 
     #[\Override]
-    public function start(TelegramFamilyMemberContext $context): void
+    public function start(TelegramFamilyMemberContext $context, int $updateId): void
     {
         if ($context->chatId !== $context->telegramUserId) {
             $this->telegramClient->sendMessage(
@@ -44,19 +45,21 @@ final readonly class ExpenseReportSettingsFlow implements ExpenseReportSettingsF
             $period->start,
             $period->end,
             ReportTimeGrouping::DAY,
+            idempotencyKey: TelegramUpdateIdempotencyKey::forUpdate($updateId, 'reports.create'),
         );
         $session = $this->presenter->present($report, $context, false);
         $this->render($context, $session, null);
     }
 
     #[\Override]
-    public function startFrom(TelegramFamilyMemberContext $context, ExpenseReportSession $source): void
+    public function startFrom(TelegramFamilyMemberContext $context, ExpenseReportSession $source, int $updateId): void
     {
         $report = $this->reports->createFrom(
             \App\Reporting\Domain\ValueObject\ExpenseReportId::fromString($source->id),
             $source->familyId,
             $context->user->getId(),
             $source->revision,
+            TelegramUpdateIdempotencyKey::forUpdate($updateId, 'reports.create_from'),
         );
         $this->render($context, $this->presenter->present($report, $context, true), null);
     }

@@ -8,6 +8,7 @@ use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Presentation\Telegram\Context\TelegramFamilyMemberContext;
 use App\Presentation\Telegram\Interaction\UserInteractionStateRepositoryInterface;
+use App\Presentation\Telegram\TelegramUpdateIdempotencyKey;
 use App\Reporting\Application\Command\ExportExpenseReportCommand;
 use App\Reporting\Application\Api\ExpenseReportServiceInterface;
 use App\Reporting\Application\Export\ExpenseReportExportFormat;
@@ -102,6 +103,7 @@ final readonly class ExpenseReportExportDelivery implements ExpenseReportExportD
         ExpenseReportSession $session,
         ExpenseReportInteractionState $state,
         int $messageId,
+        int $updateId,
     ): void {
         $reportId = $state->sessionId();
         $requestId = $state->exportRequestId();
@@ -123,7 +125,14 @@ final readonly class ExpenseReportExportDelivery implements ExpenseReportExportD
             return;
         }
 
-        $this->startExport($context, $session, $state, $format, bin2hex(random_bytes(16)), $messageId);
+        $this->startExport(
+            $context,
+            $session,
+            $state,
+            $format,
+            TelegramUpdateIdempotencyKey::tokenForUpdate($updateId, 'reports.export.retry.' . $format->value),
+            $messageId,
+        );
     }
 
     private function retryExistingExport(

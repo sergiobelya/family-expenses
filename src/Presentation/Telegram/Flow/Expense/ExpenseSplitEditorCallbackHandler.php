@@ -111,7 +111,12 @@ final readonly class ExpenseSplitEditorCallbackHandler
         }
         $this->answer($update);
         $draftSession->interaction->setStep(ExpenseDraftStep::REVIEW);
-        $this->draftScreen->renderReviewSummary($context, $draftSession, $draftSession->interaction->cardMessageId);
+        $this->draftScreen->renderReviewSummary(
+            $context,
+            $draftSession,
+            $draftSession->interaction->cardMessageId,
+            updateId: $update->updateId,
+        );
 
         return $draftSession;
     }
