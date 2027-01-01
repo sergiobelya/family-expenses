@@ -34,6 +34,8 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $rawToken = 'generated-invitation-token';
 
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
+        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepo->expects(self::once())->method('lockForMembershipMutation')->with($familyId)->willReturn(true);
         $memberRepo->expects($this->once())
             ->method('isMember')
             ->with($familyId, $userId)
@@ -54,6 +56,7 @@ class MoreFamilyCommandHandlersTest extends TestCase
         $tokenHasher = new InvitationTokenHasher();
 
         $handler = new CreateInvitationHandler(
+            $familyRepo,
             $memberRepo,
             $invitationRepo,
             $tokenGenerator,
@@ -76,12 +79,15 @@ class MoreFamilyCommandHandlersTest extends TestCase
 
         $memberRepo = $this->createMock(FamilyMemberRepositoryInterface::class);
         $memberRepo->method('isMember')->willReturn(false);
+        $familyRepo = $this->createMock(FamilyRepositoryInterface::class);
+        $familyRepo->expects(self::once())->method('lockForMembershipMutation')->with($familyId)->willReturn(true);
 
         $invitationRepo = $this->createMock(InvitationRepositoryInterface::class);
         $tokenGenerator = $this->createMock(InvitationTokenGeneratorInterface::class);
         $tokenGenerator->expects(self::never())->method('generateToken');
 
         $handler = new CreateInvitationHandler(
+            $familyRepo,
             $memberRepo,
             $invitationRepo,
             $tokenGenerator,

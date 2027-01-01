@@ -7,6 +7,8 @@ use App\Core\Application\CommandExecution\CommandExecutionStatus;
 use App\Core\Application\CommandExecution\CommandExecutionStoreInterface;
 use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Core\Domain\ValueObject\InvitationId;
+use App\Family\Domain\Exception\FamilyNotFoundException;
+use App\Family\Domain\Repository\FamilyRepositoryInterface;
 use App\Family\Application\Security\InvitationTokenGeneratorInterface;
 use App\Family\Application\Security\InvitationTokenHasher;
 use App\Family\Domain\Entity\Invitation;
@@ -21,6 +23,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class CreateInvitationHandler
 {
     public function __construct(
+        private FamilyRepositoryInterface $familyRepository,
         private FamilyMemberRepositoryInterface $familyMemberRepository,
         private InvitationRepositoryInterface $invitationRepository,
         private InvitationTokenGeneratorInterface $tokenGenerator,
@@ -32,6 +35,9 @@ final readonly class CreateInvitationHandler
     {
         $familyId = $command->familyId;
         $createdByUserId = $command->createdByUserId;
+        if (!$this->familyRepository->lockForMembershipMutation($familyId)) {
+            throw FamilyNotFoundException::withId((string) $familyId);
+        }
         if (!$this->familyMemberRepository->isMember($familyId, $createdByUserId)) {
             throw NotFamilyMemberException::forFamily((string) $command->familyId, (string) $command->createdByUserId);
         }

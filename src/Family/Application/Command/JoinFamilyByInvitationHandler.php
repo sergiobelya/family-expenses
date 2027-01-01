@@ -2,6 +2,7 @@
 
 namespace App\Family\Application\Command;
 
+use App\Core\Domain\ValueObject\FamilyId;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\InvitationUse;
@@ -37,12 +38,17 @@ readonly class JoinFamilyByInvitationHandler
     public function __invoke(JoinFamilyByInvitationCommand $command): JoinFamilyByInvitationResult
     {
         $tokenHash = $this->tokenHasher->hash($command->token);
-        $invitation = $this->invitationRepository->findByTokenHashForUpdate($tokenHash);
-        if ($invitation === null) {
+        $familyId = $this->invitationRepository->findFamilyIdByTokenHash($tokenHash);
+        if ($familyId === null) {
             throw InvitationNotFoundException::create();
         }
 
-        $family = $this->getFamilyWithMembershipLock($invitation);
+        $family = $this->getFamilyWithMembershipLock($familyId);
+        $invitation = $this->invitationRepository->findByFamilyAndTokenHashForUpdate($familyId, $tokenHash);
+        if ($invitation === null || !$invitation->getFamilyId()->equals($familyId)) {
+            throw InvitationNotFoundException::create();
+        }
+
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $existingMembership = $this->familyMemberRepository->findByFamilyAndUserIncludingInactive(
             $family->getId(),
@@ -59,11 +65,15 @@ readonly class JoinFamilyByInvitationHandler
         return new JoinFamilyByInvitationResult($family->getId(), (string) $family->getName(), false);
     }
 
-    private function getFamilyWithMembershipLock(Invitation $invitation): Family
+    private function getFamilyWithMembershipLock(FamilyId $familyId): Family
     {
-        $family = $this->familyRepository->findById($invitation->getFamilyId());
-        if ($family === null || !$this->familyRepository->lockForMembershipMutation($invitation->getFamilyId())) {
-            throw FamilyNotFoundException::withId((string) $invitation->getFamilyId());
+        if (!$this->familyRepository->lockForMembershipMutation($familyId)) {
+            throw FamilyNotFoundException::withId((string) $familyId);
+        }
+
+        $family = $this->familyRepository->findById($familyId);
+        if ($family === null) {
+            throw FamilyNotFoundException::withId((string) $familyId);
         }
 
         return $family;

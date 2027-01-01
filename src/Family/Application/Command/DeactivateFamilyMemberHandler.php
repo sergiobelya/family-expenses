@@ -8,6 +8,9 @@ use App\Family\Domain\Exception\FamilyMemberNotFoundException;
 use App\Family\Domain\Exception\FamilyNotFoundException;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
 use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Family\Domain\Repository\InvitationRepositoryInterface;
+use DateTimeImmutable;
+use DateTimeZone;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -16,6 +19,7 @@ final readonly class DeactivateFamilyMemberHandler
     public function __construct(
         private FamilyRepositoryInterface $familyRepository,
         private FamilyMemberRepositoryInterface $familyMemberRepository,
+        private InvitationRepositoryInterface $invitationRepository,
     ) {}
 
     public function __invoke(DeactivateFamilyMemberCommand $command): DeactivateFamilyMemberResult
@@ -39,6 +43,12 @@ final readonly class DeactivateFamilyMemberHandler
 
         if ($this->familyMemberRepository->countActiveByFamily($familyId) <= 1) {
             throw CannotDeactivateLastFamilyMemberException::create();
+        }
+
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        foreach ($this->invitationRepository->findActiveByFamilyForUpdate($familyId, $now) as $invitation) {
+            $invitation->revoke($command->deactivatedByUserId, $now);
+            $this->invitationRepository->save($invitation);
         }
 
         $member->deactivate($command->deactivatedByUserId);
