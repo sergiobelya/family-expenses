@@ -154,12 +154,35 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Migrate one context at a time, inventorying each context's handlers and callers first: Catalog, then Family and Identity, then Expense last because AH-13a and AH-13b reshape its save rules and command preparation.
   - Depends on: AH-10, AH-11, AH-12, AH-13a, and AH-13b. Independent of AH-17.
 
+- [ ] **AH-19 — Replace Expense's direct Family repository dependencies** · Priority: P2 · Estimate: 250–450 lines
+  - Add a Family-owned published Application query/API for the settings snapshot needed by Expense add/edit. Keep family authorization and ownership checks in Family, return a typed contract, and avoid exposing Family repositories or exceptions to Expense.
+  - Update `AddExpenseHandler` and `EditExpenseHandler` to call the API within the same transaction and under the same Family row lock as final-save revalidation. After acquiring that lock, re-check active family membership, then read fresh settings in the same transaction; do not use a cached, detached, or earlier snapshot. Keep the lock through final persistence so a deactivation or settings change cannot race past authorization or save a conversion against stale currency, provider, or timezone.
+  - Add unit coverage for the published contract and PostgreSQL concurrency regression coverage for save/deactivation and final-save settings revalidation. Verify that a save serialized after a committed deactivation is rejected, while a save that acquires the lock first completes before deactivation. Assign these four AH-10 baseline edges to AH-19, then remove them when resolved: `AddExpenseHandler` and `EditExpenseHandler` to `FamilyRepositoryInterface` and `FamilyNotFoundException`. Do not remove unrelated Currency-provider entries.
+  - Depends on: AH-10, AH-09.
+
+- [ ] **AH-20 — Separate Expense draft storage from Telegram interaction state** · Priority: P2 · Estimate: 350–750 lines
+  - Give the transport-neutral Application `ExpenseDraft` and Telegram-owned `ExpenseDraftInteractionState` separate persistence contracts and stores. Keep Telegram UI steps, category-selection state, and callbacks out of Expense Infrastructure serializers; do not replace this ownership split with a neutral composite DTO.
+  - Preserve Redis TTL, revision/fencing guarantees, and safe recovery when either store is missing or out of sync. Define how cross-store changes remain consistent: use one atomic Lua operation over both keys, or specify and test an explicit revision/CAS reconciliation protocol that cannot silently lose an in-progress draft.
+  - New code must read legacy composite payloads until their original TTL expires without extending that TTL. On the first successful migration/write, carry the legacy key's remaining TTL to the new records and remove the legacy payload only after the split state is consistent; a partial migration must not let a later read resurrect stale legacy state. Test remaining-TTL preservation, legacy cleanup, partial-failure recovery, and no resurrection. Old and new application versions are not supported concurrently unless the task adds and tests an explicit compatibility protocol (such as dual-read/dual-write); document the required rollout order.
+  - Draft cancellation/deletion must atomically remove both split records and any legacy payload; deleting only the new keys must not allow an unmigrated legacy draft to reappear. Add a regression test that cancels an unmigrated legacy draft and confirms it cannot be restored.
+  - Update System Design §3 to describe the separate stores. Assign these five AH-10 baseline edges to AH-20, then remove them when resolved: `ExpenseDraftRepository` to `ExpenseDraftInteractionState` and `ExpenseDraftInteractionStateRepositoryInterface`; `ExpenseDraftSerializer` to `ExpenseDraftCategoryState`, `ExpenseDraftInteractionState`, and `ExpenseDraftStep`.
+  - Test each store's round-trip and TTL, fencing/revision conflicts, missing/out-of-sync state recovery, and legacy composite payload compatibility. Keep Expense Infrastructure free of Presentation imports.
+  - Depends on: AH-03, AH-09, AH-10.
+
+- [ ] **AH-22 — Decompose oversized report outcome delivery coordinators** · Priority: P3 · Estimate: 250–450 lines
+  - First map the actual responsibilities and collaboration boundaries in `ExpenseReportOutcomeDelivery` and `ExpenseReportExportOutcomeDelivery`. Extract a responsibility only when it has a distinct contract, lifecycle, or independently testable behavior; the named concerns below are review prompts, not a requirement to create one component per concern.
+  - Candidate boundaries include outcome validation/reconciliation, stale-generation or recovery-context decisions, fenced target resolution, report-card delivery, export generation/upload, and delivery-failure retry handling. Share components only where report-result and export contracts genuinely match.
+  - Keep each coordinator within the 350-line `src/Agents.md` limit where responsibility boundaries make that practical. Do not split or add indirection solely to meet the line limit; if a cohesive coordinator remains oversized, document why it is not safely divisible and propose a focused exception. Preserve authorization and recipient scope, stale-outcome rejection, durable undelivered outcomes, retry behavior, fencing, and at-least-once Telegram delivery.
+  - Add focused unit coverage for each genuinely extracted component and retain flow-level regression coverage for success, failure, and recovery paths. Do not expand this task to other oversized files without a separate inventory and task.
+  - Depends on: none.
+
 ## Phase 2 — Deferred until a trigger
 
 Start these tasks when any of the following occurs:
 
 - Webhook delivery is enabled.
 - Updates are processed in parallel, or more than one bot instance runs.
+- More than one outbox publisher is planned or enabled.
 - More than two active families use the bot (an active family has saved at least one expense in the previous 30 days), or family creation is opened to people the owner has not invited (open registration).
 - A production deployment is prepared (AH-14).
 - An incident occurs: duplicated side effects, a stuck poller, or lost updates.
@@ -256,6 +279,14 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
   - Test replay, discard, payload retention cleanup, and access restrictions.
   - Depends on: AH-04a.
 
+- [ ] **AH-21 — Make the outbox relay safe for multiple publishers** · Priority: P2 before relay scale-out · Estimate: 300–550 lines
+  - Before running more than one outbox publisher, atomically claim durable, disjoint batches with an owner and expiring lease. Publish to the broker outside the short claim transaction; only the current claim owner may mark rows published or release/renew its claim.
+  - No currently registered async message stream requires FIFO ordering. Do not add ordering keys or per-key claim/publish machinery in this task; a `FAILED` row after the bounded publication attempts does not block other rows. If a future stream requires ordering, create a separate task that defines both publication ordering and consumer-side serialization, because ordered publishing alone does not guarantee ordered processing by parallel consumers.
+  - Renew a claim before its lease expires while a batch is being published. If renewal fails or ownership is lost, the publisher must stop starting further publishes and must not update or release rows owned by another publisher. An already in-flight publish may still be confirmed after lease loss and be published again by the new owner; preserve at-least-once delivery and rely on consumer inbox deduplication, not exactly-once claims.
+  - Manual retry of a `FAILED` row must re-enter the same atomic claim/lease and ownership-checked publish/status path; it must not dispatch directly around the relay. Define the operator retry transition, and verify a failed row remains available for manual retry without blocking later pending rows.
+  - Add PostgreSQL concurrency tests proving two publishers claim disjoint rows, expired claims are recovered, stale owners cannot update status, lease renewal/loss is safe for long-running batches, manual retry follows the claim path without blocking other rows, and crash-after-confirm preserves the documented at-least-once behavior. Do not add ordering-key tests unless a concrete ordering requirement is discovered and separately approved.
+  - Depends on: AH-09.
+
 ### Deployment readiness
 
 - [ ] **AH-14 — Production runtime image** · Priority: P3 (raise to P2 before webhook mode or deployment) · Estimate: 150–400 lines
@@ -273,9 +304,12 @@ Phase 1:
 3. AH-05, then AH-06a–c (parallel where possible).
 4. AH-13a, then AH-13b.
 5. AH-17 and AH-18 in parallel after AH-11, AH-12, AH-13a, and AH-13b.
+6. AH-19 after AH-09 and AH-10; AH-20 after AH-03, AH-09, and AH-10.
+7. AH-22 once report generation and export delivery behavior is stable; it is independent of AH-19 and AH-20.
 
 Phase 2, when a trigger occurs:
 
 1. AH-02a, then AH-02b (full), whose durable checkpoint supersedes AH-16's offset guard.
 2. AH-03 and AH-15 in parallel; AH-03b only if the AH-03 preflight requires it; enable webhook delivery or parallel processing only after all of them.
 3. AH-04a/b only if poison updates occur in practice; AH-14 before deployment.
+4. AH-21 before running more than one outbox publisher.
