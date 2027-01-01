@@ -20,7 +20,7 @@ Each task entry specifies:
 - `slug`: lowercase branch-name component using letters, digits, and hyphens;
 - `depends_on`: the task's complete dependency list from that backlog entry.
 
-Dependencies must either occur earlier in the manifest or already be marked complete in a referenced backlog. Completed tasks cannot be newly scheduled. The runner rejects duplicate IDs, unsafe paths/slugs, mismatched dependency lists, and ambiguous or unfinished dependencies.
+Dependencies must either occur earlier in the manifest or already be marked complete in a referenced backlog. If a completed dependency belongs to another backlog, list that file in the optional top-level `dependency_backlogs` array. Pending dependencies must still appear earlier in the manifest, and completed tasks cannot be newly scheduled. The runner rejects duplicate IDs, unsafe paths/slugs, mismatched dependency lists, and ambiguous or unfinished dependencies.
 
 ## Run
 

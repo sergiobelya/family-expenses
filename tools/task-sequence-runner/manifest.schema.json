@@ -40,6 +40,14 @@
           }
         }
       }
+    },
+    "dependency_backlogs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^docs/tasks/.+\\.md$"
+      }
     }
   }
 }
