@@ -11,6 +11,7 @@ use App\Core\Domain\ValueObject\ExpenseId;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\MoneyAmount;
 use App\Core\Domain\ValueObject\StoreId;
+use App\Core\Domain\ValueObject\UserId;
 use App\Expense\Application\ExpenseAuthorizationService;
 use App\Expense\Application\Conversion\ExpenseConversionCalculator;
 use App\Expense\Application\ExpenseConversionSnapshot;
@@ -39,8 +40,9 @@ use App\Expense\Domain\Repository\{
     StoreRepositoryInterface
 };
 use App\Expense\Domain\ValueObject\ExpenseSaveAttemptStatus;
-use App\Family\Domain\Exception\FamilyNotFoundException;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettings;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettingsProviderInterface;
 use DateTimeImmutable;
 use LogicException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -57,7 +59,7 @@ final readonly class AddExpenseHandler
         private ExpenseAuthorizationService $authorization,
         private ExpenseSaveAttemptRepositoryInterface $saveAttemptRepository,
         private ExpenseConversionRepositoryInterface $conversionRepository,
-        private FamilyRepositoryInterface $familyRepository,
+        private ExpenseFamilyWriteSettingsProviderInterface $familyWriteSettingsProvider,
         private ExpenseConversionCalculator $conversionCalculator,
         private CommandExecutionStoreInterface $executions,
     ) {}
@@ -66,11 +68,12 @@ final readonly class AddExpenseHandler
     {
         $this->authorization->assertMember($command->familyId, $command->userId);
         $executionStart = $this->startExecution($command);
+        $familySettings = $this->familyWriteSettings($command->familyId, $command->userId);
         if ($executionStart !== null && !$executionStart->created) {
             return $this->expenseFromExecution($executionStart->execution, $command);
         }
 
-        $expense = $this->saveExpense($command);
+        $expense = $this->saveExpense($command, $familySettings);
         if ($command->commandExecutionIdempotencyKey !== null) {
             $this->executions->succeed($command->commandExecutionIdempotencyKey, [
                 'expense_id' => (string) $expense->getId(),
@@ -80,7 +83,7 @@ final readonly class AddExpenseHandler
         return $expense;
     }
 
-    private function saveExpense(AddExpenseCommand $command): Expense
+    private function saveExpense(AddExpenseCommand $command, ExpenseFamilyWriteSettings $familySettings): Expense
     {
         $attempt = $this->findSaveAttempt($command);
         if ($attempt instanceof Expense) {
@@ -88,9 +91,9 @@ final readonly class AddExpenseHandler
         }
         $this->allocationCountValidator->validate(count($command->allocations));
 
+        $this->assertFamilySettingsUnchanged($command, $familySettings);
         $currency = CurrencyCode::fromString($command->currency);
-        $reportingCurrency = $this->familyRepository->findReportingCurrencyForExpenseWrite($command->familyId)
-            ?? throw FamilyNotFoundException::withId((string) $command->familyId);
+        $reportingCurrency = $familySettings->reportingCurrency;
         $this->validateConversionSelection($command, $currency, $reportingCurrency);
         $totalAmount = MoneyAmount::fromDecimalWithValidation($command->amount, $currency);
         $this->amountValidator->validate($totalAmount);
@@ -131,6 +134,31 @@ final readonly class AddExpenseHandler
         }
 
         return $attempt;
+    }
+
+    private function familyWriteSettings(FamilyId $familyId, UserId $userId): ExpenseFamilyWriteSettings
+    {
+        $settings = $this->familyWriteSettingsProvider->findForUser($familyId, $userId);
+        if ($settings === null) {
+            throw NotFamilyMemberException::forFamily((string) $familyId, (string) $userId);
+        }
+
+        return $settings;
+    }
+
+    private function assertFamilySettingsUnchanged(
+        AddExpenseCommand $command,
+        ExpenseFamilyWriteSettings $settings,
+    ): void {
+        if (
+            $settings->defaultExchangeRateProvider !== $command->expectedProvider
+            || (string) $settings->timezone !== $command->expectedTimezone
+        ) {
+            throw new InvalidExpenseConversionException(ExpenseConversionValidationError::FAMILY_SETTINGS_CHANGED);
+        }
+        if ((string) $settings->reportingCurrency !== $command->expectedReportingCurrency) {
+            throw new InvalidExpenseConversionException(ExpenseConversionValidationError::REPORTING_CURRENCY_CHANGED);
+        }
     }
 
     private function createExpense(

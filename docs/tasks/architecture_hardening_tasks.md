@@ -154,10 +154,11 @@ Tasks for replacing direct business-repository access in Presentation and for se
   - Migrate one context at a time, inventorying each context's handlers and callers first: Catalog, then Family and Identity, then Expense last because AH-13a and AH-13b reshape its save rules and command preparation.
   - Depends on: AH-10, AH-11, AH-12, AH-13a, and AH-13b. Independent of AH-17.
 
-- [ ] **AH-19 — Replace Expense's direct Family repository dependencies** · Priority: P2 · Estimate: 250–450 lines
+- [x] **AH-19 — Replace Expense's direct Family repository dependencies** · Priority: P2 · Estimate: 250–450 lines
   - Add a Family-owned published Application query/API for the settings snapshot needed by Expense add/edit. Keep family authorization and ownership checks in Family, return a typed contract, and avoid exposing Family repositories or exceptions to Expense.
   - Update `AddExpenseHandler` and `EditExpenseHandler` to call the API within the same transaction and under the same Family row lock as final-save revalidation. After acquiring that lock, re-check active family membership, then read fresh settings in the same transaction; do not use a cached, detached, or earlier snapshot. Keep the lock through final persistence so a deactivation or settings change cannot race past authorization or save a conversion against stale currency, provider, or timezone.
   - Add unit coverage for the published contract and PostgreSQL concurrency regression coverage for save/deactivation and final-save settings revalidation. Verify that a save serialized after a committed deactivation is rejected, while a save that acquires the lock first completes before deactivation. Assign these four AH-10 baseline edges to AH-19, then remove them when resolved: `AddExpenseHandler` and `EditExpenseHandler` to `FamilyRepositoryInterface` and `FamilyNotFoundException`. Do not remove unrelated Currency-provider entries.
+  - Done: Added a Family-owned locked settings query with final membership revalidation, routed Add/Edit through its typed view while retaining the family lock through persistence, included add settings in the idempotency snapshot, and added PostgreSQL concurrency coverage for deactivation ordering and stale settings. Removed the four resolved Family dependency baseline entries; retained unrelated Currency-provider entries.
   - Depends on: AH-10, AH-09.
 
 - [ ] **AH-20 — Separate Expense draft storage from Telegram interaction state** · Priority: P2 · Estimate: 350–750 lines

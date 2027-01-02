@@ -22,28 +22,34 @@ final readonly class PrepareExpenseSaveAttemptCommand
         public array $allocations,
         public DateTimeImmutable $purchaseDate,
         public string $idempotencyKey,
+        public string $expectedReportingCurrency,
+        public ?string $expectedProvider,
+        public string $expectedTimezone,
         public ?ExpenseConversionSnapshot $conversion = null,
         public bool $saveWithoutConversion = false,
         public ?string $conversionRequestedProvider = null,
     ) {}
 
     /**
-     * @return array{store_id: string, amount: string, currency: string, allocations: list<array{category_id: string, amount: string}>, purchase_date: string, conversion: array<string, mixed>|null, save_without_conversion: bool}
+     * @return array{store_id: string, amount: string, currency: string, allocations: list<array{category_id: string, amount: string}>, purchase_date: string, expected_reporting_currency: string, expected_provider: string|null, expected_timezone: string, conversion: array<string, mixed>|null, save_without_conversion: bool}
      */
     public function snapshot(): array
     {
         return new AddExpenseCommand(
-            $this->familyId,
-            $this->userId,
-            $this->storeId,
-            $this->amount,
-            $this->currency,
-            $this->allocations,
-            $this->purchaseDate,
-            $this->idempotencyKey,
-            $this->conversion,
-            $this->saveWithoutConversion,
-            $this->conversionRequestedProvider,
+            familyId: $this->familyId,
+            userId: $this->userId,
+            storeId: $this->storeId,
+            amount: $this->amount,
+            currency: $this->currency,
+            allocations: $this->allocations,
+            purchaseDate: $this->purchaseDate,
+            expectedReportingCurrency: $this->expectedReportingCurrency,
+            expectedProvider: $this->expectedProvider,
+            expectedTimezone: $this->expectedTimezone,
+            idempotencyKey: $this->idempotencyKey,
+            conversion: $this->conversion,
+            saveWithoutConversion: $this->saveWithoutConversion,
+            conversionRequestedProvider: $this->conversionRequestedProvider,
         )->snapshot();
     }
 }

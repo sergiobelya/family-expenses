@@ -55,6 +55,9 @@ final class TelegramExpenseCommandIdempotencyIntegrationTest extends PostgreSqlI
             currency: 'USD',
             allocations: [new AllocationItem($category->getId(), '12.34')],
             purchaseDate: new DateTimeImmutable('2026-12-20T12:00:00+00:00'),
+            expectedReportingCurrency: 'USD',
+            expectedProvider: null,
+            expectedTimezone: 'UTC',
             commandExecutionIdempotencyKey: 'telegram-update:2002:expense.add',
         );
         /** @var MessageBusDispatcherInterface $dispatcher */

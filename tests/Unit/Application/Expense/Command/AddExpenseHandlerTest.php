@@ -40,7 +40,8 @@ use App\Expense\Domain\ValueObject\ExpenseSaveAttemptId;
 use DateTimeImmutable;
 use DateTimeZone;
 use App\Family\Domain\Entity\Family;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettings;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettingsProviderInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -54,7 +55,7 @@ final class AddExpenseHandlerTest extends TestCase
     private CategoryRepositoryInterface&MockObject $categoryRepository;
     private ExpenseSaveAttemptRepositoryInterface&MockObject $saveAttemptRepository;
     private ExpenseConversionRepositoryInterface&MockObject $conversionRepository;
-    private FamilyRepositoryInterface&MockObject $familyRepository;
+    private ExpenseFamilyWriteSettingsProviderInterface&MockObject $familyWriteSettingsProvider;
     private MockObject $authorization;
     private AddExpenseHandler $handler;
 
@@ -79,9 +80,13 @@ final class AddExpenseHandlerTest extends TestCase
         $this->categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
         $this->saveAttemptRepository = $this->createMock(ExpenseSaveAttemptRepositoryInterface::class);
         $this->conversionRepository = $this->createMock(ExpenseConversionRepositoryInterface::class);
-        $this->familyRepository = $this->createMock(FamilyRepositoryInterface::class);
-        $this->familyRepository->method('findReportingCurrencyForExpenseWrite')
-            ->willReturnCallback(fn(): CurrencyCode => $this->familyEntity->getReportingCurrency());
+        $this->familyWriteSettingsProvider = $this->createMock(ExpenseFamilyWriteSettingsProviderInterface::class);
+        $this->familyWriteSettingsProvider->method('findForUser')
+            ->willReturnCallback(fn(): ExpenseFamilyWriteSettings => new ExpenseFamilyWriteSettings(
+                $this->familyEntity->getReportingCurrency(),
+                $this->familyEntity->getTimezone(),
+                $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            ));
         $this->authorization = $this->createMock(ExpenseAuthorizationService::class);
 
         $this->handler = new AddExpenseHandler(
@@ -93,7 +98,7 @@ final class AddExpenseHandlerTest extends TestCase
             $this->authorization,
             $this->saveAttemptRepository,
             $this->conversionRepository,
-            $this->familyRepository,
+            $this->familyWriteSettingsProvider,
             new ExpenseConversionCalculator(),
             $this->createMock(CommandExecutionStoreInterface::class),
         );
@@ -129,6 +134,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '100.50'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $expense = ($this->handler)($command);
@@ -173,6 +181,9 @@ final class AddExpenseHandlerTest extends TestCase
             currency: 'PLN',
             allocations: [new AllocationItem($this->categoryId, '100.50')],
             purchaseDate: $purchaseDate,
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
             conversion: $conversion,
         );
 
@@ -222,13 +233,16 @@ final class AddExpenseHandlerTest extends TestCase
             currency: 'PLN',
             allocations: [new AllocationItem($this->categoryId, '100.50')],
             purchaseDate: $date,
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
             conversion: $snapshot,
             conversionRequestedProvider: 'nbp',
         ));
     }
 
     #[Test]
-    public function testRejectsConversionWhenReportingCurrencyChanged(): void
+    public function testRejectsExpenseWhenFamilySettingsChangedBeforeSaving(): void
     {
         $this->familyEntity = $this->family('EUR');
         $conversion = ExpenseConversionSnapshot::manual(
@@ -248,9 +262,12 @@ final class AddExpenseHandlerTest extends TestCase
                 currency: 'PLN',
                 allocations: [new AllocationItem($this->categoryId, '100.50')],
                 purchaseDate: new DateTimeImmutable('2026-01-15', new DateTimeZone('UTC')),
+                expectedReportingCurrency: 'USD',
+                expectedProvider: null,
+                expectedTimezone: 'UTC',
                 conversion: $conversion,
             ));
-            self::fail('Expected a reporting-currency change to reject the conversion.');
+            self::fail('Expected a family-settings change to reject the expense.');
         } catch (\App\Expense\Domain\Exception\InvalidExpenseConversionException $exception) {
             self::assertSame(
                 \App\Expense\Domain\Exception\ExpenseConversionValidationError::REPORTING_CURRENCY_CHANGED,
@@ -297,6 +314,9 @@ final class AddExpenseHandlerTest extends TestCase
             currency: 'PLN',
             allocations: [new AllocationItem($this->categoryId, '100.50')],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
             idempotencyKey: 'fixed-save-key',
         );
         $attempt = ExpenseSaveAttempt::pending(
@@ -360,6 +380,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($category2->getId(), '40.00'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $expense = ($this->handler)($command);
@@ -386,6 +409,9 @@ final class AddExpenseHandlerTest extends TestCase
             currency: 'PLN',
             allocations: $allocations,
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -449,6 +475,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '100.50'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -469,6 +498,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '0.00'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -493,6 +525,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '100000001'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -521,6 +556,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '100.50'),
             ],
             purchaseDate: new DateTimeImmutable('2099-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -543,6 +581,9 @@ final class AddExpenseHandlerTest extends TestCase
             currency: 'PLN',
             allocations: [],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -570,6 +611,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '50.00'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -597,6 +641,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '150.00'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -624,6 +671,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '-10.00'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
 
         $this->expectException(InvalidValueException::class);
@@ -643,6 +693,9 @@ final class AddExpenseHandlerTest extends TestCase
                 new AllocationItem($this->categoryId, '100.50'),
             ],
             purchaseDate: new DateTimeImmutable('2026-01-15 12:00:00', new DateTimeZone('UTC')),
+            expectedReportingCurrency: (string) $this->familyEntity->getReportingCurrency(),
+            expectedProvider: $this->familyEntity->getDefaultExchangeRateProvider()?->id,
+            expectedTimezone: (string) $this->familyEntity->getTimezone(),
         );
     }
 }

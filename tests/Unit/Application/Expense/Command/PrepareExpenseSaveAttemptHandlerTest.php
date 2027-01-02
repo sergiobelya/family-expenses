@@ -92,6 +92,9 @@ final class PrepareExpenseSaveAttemptHandlerTest extends TestCase
             [new AllocationItem(CategoryId::generate(), '12.30')],
             new DateTimeImmutable('2026-11-29'),
             bin2hex(random_bytes(16)),
+            'PLN',
+            null,
+            'UTC',
         );
 
         return [$command, $handler, $attempts];

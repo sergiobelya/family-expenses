@@ -16,6 +16,9 @@ interface FamilyRepositoryInterface
     /** Serialize membership changes for this family inside the command transaction. */
     public function lockForMembershipMutation(FamilyId $id): bool;
 
+    /** Must be called in a command transaction and held through the associated expense write. */
+    public function lockForExpenseWrite(FamilyId $id): bool;
+
     /** The caller must hold a transaction through the associated expense write. */
     public function findReportingCurrencyForExpenseWrite(FamilyId $id): ?CurrencyCode;
 

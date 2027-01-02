@@ -12,6 +12,7 @@ use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use LogicException;
 
 final readonly class FamilyRepository implements FamilyRepositoryInterface
 {
@@ -40,6 +41,19 @@ final readonly class FamilyRepository implements FamilyRepositoryInterface
     #[\Override]
     public function lockForMembershipMutation(FamilyId $id): bool
     {
+        return $this->connection->fetchOne(
+            'SELECT id FROM families WHERE id = :id FOR NO KEY UPDATE',
+            ['id' => $id->toRfc4122()],
+        ) !== false;
+    }
+
+    #[\Override]
+    public function lockForExpenseWrite(FamilyId $id): bool
+    {
+        if (!$this->connection->isTransactionActive()) {
+            throw new LogicException('A family expense write lock requires an active transaction.');
+        }
+
         return $this->connection->fetchOne(
             'SELECT id FROM families WHERE id = :id FOR NO KEY UPDATE',
             ['id' => $id->toRfc4122()],

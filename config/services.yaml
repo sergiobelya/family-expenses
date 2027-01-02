@@ -198,6 +198,9 @@ services:
     App\Currency\Application\RateResolution\FamilyRateSettingsProviderInterface:
         alias: App\Currency\Infrastructure\Family\FamilyApplicationRateSettingsProvider
 
+    App\Expense\Application\Family\ExpenseFamilyWriteSettingsProviderInterface:
+        alias: App\Expense\Infrastructure\Family\FamilyApplicationExpenseFamilyWriteSettingsProvider
+
     App\Currency\Application\Cache\ExchangeRateCacheLifecycle:
         arguments:
             $currentDateTtlSeconds: '%app.currency.rate_cache.current_date_ttl_seconds%'

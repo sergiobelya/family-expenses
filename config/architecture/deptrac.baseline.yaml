@@ -6,13 +6,8 @@ deptrac:
       - Money\Currency
     App\Core\Domain\ValueObject\MoneyAmount:
       - Money\Money
-    App\Expense\Application\Command\AddExpenseHandler:
-      - App\Family\Domain\Exception\FamilyNotFoundException
-      - App\Family\Domain\Repository\FamilyRepositoryInterface
     App\Expense\Application\Command\EditExpenseHandler:
       - App\Currency\Domain\ValueObject\ExchangeRateProvider
-      - App\Family\Domain\Exception\FamilyNotFoundException
-      - App\Family\Domain\Repository\FamilyRepositoryInterface
     App\Expense\Infrastructure\Persistence\Redis\ExpenseDraftRepository:
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionState
       - App\Presentation\Telegram\Flow\Expense\ExpenseDraftInteractionStateRepositoryInterface

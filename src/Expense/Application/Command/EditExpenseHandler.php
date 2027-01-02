@@ -7,6 +7,7 @@ use App\Core\Domain\ValueObject\{
     FamilyId,
     MoneyAmount,
     StoreId,
+    Timezone,
     UserId
 };
 use App\Core\Domain\ValueObject\ExpenseId;
@@ -36,10 +37,12 @@ use App\Expense\Domain\Repository\{
     StoreRepositoryInterface
 };
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
-use App\Family\Domain\Exception\FamilyNotFoundException;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
+use App\Core\Domain\Exception\NotFamilyMemberException;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettings;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettingsProviderInterface;
 use DateTimeImmutable;
 use DateTimeZone;
+use LogicException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -53,7 +56,7 @@ final readonly class EditExpenseHandler
         private ExpenseAmountValidator $amountValidator,
         private ExpenseAuthorizationService $authorization,
         private ExpenseConversionRepositoryInterface $conversionRepository,
-        private FamilyRepositoryInterface $familyRepository,
+        private ExpenseFamilyWriteSettingsProviderInterface $familyWriteSettingsProvider,
         private ExpenseConversionCalculator $conversionCalculator,
     ) {}
 
@@ -69,22 +72,24 @@ final readonly class EditExpenseHandler
         $this->allocationCountValidator->validate(count($command->allocations));
 
         $currency = $this->assertCurrencyCode($command->currency);
-        $settings = $this->familyRepository->findExpenseWriteSettings($command->familyId)
-            ?? throw FamilyNotFoundException::withId((string) $command->familyId);
+        $settings = $this->familyWriteSettings($command);
+        $reportingCurrency = $settings->reportingCurrency;
         $expectedProvider = $command->expectedProvider === null
             ? null
             : ExchangeRateProvider::tryFromString($command->expectedProvider);
+        $actualProvider = $settings->defaultExchangeRateProvider === null
+            ? null
+            : ExchangeRateProvider::tryFromString($settings->defaultExchangeRateProvider);
         $providerMatches = $command->expectedProvider === null
-            ? $settings->exchangeRateProvider === null
-            : $expectedProvider !== null && $settings->exchangeRateProvider?->id === $expectedProvider->id;
+            ? $actualProvider === null
+            : $expectedProvider !== null && $actualProvider?->id === $expectedProvider->id;
         if (
-            !$settings->reportingCurrency->equals($command->reportingCurrency)
+            !$reportingCurrency->equals($command->reportingCurrency)
             || !$providerMatches
             || !$settings->timezone->equals($command->expectedTimezone)
         ) {
             throw new InvalidExpenseConversionException(ExpenseConversionValidationError::FAMILY_SETTINGS_CHANGED);
         }
-        $reportingCurrency = $settings->reportingCurrency;
         $this->validateConversionSelection($command, $currency, $reportingCurrency);
         /** @var numeric-string $totalAmountStr */
         $totalAmountStr = $command->amount;
@@ -108,6 +113,16 @@ final readonly class EditExpenseHandler
         $this->persistConversion($command, $expense, $currency, $reportingCurrency, $now);
 
         return $expense;
+    }
+
+    private function familyWriteSettings(EditExpenseCommand $command): ExpenseFamilyWriteSettings
+    {
+        $settings = $this->familyWriteSettingsProvider->findForUser($command->familyId, $command->userId);
+        if ($settings === null) {
+            throw NotFamilyMemberException::forFamily((string) $command->familyId, (string) $command->userId);
+        }
+
+        return $settings;
     }
 
     private function validateConversionSelection(

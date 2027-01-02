@@ -21,6 +21,9 @@ final readonly class AddExpenseCommand
         public string $currency,
         public array $allocations,
         public DateTimeImmutable $purchaseDate,
+        public string $expectedReportingCurrency,
+        public ?string $expectedProvider,
+        public string $expectedTimezone,
         public ?string $idempotencyKey = null,
         public ?ExpenseConversionSnapshot $conversion = null,
         public bool $saveWithoutConversion = false,
@@ -35,6 +38,9 @@ final readonly class AddExpenseCommand
      *     currency: string,
      *     allocations: list<array{category_id: string, amount: string}>,
      *     purchase_date: string,
+     *     expected_reporting_currency: string,
+     *     expected_provider: string|null,
+     *     expected_timezone: string,
      *     conversion: array<string, mixed>|null,
      *     save_without_conversion: bool
      * }
@@ -55,6 +61,9 @@ final readonly class AddExpenseCommand
             'currency' => $this->currency,
             'allocations' => $allocations,
             'purchase_date' => $this->purchaseDate->format('Y-m-d'),
+            'expected_reporting_currency' => $this->expectedReportingCurrency,
+            'expected_provider' => $this->expectedProvider,
+            'expected_timezone' => $this->expectedTimezone,
             'conversion' => $this->conversion === null
                 ? null
                 : [

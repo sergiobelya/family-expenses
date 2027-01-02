@@ -35,8 +35,8 @@ use App\Core\Domain\Exception\NotFamilyMemberException;
 use App\Expense\Domain\Repository\ExpenseRepositoryInterface;
 use App\Expense\Domain\Repository\ExpenseConversionRepositoryInterface;
 use App\Expense\Domain\Repository\StoreRepositoryInterface;
-use App\Family\Domain\Repository\FamilyRepositoryInterface;
-use App\Family\Domain\ValueObject\FamilyExpenseWriteSettings;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettings;
+use App\Expense\Application\Family\ExpenseFamilyWriteSettingsProviderInterface;
 use App\Currency\Domain\ValueObject\ExchangeRateProvider;
 use App\Core\Domain\ValueObject\ExchangeRateValue;
 use DateTimeImmutable;
@@ -53,7 +53,7 @@ final class EditExpenseHandlerTest extends TestCase
     private StoreRepositoryInterface&MockObject $storeRepository;
     private CategoryRepositoryInterface&MockObject $categoryRepository;
     private ExpenseConversionRepositoryInterface&MockObject $conversionRepository;
-    private FamilyRepositoryInterface&MockObject $familyRepository;
+    private ExpenseFamilyWriteSettingsProviderInterface&MockObject $familyWriteSettingsProvider;
     private MockObject $authorization;
     private EditExpenseHandler $handler;
 
@@ -74,7 +74,7 @@ final class EditExpenseHandlerTest extends TestCase
         $this->storeRepository = $this->createMock(StoreRepositoryInterface::class);
         $this->categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
         $this->conversionRepository = $this->createMock(ExpenseConversionRepositoryInterface::class);
-        $this->familyRepository = $this->createMock(FamilyRepositoryInterface::class);
+        $this->familyWriteSettingsProvider = $this->createMock(ExpenseFamilyWriteSettingsProviderInterface::class);
         $this->authorization = $this->createMock(ExpenseAuthorizationService::class);
 
         $this->familyId = FamilyId::generate();
@@ -82,12 +82,11 @@ final class EditExpenseHandlerTest extends TestCase
         $this->otherUserId = UserId::generate();
         $this->storeId = StoreId::generate();
         $this->categoryId = CategoryId::generate();
-        $this->familyRepository->method('findExpenseWriteSettings')
-            ->with($this->familyId)
-            ->willReturnCallback(fn(): FamilyExpenseWriteSettings => new FamilyExpenseWriteSettings(
+        $this->familyWriteSettingsProvider->method('findForUser')
+            ->willReturnCallback(fn(): ExpenseFamilyWriteSettings => new ExpenseFamilyWriteSettings(
                 CurrencyCode::fromString('PLN'),
                 Timezone::fromString('UTC'),
-                ExchangeRateProvider::fromString($this->familyProvider),
+                $this->familyProvider,
             ));
 
         $this->store = new ExpenseStore($this->storeId, 'Aldi', $this->familyId);
@@ -113,7 +112,7 @@ final class EditExpenseHandlerTest extends TestCase
             new ExpenseAmountValidator(),
             $this->authorization,
             $this->conversionRepository,
-            $this->familyRepository,
+            $this->familyWriteSettingsProvider,
             new ExpenseConversionCalculator(),
         );
     }

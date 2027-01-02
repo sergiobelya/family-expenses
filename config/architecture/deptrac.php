@@ -180,6 +180,9 @@ return static function (DeptracConfig $config): void {
         if (in_array($context, ['Expense', 'Reporting'], true)) {
             $infrastructureAccess[] = $currencyApi;
         }
+        if ($context === 'Expense') {
+            $infrastructureAccess[] = $familyApi;
+        }
         if ($context === 'Reporting') {
             $infrastructureAccess[] = $familyApi;
         }
