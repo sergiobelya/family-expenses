@@ -18,6 +18,7 @@ use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Domain\Repository\InvitationUseRepositoryInterface;
 use App\Family\Application\Security\InvitationTokenHasher;
 use App\Core\Domain\ValueObject\CurrencyCode;
+use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Domain\ValueObject\UserId;
 use PHPUnit\Framework\TestCase;
@@ -50,6 +51,18 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         ];
     }
 
+    private function configureInvitationLookup(
+        InvitationRepositoryInterface&MockObject $invitationRepository,
+        FamilyId $familyId,
+        string $tokenHash,
+        ?Invitation $invitation,
+    ): void {
+        $invitationRepository->method('findFamilyIdByTokenHash')->with($tokenHash)->willReturn($familyId);
+        $invitationRepository->method('findByFamilyAndTokenHashForUpdate')
+            ->with($familyId, $tokenHash)
+            ->willReturn($invitation);
+    }
+
     public function testJoinSuccess(): void
     {
         [$familyRepo, $memberRepo, $invRepo, $useRepo, $tokenGen] = $this->createDependencies();
@@ -61,7 +74,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 2);
 
-        $invRepo->method('findByTokenHashForUpdate')->with($tokenHash)->willReturn($invitation);
+        $this->configureInvitationLookup($invRepo, $family->getId(), $tokenHash, $invitation);
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
         $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
         $useRepo->method('insertIfUnderLimit')->willReturn(true);
@@ -88,7 +101,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 1);
 
-        $invRepo->method('findByTokenHashForUpdate')->with($tokenHash)->willReturn($invitation);
+        $this->configureInvitationLookup($invRepo, $family->getId(), $tokenHash, $invitation);
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
         $memberRepo->method('findByFamilyAndUserIncludingInactive')->with($family->getId(), $userId)->willReturn(
             FamilyMember::join($family->getId(), $userId),
@@ -123,7 +136,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         );
         iterator_to_array($membership->releaseEvents());
 
-        $invRepo->method('findByTokenHashForUpdate')->with($tokenHash)->willReturn($invitation);
+        $this->configureInvitationLookup($invRepo, $family->getId(), $tokenHash, $invitation);
         $familyRepo->method('findById')->with($family->getId())->willReturn($family);
         $memberRepo->method('findByFamilyAndUserIncludingInactive')->with($family->getId(), $userId)->willReturn($membership);
         $useRepo->method('insertIfUnderLimit')->willReturn(true);
@@ -155,7 +168,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash);
         $invitation->revoke();
 
-        $invRepo->method('findByTokenHashForUpdate')->willReturn($invitation);
+        $this->configureInvitationLookup($invRepo, $family->getId(), $tokenHash, $invitation);
         $familyRepo->method('findById')->willReturn($family);
         $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
 
@@ -176,7 +189,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
 
         $invitation = Invitation::create($family->getId(), new UserId(Uuid::v7()), $tokenHash, maxUses: 1);
 
-        $invRepo->method('findByTokenHashForUpdate')->willReturn($invitation);
+        $this->configureInvitationLookup($invRepo, $family->getId(), $tokenHash, $invitation);
         $familyRepo->method('findById')->willReturn($family);
         $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
         $useRepo->method('insertIfUnderLimit')->willReturn(false); // Insert failed
@@ -205,7 +218,7 @@ class JoinFamilyByInvitationHandlerTest extends TestCase
             now: $createdAt,
         );
 
-        $invRepo->method('findByTokenHashForUpdate')->willReturn($invitation);
+        $this->configureInvitationLookup($invRepo, $family->getId(), $tokenHash, $invitation);
         $familyRepo->method('findById')->willReturn($family);
         $memberRepo->method('findByFamilyAndUserIncludingInactive')->willReturn(null);
 

@@ -15,9 +15,11 @@ use App\Family\Domain\Entity\Family;
 use App\Family\Domain\Entity\FamilyMember;
 use App\Family\Domain\Entity\Invitation;
 use App\Family\Domain\Enum\FamilyMemberStatus;
+use App\Family\Domain\Exception\InvitationRevokedException;
 use App\Family\Domain\Exception\InvitationLimitExceededException;
 use App\Family\Application\Security\InvitationTokenHasher;
 use App\Family\Domain\Repository\FamilyMemberRepositoryInterface;
+use App\Family\Domain\Repository\InvitationRepositoryInterface;
 use App\Family\Application\Message\NotifyFamilyMemberJoinedMessage;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Repository\UserRepositoryInterface;
@@ -187,6 +189,36 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
         self::assertSame(FamilyMemberStatus::ACTIVE, $rejoinedMembership->getStatus());
     }
 
+    public function testLockedInvitationReadRefreshesAlreadyManagedInvitation(): void
+    {
+        $token = 'stale-revoked-invitation-token';
+        $invitation = $this->createInvitation($token, maxUses: 1);
+        $joinerId = $this->createUser();
+        $tokenHash = $this->tokenHasher->hash($token);
+        $invitationRepository = static::getContainer()->get(InvitationRepositoryInterface::class);
+        self::assertInstanceOf(InvitationRepositoryInterface::class, $invitationRepository);
+        $managedInvitation = $invitationRepository->findByTokenHash($tokenHash);
+        self::assertNotNull($managedInvitation);
+        self::assertFalse($managedInvitation->isRevoked());
+
+        $this->database()->connection()->executeStatement(
+            'UPDATE invitations SET revoked_at = :revokedAt WHERE id = :id',
+            [
+                'revokedAt' => '2026-01-02 03:04:05',
+                'id' => (string) $invitation->getId(),
+            ],
+        );
+
+        try {
+            $this->dispatcher()->dispatchCommand(new JoinFamilyByInvitationCommand($token, $joinerId));
+            self::fail('A stale managed invitation must not be consumed after database revocation.');
+        } catch (HandlerFailedException $exception) {
+            self::assertTrue($this->containsWrappedException($exception, InvitationRevokedException::class));
+        }
+
+        self::assertSame(0, $this->invitationUseCount($invitation));
+    }
+
     public function testJoinQueuesNotificationsForOtherMembersInThatFamilyOnly(): void
     {
         $familyRecipientId = $this->createUser();
@@ -340,6 +372,17 @@ final class JoinFamilyByInvitationIntegrationTest extends PostgreSqlIntegrationT
             'SELECT COUNT(*) FROM invitation_uses WHERE invitation_id = :invitationId',
             ['invitationId' => (string) $invitation->getId()],
         );
+    }
+
+    private function containsWrappedException(HandlerFailedException $exception, string $className): bool
+    {
+        foreach ($exception->getWrappedExceptions() as $wrappedException) {
+            if ($wrappedException instanceof $className) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function familyMemberCount(UserId $userId): int

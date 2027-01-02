@@ -5,6 +5,7 @@ namespace App\Family\Domain\Repository;
 use App\Family\Domain\Entity\Invitation;
 use App\Core\Domain\ValueObject\FamilyId;
 use App\Core\Domain\ValueObject\InvitationId;
+use DateTimeImmutable;
 
 interface InvitationRepositoryInterface
 {
@@ -17,10 +18,13 @@ interface InvitationRepositoryInterface
      */
     public function findByTokenHash(string $tokenHash): ?Invitation;
 
-    /**
-     * Lock the invitation row for the duration of the caller's transaction.
-     */
-    public function findByTokenHashForUpdate(string $tokenHash): ?Invitation;
+    public function findFamilyIdByTokenHash(string $tokenHash): ?FamilyId;
+
+    /** Lock and refresh an invitation row within the already locked family. */
+    public function findByFamilyAndTokenHashForUpdate(FamilyId $familyId, string $tokenHash): ?Invitation;
+
+    /** @return Invitation[] Active and unexpired invitations for the locked family. */
+    public function findActiveByFamilyForUpdate(FamilyId $familyId, DateTimeImmutable $now): array;
 
     /**
      * @return Invitation[]
