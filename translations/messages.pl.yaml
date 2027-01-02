@@ -60,7 +60,8 @@ family:
     members:
         title: "👥 <b>%{family_name} · Członkowie</b>"
         member_row: "• Użytkownik #%{user_id}%{you} (dołączył %{joined_at})"
-        joined_notification: "👋 Do Twojej rodziny dołączył nowy członek."
+        joined_notification: "👋 Nowa osoba w Twojej rodzinie: <b>%{display_name}</b>."
+        joined_notification_unknown: "👋 Do Twojej rodziny dołączyła nowa osoba."
         you_badge: " <i>(Ty)</i>"
         you_button_badge: " (Ty)"
         invite_btn: "➕ Zaproś"

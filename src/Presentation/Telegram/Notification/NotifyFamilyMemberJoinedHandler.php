@@ -71,13 +71,34 @@ final readonly class NotifyFamilyMemberJoinedHandler implements AsyncCommandHand
             throw new RuntimeException('User notification query returned an invalid result.');
         }
 
-        $text = $this->translator->trans('family.members.joined_notification', [], null, $recipient->language);
+        $joinedMember = $this->messageBusDispatcher->dispatchQuery(
+            new GetUserNotificationDetailsQuery($message->joinedUserId),
+        );
+        if ($joinedMember !== null && !$joinedMember instanceof UserNotificationDetails) {
+            throw new RuntimeException('Joining user notification query returned an invalid result.');
+        }
+
+        $text = $this->notificationText($recipient, $joinedMember?->displayName);
         $response = $this->telegramApiClient->sendMessage($recipient->telegramUserId, $text);
         if (($response['ok'] ?? false) !== true) {
             throw new RuntimeException('Telegram family member joined notification delivery failed.');
         }
 
         return ['idempotency_key' => $idempotencyKey, 'status' => 'sent'];
+    }
+
+    private function notificationText(UserNotificationDetails $recipient, ?string $joinedDisplayName): string
+    {
+        if ($joinedDisplayName === null || trim($joinedDisplayName) === '') {
+            return $this->translator->trans('family.members.joined_notification_unknown', [], null, $recipient->language);
+        }
+
+        return $this->translator->trans(
+            'family.members.joined_notification',
+            ['%{display_name}' => htmlspecialchars(trim($joinedDisplayName), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')],
+            null,
+            $recipient->language,
+        );
     }
 
     /**

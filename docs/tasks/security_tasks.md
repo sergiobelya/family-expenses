@@ -74,10 +74,11 @@ The webhook secret is already checked fail-closed with `hash_equals()`. The repo
   - Implemented family-first locks for invitation creation, joining, and member deactivation; deactivation now revokes all active, unexpired family invitations in its transaction. Locked invitation reads refresh managed Doctrine entities, with PostgreSQL coverage for both races and stale identity-map state.
   - Depends on: SR-03, AH-09.
 
-- [ ] **SR-09 — Identify the joining member in family notifications** · Priority: P3 · Estimate: 300–600 lines
+- [x] **SR-09 — Identify the joining member in family notifications** · Priority: P3 · Estimate: 300–600 lines
   - Add durable Identity-owned display-name data, its database migration, and persistence/update mapping for Telegram user updates. Use this source for localized notifications to other active family members; asynchronous delivery must not depend on transient update payloads.
   - Treat the display name as a user-provided, unverified hint, not proof of identity. Define a readable fallback when it is unavailable, escape it for Telegram HTML, and never expose Telegram numeric IDs or other private identifiers.
   - Test migration and profile update/persistence, name composition and fallback, locale-specific rendering, HTML escaping, recipient scope, and absence of private identifiers in notification text.
+  - Implemented optional Identity-owned Telegram display names with a migration and update mapping; asynchronous notifications use the persisted, escaped hint with localized fallback text. Tests cover profile persistence, composition, localization, escaping, and existing family recipient checks.
   - Depends on: SR-04.
 
 ## Existing tasks referenced

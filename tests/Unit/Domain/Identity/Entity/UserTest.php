@@ -33,6 +33,17 @@ class UserTest extends TestCase
         $this->assertSame(UserLanguage::POLISH->value, $user->getLanguage());
     }
 
+    public function testDisplayNameIsTrimmedAndCanBeCleared(): void
+    {
+        $user = new User(123456789, displayName: '  Ada Lovelace  ');
+
+        self::assertSame('Ada Lovelace', $user->getDisplayName());
+
+        $user->setDisplayName(" \t ");
+
+        self::assertNull($user->getDisplayName());
+    }
+
     public function testSetInvalidLanguageThrowsException(): void
     {
         $user = new User(123456789);

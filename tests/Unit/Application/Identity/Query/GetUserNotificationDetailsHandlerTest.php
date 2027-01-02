@@ -15,7 +15,7 @@ final class GetUserNotificationDetailsHandlerTest extends TestCase
     public function testReturnsTelegramAddressAndCurrentLanguageForUser(): void
     {
         $userId = UserId::generate();
-        $user = new User(123456, 'uk', $userId);
+        $user = new User(123456, 'uk', $userId, displayName: 'Ada Lovelace');
         $repository = $this->createMock(UserRepositoryInterface::class);
         $repository->expects(self::once())
             ->method('findById')
@@ -26,7 +26,7 @@ final class GetUserNotificationDetailsHandlerTest extends TestCase
             new GetUserNotificationDetailsQuery($userId),
         );
 
-        self::assertEquals(new UserNotificationDetails(123456, 'uk'), $result);
+        self::assertEquals(new UserNotificationDetails(123456, 'uk', 'Ada Lovelace'), $result);
     }
 
     public function testReturnsNullWhenUserNoLongerExists(): void

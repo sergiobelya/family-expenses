@@ -48,6 +48,21 @@ class IdentityCommandHandlersTest extends TestCase
         $this->assertSame(UserLanguage::ENGLISH->value, $user->getLanguage());
     }
 
+    public function testEnsureUserExistsUpdatesExistingDisplayName(): void
+    {
+        $existing = new User(123456, 'en');
+
+        $userRepo = $this->createMock(UserRepositoryInterface::class);
+        $userRepo->expects(self::once())->method('findByTelegramUserId')->with(123456)->willReturn($existing);
+        $userRepo->expects(self::once())->method('save')->with($existing);
+
+        $handler = new EnsureUserExistsHandler($userRepo);
+        $user = $handler(new EnsureUserExistsCommand(123456, displayName: 'Ada Lovelace'));
+
+        self::assertSame($existing, $user);
+        self::assertSame('Ada Lovelace', $user->getDisplayName());
+    }
+
     public function testChangeUserLanguage(): void
     {
         $user = new User(123456, 'en');
