@@ -12,6 +12,7 @@ parameters:
     app.telegram.update_inbox.lease_seconds: 300
     app.telegram.update_inbox.retention_days: 7
     app.telegram.update_inbox.quarantine_retention_days: 30
+    app.telegram.update_inbox.quarantine_payload_retention_days: 7
     app.telegram.update_inbox.max_attempts: 5
     app.telegram.update_handler.deadline_seconds: 240
     app.telegram.update_fence.meta_ttl_seconds: 600
@@ -152,6 +153,7 @@ services:
     App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore:
         arguments:
             $leaseSeconds: '%app.telegram.update_inbox.lease_seconds%'
+            $replayPayloadRetentionDays: '%app.telegram.update_inbox.quarantine_payload_retention_days%'
 
     App\Presentation\Telegram\TelegramUpdateProcessor:
         arguments:

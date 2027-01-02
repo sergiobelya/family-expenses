@@ -354,6 +354,39 @@ SQL,
         self::assertSame(12, $this->checkpointStore->getForPolling($now, 432_000)->checkpointUpdateId);
     }
 
+    public function testExpiredReplayPayloadIsClearedWhenCheckpointIsUnavailable(): void
+    {
+        $updateId = 13;
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $claim = $this->inboxStore->claim($updateId)->claim;
+            self::assertNotNull($claim);
+            $this->inboxStore->recordFailure(
+                $claim,
+                TelegramUpdateFailureClass::PROCESSING_ERROR,
+                5,
+                ['update_id' => $updateId, 'message' => ['text' => '/start']],
+            );
+            $this->inboxStore->release($claim);
+        }
+        $this->connection->executeStatement(
+            "UPDATE telegram_update_inbox SET replay_payload_expires_at = clock_timestamp() - INTERVAL '1 second' WHERE update_id = :update_id",
+            ['update_id' => $updateId],
+        );
+
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $cleanup = $this->checkpointStore->purgeCompletedBefore($now, $now);
+
+        self::assertSame(1, $cleanup->replayPayloadsDeleted);
+        self::assertNull($this->connection->fetchOne(
+            'SELECT replay_payload FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => $updateId],
+        ));
+        self::assertNotNull($this->connection->fetchOne(
+            'SELECT quarantined_at FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => $updateId],
+        ));
+    }
+
     private function completeDelivery(int $updateId, DateTimeImmutable $receivedAt): void
     {
         $this->checkpointStore->recordDelivery($updateId, $receivedAt, 432_000);

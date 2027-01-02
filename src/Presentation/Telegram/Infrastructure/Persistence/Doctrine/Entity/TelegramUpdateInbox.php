@@ -25,6 +25,11 @@ final class TelegramUpdateInbox
     private ?DateTimeImmutable $lastFailureAt = null;
     private ?string $claimToken = null;
     private ?DateTimeImmutable $leaseExpiresAt = null;
+    /** @var array<string, mixed>|null */
+    // @phpstan-ignore property.unusedType (Replay payload type is required by the Doctrine mapping.)
+    private ?array $replayPayload = null; // @phpstan-ignore property.onlyWritten (Replay payload access is restricted to the DBAL store.)
+    // @phpstan-ignore property.unusedType (Replay payload expiry is required by the Doctrine mapping.)
+    private ?DateTimeImmutable $replayPayloadExpiresAt = null; // @phpstan-ignore property.onlyWritten (Replay payload expiry is managed by the DBAL store.)
 
     public function __construct(
         int $updateId,

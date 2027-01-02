@@ -9,6 +9,7 @@ use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaim;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimResult;
 use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxFailureResult;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxReplayClaim;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinatorInterface;
 use App\Presentation\Telegram\Inbox\TelegramChatFenceLease;
@@ -313,7 +314,15 @@ final class TelegramUpdateProcessorTest extends TestCase
         $inboxStore->expects(self::never())->method('releaseForRetry');
         $inboxStore->expects(self::once())
             ->method('recordFailure')
-            ->with($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5)
+            ->with($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5, [
+                'update_id' => 458,
+                'message' => [
+                    'message_id' => 1,
+                    'chat' => ['id' => 111, 'type' => 'private'],
+                    'from' => ['id' => 222],
+                    'text' => '/start',
+                ],
+            ])
             ->willReturn(new TelegramUpdateInboxFailureResult(1, false));
 
         $processor = $this->createProcessor($router, $inboxStore, $this->createMock(TelegramApiClientInterface::class));
@@ -333,7 +342,9 @@ final class TelegramUpdateProcessorTest extends TestCase
             ->willReturn(TelegramUpdateInboxClaimResult::claimed($claim));
         $inboxStore->expects(self::once())
             ->method('recordFailure')
-            ->with($claim, TelegramUpdateFailureClass::MALFORMED_UPDATE, 5)
+            ->with($claim, TelegramUpdateFailureClass::MALFORMED_UPDATE, 5, [
+                'update_id' => 461,
+            ])
             ->willReturn(new TelegramUpdateInboxFailureResult(5, true));
         $inboxStore->expects(self::never())->method('markProcessed');
         $inboxStore->expects(self::once())->method('release')->with($claim);
@@ -342,7 +353,8 @@ final class TelegramUpdateProcessorTest extends TestCase
 
         self::assertSame(TelegramUpdateProcessingResult::QUARANTINED, $processor->processPayload([
             'update_id' => 461,
-            'message' => 'invalid-shape',
+            'message' => 'arbitrary user content',
+            'callback_query' => 'another arbitrary value',
         ]));
     }
 
@@ -356,6 +368,78 @@ final class TelegramUpdateProcessorTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $processor->process(TelegramUpdate::fromArray([]));
+    }
+
+    public function testStoresOnlyFieldsRequiredToReconstructAReplay(): void
+    {
+        $payload = [
+            'update_id' => 462,
+            'message' => [
+                'message_id' => 7,
+                'date' => 1_767_361_200,
+                'chat' => ['id' => 111, 'type' => 'private', 'title' => 'private data'],
+                'from' => ['id' => 222, 'first_name' => 'Ada', 'phone_number' => 'private data'],
+                'text' => '/start',
+                'entities' => [['type' => 'bot_command']],
+            ],
+            'extra' => 'private data',
+        ];
+        $update = TelegramUpdate::fromArray($payload);
+        $claim = new TelegramUpdateInboxClaim(462, 'owner-token');
+        $router = $this->createMock(TelegramUpdateRouter::class);
+        $router->expects(self::once())->method('route')->with($update)->willThrowException(new \RuntimeException());
+
+        $inboxStore = $this->createMock(TelegramUpdateInboxStoreInterface::class);
+        $inboxStore->expects(self::once())
+            ->method('claim')
+            ->with(462)
+            ->willReturn(TelegramUpdateInboxClaimResult::claimed($claim));
+        $inboxStore->expects(self::once())
+            ->method('recordFailure')
+            ->with($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5, [
+                'update_id' => 462,
+                'message' => [
+                    'message_id' => 7,
+                    'chat' => ['id' => 111, 'type' => 'private'],
+                    'from' => ['id' => 222, 'first_name' => 'Ada'],
+                    'text' => '/start',
+                ],
+            ])
+            ->willReturn(new TelegramUpdateInboxFailureResult(1, false));
+        $inboxStore->expects(self::once())->method('release')->with($claim);
+
+        $processor = $this->createProcessor($router, $inboxStore, $this->createMock(TelegramApiClientInterface::class));
+
+        self::assertSame(TelegramUpdateProcessingResult::RETRYABLE_FAILURE, $processor->processPayload($payload));
+    }
+
+    public function testReplaysAQuarantinedPayloadThroughTheClaimedProcessorPath(): void
+    {
+        $payload = [
+            'update_id' => 463,
+            'message' => [
+                'message_id' => 1,
+                'chat' => ['id' => 111, 'type' => 'private'],
+                'from' => ['id' => 222],
+                'text' => '/start',
+            ],
+        ];
+        $update = TelegramUpdate::fromArray($payload);
+        $claim = new TelegramUpdateInboxClaim(463, 'replay-owner-token');
+        $router = $this->createMock(TelegramUpdateRouter::class);
+        $router->expects(self::once())->method('route')->with($update);
+        $inboxStore = $this->createMock(TelegramUpdateInboxStoreInterface::class);
+        $inboxStore->expects(self::once())
+            ->method('claimQuarantinedForReplay')
+            ->with(463)
+            ->willReturn(new TelegramUpdateInboxReplayClaim($claim, $payload));
+        $inboxStore->expects(self::never())->method('claim');
+        $inboxStore->expects(self::once())->method('markProcessed')->with($claim)->willReturn(true);
+        $inboxStore->expects(self::once())->method('release')->with($claim);
+
+        $processor = $this->createProcessor($router, $inboxStore, $this->createMock(TelegramApiClientInterface::class));
+
+        self::assertSame(TelegramUpdateProcessingResult::PROCESSED, $processor->replayQuarantined(463));
     }
 
     public function testChatLockContentionLeavesUpdateClaimAvailableForRetry(): void

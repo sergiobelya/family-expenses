@@ -284,8 +284,9 @@ Insert the inbox marker in the same database transaction as consumer side effect
 - `claim_token` and `lease_expires_at` for AH-02a ownership
 - Nullable mutually exclusive `processed_at` and `quarantined_at`
 - `failure_attempt_count`, nullable `failure_class` and `sanitized_error`, nullable `first_failure_at` and `last_failure_at`
+- Optional minimal replay payload and expiry for AH-04b quarantine recovery
 
-The inbox is the durable deduplication and processing record; it does not retain update payloads. After five processing attempts, persist sanitized failure metadata and quarantine the update before acknowledging or advancing past it. Quarantined rows remain visible for 30 days; processed rows remain for seven days. A polling delivery receipt references its inbox row, and its done state is derived from the row being processed or quarantined.
+The inbox is the durable deduplication and processing record. After five processing attempts, persist sanitized failure metadata and quarantine the update before acknowledging or advancing past it. The optional minimal replay payload is restricted to console replay/discard, is never logged or listed, and expires after seven days; quarantine metadata remains visible for 30 days and processed rows remain for seven days. A polling delivery receipt references its inbox row, and its done state is derived from the row being processed or quarantined.
 
 **TelegramPollingCheckpoint** (one singleton row)
 - `checkpoint_update_id` (nullable), `checkpoint_receipt_sequence`, `last_received_at`

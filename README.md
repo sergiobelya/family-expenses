@@ -92,13 +92,15 @@ Run the Telegram inbox retention cleanup periodically (the default completed-rec
 docker compose run --rm php-app php bin/console app:telegram:retention:cleanup
 ```
 
-Quarantined Telegram updates can be inspected without exposing their payload:
+Quarantined Telegram updates can be inspected without exposing their payload, replayed, or discarded from the CLI:
 
 ```bash
 docker compose run --rm php-app php bin/console app:telegram:quarantine:list
+docker compose run --rm php-app php bin/console app:telegram:quarantine:replay <update-id>
+docker compose run --rm php-app php bin/console app:telegram:quarantine:discard <update-id>
 ```
 
-Processed inbox records are retained for seven days and quarantined records for 30 days. Since update payloads are not stored, users should repeat an action that was quarantined; payload replay is not available.
+Processed inbox records and quarantine replay payloads are retained for seven days; quarantined metadata is retained for 30 days. Replay payloads are minimal, are not shown or logged, and are cleared after successful replay, discard, or expiry cleanup. A deferred replay remains quarantined for retry.
 
 The PHP service is a CLI container, not a web server; interact with the application through Telegram.
 Long polling and webhooks cannot run at the same time for one bot.
