@@ -18,6 +18,7 @@ class User extends AggregateRoot
     private UserId $id;
     private int $telegramUserId;
     private UserLanguage $language;
+    private ?string $displayName = null;
     private ?FamilyId $activeFamilyId = null;
     private DateTimeImmutable $createdAt;
     private DateTimeImmutable $updatedAt;
@@ -27,10 +28,12 @@ class User extends AggregateRoot
         string $language = UserLanguage::ENGLISH->value,
         ?UserId $id = null,
         ?DateTimeImmutable $now = null,
+        ?string $displayName = null,
     ) {
         $this->id = $id ?? UserId::generate();
         $this->telegramUserId = $telegramUserId;
         $this->setLanguageInternal($language);
+        $this->displayName = $this->normalizeDisplayName($displayName);
         $this->createdAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $this->updatedAt = $this->createdAt;
     }
@@ -40,8 +43,9 @@ class User extends AggregateRoot
         string $language = UserLanguage::ENGLISH->value,
         ?UserId $id = null,
         ?DateTimeImmutable $now = null,
+        ?string $displayName = null,
     ): self {
-        $user = new self($telegramUserId, $language, $id, $now);
+        $user = new self($telegramUserId, $language, $id, $now, $displayName);
         $user->recordEvent(new UserCreated(
             $user->getId(),
             $telegramUserId,
@@ -65,6 +69,22 @@ class User extends AggregateRoot
     public function getLanguage(): string
     {
         return $this->language->value;
+    }
+
+    public function getDisplayName(): ?string
+    {
+        return $this->displayName;
+    }
+
+    public function setDisplayName(?string $displayName, ?DateTimeImmutable $now = null): void
+    {
+        $normalized = $this->normalizeDisplayName($displayName);
+        if ($this->displayName === $normalized) {
+            return;
+        }
+
+        $this->displayName = $normalized;
+        $this->updatedAt = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
     public function setLanguage(string $language, ?DateTimeImmutable $now = null): void
@@ -128,5 +148,12 @@ class User extends AggregateRoot
         }
 
         $this->language = $userLanguage;
+    }
+
+    private function normalizeDisplayName(?string $displayName): ?string
+    {
+        $normalized = trim($displayName ?? '');
+
+        return $normalized === '' ? null : $normalized;
     }
 }

@@ -17,6 +17,10 @@ final readonly class GetUserNotificationDetailsHandler
             return null;
         }
 
-        return new UserNotificationDetails($user->getTelegramUserId(), $user->getLanguage());
+        return new UserNotificationDetails(
+            $user->getTelegramUserId(),
+            $user->getLanguage(),
+            $user->getDisplayName(),
+        );
     }
 }

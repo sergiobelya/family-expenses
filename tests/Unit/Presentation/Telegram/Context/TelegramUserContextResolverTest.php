@@ -7,6 +7,7 @@ use App\Core\Domain\ValueObject\Timezone;
 use App\Core\Application\Messenger\MessageBusDispatcherInterface;
 use App\Family\Application\Query\FamilySettingsView;
 use App\Family\Domain\Entity\Family;
+use App\Identity\Application\Command\EnsureUserExistsCommand;
 use App\Identity\Domain\Entity\User;
 use App\Presentation\Telegram\Context\ResolveActiveFamilyForUser;
 use App\Presentation\Telegram\Context\TelegramUserContextResolver;
@@ -39,6 +40,8 @@ class TelegramUserContextResolverTest extends TestCase
 
         $messageBusDispatcher = $this->createMock(MessageBusDispatcherInterface::class);
         $messageBusDispatcher->expects($this->once())->method('dispatchCommand')
+            ->with(self::callback(static fn(object $command): bool => $command instanceof EnsureUserExistsCommand
+                && $command->displayName === 'John Lovelace'))
             ->willReturn($user);
 
         $resolveActiveFamily = $this->createMock(ResolveActiveFamilyForUser::class);
@@ -61,6 +64,7 @@ class TelegramUserContextResolverTest extends TestCase
                     'id' => 123456,
                     'username' => 'test_user',
                     'first_name' => 'John',
+                    'last_name' => 'Lovelace',
                     'language_code' => 'uk',
                 ],
                 'text' => '/start',

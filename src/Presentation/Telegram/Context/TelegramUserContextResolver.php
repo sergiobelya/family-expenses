@@ -27,6 +27,7 @@ readonly class TelegramUserContextResolver
         $user = $this->messageBusDispatcher->dispatchCommand(new EnsureUserExistsCommand(
             telegramUserId: $update->fromUserId,
             language: $detectedLanguage,
+            displayName: $update->displayName(),
         ));
 
         $userLanguage = $user->getLanguage();

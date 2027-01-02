@@ -15,10 +15,20 @@ readonly class EnsureUserExistsHandler
     {
         $user = $this->userRepository->findByTelegramUserId($command->telegramUserId);
         if ($user !== null) {
+            $previousDisplayName = $user->getDisplayName();
+            $user->setDisplayName($command->displayName);
+            if ($user->getDisplayName() !== $previousDisplayName) {
+                $this->userRepository->save($user);
+            }
+
             return $user;
         }
 
-        $user = User::create($command->telegramUserId, $command->language);
+        $user = User::create(
+            $command->telegramUserId,
+            $command->language,
+            displayName: $command->displayName,
+        );
         $this->userRepository->save($user);
 
         return $user;

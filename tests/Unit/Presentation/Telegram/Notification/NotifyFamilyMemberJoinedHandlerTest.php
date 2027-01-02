@@ -24,7 +24,7 @@ final class NotifyFamilyMemberJoinedHandlerTest extends TestCase
         $familyId = FamilyId::generate();
         $message = new NotifyFamilyMemberJoinedMessage($familyId, $joinedUserId, $recipientUserId, str_repeat('a', 64));
         $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
-        $dispatcher->expects(self::exactly(2))
+        $dispatcher->expects(self::exactly(3))
             ->method('dispatchQuery')
             ->willReturnCallback(static function (object $query) use (
                 $familyId,
@@ -40,19 +40,28 @@ final class NotifyFamilyMemberJoinedHandlerTest extends TestCase
                     ];
                 }
 
+                if ($query instanceof GetUserNotificationDetailsQuery && $query->userId->equals($joinedUserId)) {
+                    return new UserNotificationDetails(0, 'en', 'Ada & <Lovelace>');
+                }
+
                 self::assertEquals(new GetUserNotificationDetailsQuery($recipientUserId), $query);
 
-                return new UserNotificationDetails(123456, 'uk');
+                return new UserNotificationDetails(123456, 'uk', 'Recipient Name');
             });
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->expects(self::once())
             ->method('trans')
-            ->with('family.members.joined_notification', [], null, 'uk')
-            ->willReturn('A new member joined your family.');
+            ->with(
+                'family.members.joined_notification',
+                ['%{display_name}' => 'Ada &amp; &lt;Lovelace&gt;'],
+                null,
+                'uk',
+            )
+            ->willReturn('👋 New member: <b>Ada &amp; &lt;Lovelace&gt;</b>.');
         $telegram = $this->createMock(TelegramApiClientInterface::class);
         $telegram->expects(self::once())
             ->method('sendMessage')
-            ->with(123456, 'A new member joined your family.')
+            ->with(123456, '👋 New member: <b>Ada &amp; &lt;Lovelace&gt;</b>.')
             ->willReturn(['ok' => true]);
         $handler = new NotifyFamilyMemberJoinedHandler($dispatcher, $telegram, $translator);
 
@@ -63,6 +72,48 @@ final class NotifyFamilyMemberJoinedHandlerTest extends TestCase
             $prepared,
         );
         self::assertSame(['status' => 'sent'], $handler->commit($prepared, $message->idempotencyKey()));
+    }
+
+    public function testUsesLocalizedFallbackWhenDisplayNameIsUnavailable(): void
+    {
+        $recipientUserId = UserId::generate();
+        $joinedUserId = UserId::generate();
+        $message = new NotifyFamilyMemberJoinedMessage(
+            FamilyId::generate(),
+            $joinedUserId,
+            $recipientUserId,
+            str_repeat('e', 64),
+        );
+        $dispatcher = $this->createMock(MessageBusDispatcherInterface::class);
+        $dispatcher->expects(self::exactly(3))
+            ->method('dispatchQuery')
+            ->willReturnCallback(static function (object $query) use ($joinedUserId, $recipientUserId): array|UserNotificationDetails {
+                if ($query instanceof GetActiveFamilyMemberUserIdsForNotificationQuery) {
+                    return [$joinedUserId, $recipientUserId];
+                }
+                if ($query instanceof GetUserNotificationDetailsQuery && $query->userId->equals($joinedUserId)) {
+                    return new UserNotificationDetails(0, 'en');
+                }
+
+                self::assertEquals(new GetUserNotificationDetailsQuery($recipientUserId), $query);
+
+                return new UserNotificationDetails(654321, 'pl', 'Recipient Name');
+            });
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->expects(self::once())
+            ->method('trans')
+            ->with('family.members.joined_notification_unknown', [], null, 'pl')
+            ->willReturn('👋 Dołączyła nowa osoba.');
+        $telegram = $this->createMock(TelegramApiClientInterface::class);
+        $telegram->expects(self::once())
+            ->method('sendMessage')
+            ->with(654321, '👋 Dołączyła nowa osoba.')
+            ->willReturn(['ok' => true]);
+        $handler = new NotifyFamilyMemberJoinedHandler($dispatcher, $telegram, $translator);
+
+        $prepared = $handler->prepare($message->toPayload(), $message->idempotencyKey());
+
+        self::assertSame('sent', $prepared['status']);
     }
 
     public function testDoesNotSendWhenRecipientIsNoLongerActive(): void
@@ -132,6 +183,10 @@ final class NotifyFamilyMemberJoinedHandlerTest extends TestCase
                 self::assertTrue($familyId->equals($query->familyId));
 
                 return [$joinedUserId, $recipientUserId];
+            }
+
+            if ($query instanceof GetUserNotificationDetailsQuery && $query->userId->equals($joinedUserId)) {
+                return new UserNotificationDetails(0, 'en');
             }
 
             self::assertEquals(new GetUserNotificationDetailsQuery($recipientUserId), $query);

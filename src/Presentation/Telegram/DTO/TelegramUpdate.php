@@ -124,6 +124,17 @@ final readonly class TelegramUpdate
         return $this->chatType === 'private';
     }
 
+    public function displayName(): ?string
+    {
+        $parts = array_map(
+            static fn(?string $name): string => trim($name ?? ''),
+            [$this->fromFirstName, $this->fromLastName],
+        );
+        $displayName = trim(implode(' ', array_filter($parts, static fn(string $name): bool => $name !== '')));
+
+        return $displayName === '' ? null : $displayName;
+    }
+
     public function withText(string $text): self
     {
         return new self(

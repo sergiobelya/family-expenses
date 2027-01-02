@@ -21,6 +21,7 @@ This is a logical model; names and normalization can be adjusted during implemen
 **User**
 - `id`
 - `telegram_user_id` (unique)
+- `display_name` (optional user-provided profile hint; never an identity key)
 - `language` (user-selected supported language)
 - `created_at`
 - `updated_at`
