@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from git_state import RunnerError, GitSnapshot, inspect_git, write_checkpoint
-from manifest import TaskManifest, TaskSpec
+from manifest import COMMIT_TYPES, TaskManifest, TaskSpec
 
 
 class WorkflowError(RunnerError):
@@ -21,13 +21,13 @@ class WorkflowError(RunnerError):
 
 @dataclass(frozen=True)
 class JunieInvocationResult:
-    result: dict[str, Any]
+    result: dict[str, Any] | str
     output_path: Path
 
 
 AgentInvoker = Callable[
     [Path, TaskSpec, str, str, int, Path, int],
-    dict[str, Any] | JunieInvocationResult,
+    dict[str, Any] | str | JunieInvocationResult,
 ]
 VerifyInvoker = Callable[[Path, int], int]
 AGENT_ENVIRONMENT_KEYS = {
@@ -98,8 +98,9 @@ def execute_task_workflow(
                     checkpoint_file.parent,
                     timeout_seconds,
                 )
-                result = _agent_result_payload(invocation)
-                _validate_implementation_result(result, task.task_id)
+                result = _normalize_implementation_result(
+                    _agent_result_payload(invocation), task.task_id, task.commit_type
+                )
             except WorkflowError:
                 _save_progress(
                     root, checkpoint_file, state, "implement", "implement_failed", "not_started"
@@ -197,8 +198,9 @@ def execute_task_workflow(
                 checkpoint_file.parent,
                 timeout_seconds,
             )
-            fix_result = _agent_result_payload(invocation)
-            _validate_implementation_result(fix_result, task.task_id)
+            fix_result = _normalize_implementation_result(
+                _agent_result_payload(invocation), task.task_id, task.commit_type
+            )
         except WorkflowError:
             _save_progress(root, checkpoint_file, state, "review", "fix_agent_failed", "passed")
             raise
@@ -217,7 +219,7 @@ def execute_task_workflow(
         current_phase = "verify"
 
 
-def parse_junie_output(output_path: Path) -> dict[str, Any]:
+def parse_junie_output(output_path: Path, phase: str | None = None) -> dict[str, Any] | str:
     try:
         envelope = json.loads(output_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -242,9 +244,43 @@ def parse_junie_output(output_path: Path) -> dict[str, Any]:
     try:
         result = json.loads(result_text)
     except json.JSONDecodeError as error:
+        if phase in {"implement", "implement-fix"} and result_text:
+            return result_text
         raise WorkflowError("Junie task result is not machine-readable JSON.") from error
     if not isinstance(result, dict):
         raise WorkflowError("Junie task result must be a JSON object.")
+    return result
+
+
+def _normalize_implementation_result(
+    result: dict[str, Any] | str,
+    task_id: str,
+    commit_type: str,
+) -> dict[str, Any]:
+    if isinstance(result, str):
+        summary = result.strip()
+        lines = [line.strip().casefold() for line in summary.splitlines()]
+        if (
+            not summary
+            or task_id.casefold() not in summary.casefold()
+            or "### changes" not in lines
+            or "### verification" not in lines
+        ):
+            raise WorkflowError(
+                "Implementation output must be a JSON object or a completed Markdown summary "
+                "containing the task ID, Changes, and Verification sections."
+            )
+        first_paragraph = summary.split("\n\n", maxsplit=1)[0].strip()
+        result = {
+            "status": "completed",
+            "task_id": task_id,
+            "summary": first_paragraph,
+            "commit_type": commit_type,
+            "decisions": [],
+            "follow_ups": [],
+        }
+
+    _validate_implementation_result(result, task_id)
     return result
 
 
@@ -259,18 +295,7 @@ def _validate_implementation_result(result: dict[str, Any], task_id: str) -> Non
     if not isinstance(result["summary"], str) or not result["summary"].strip():
         raise WorkflowError("Implementation result summary is missing.")
     commit_type = result["commit_type"]
-    if not isinstance(commit_type, str) or commit_type not in {
-        "feat",
-        "fix",
-        "refactor",
-        "docs",
-        "test",
-        "ci",
-        "chore",
-        "perf",
-        "build",
-        "security",
-    }:
+    if not isinstance(commit_type, str) or commit_type not in COMMIT_TYPES:
         raise WorkflowError("Implementation result commit_type is invalid.")
     if not isinstance(result["decisions"], list) or not isinstance(result["follow_ups"], list):
         raise WorkflowError("Implementation decisions and follow-ups must be arrays.")
@@ -332,10 +357,12 @@ def _implementation_prompt(task: TaskSpec, base_head: str, baseline: list[str]) 
         "the task's requirements, and applicable project guidelines. Run the required checks from the skill. "
         f"Review only changes after base HEAD {base_head}; exclude pre-existing untracked paths: {json.dumps(baseline)}. "
         "Do not commit, push, or create a PR; Git writes belong to the sequence runner. "
-        "Return only a JSON object with exactly these fields: "
+        "Follow the implement skill's normal final summary format with the task ID and the headings "
+        "'### Changes' and '### Verification'. A JSON object with exactly these fields is also accepted: "
         '{"status":"completed","task_id":"TASK_ID","summary":"...","commit_type":"feat",'
         '"decisions":["..."],"follow_ups":["..."]}. '
-        "Replace TASK_ID with the requested ID; use empty arrays when appropriate."
+        "Replace TASK_ID with the requested ID; use empty arrays when appropriate. For a Markdown summary, "
+        f"the commit type is configured as {task.commit_type!r} in the manifest."
     )
 
 
@@ -344,10 +371,13 @@ def _fix_prompt(task: TaskSpec, base_head: str, baseline: list[str], findings: l
         f"Fix the scoped findings for task {task.task_id} from {task.backlog}. Follow skills/implement/SKILL.md. "
         f"Base HEAD is {base_head}; exclude pre-existing untracked paths: {json.dumps(baseline)}. "
         f"Findings to fix: {json.dumps(findings, ensure_ascii=False)}. Run the required checks from the skill. "
-        "Do not commit, push, or create a PR. Return only this JSON object with exactly these fields: "
+        "Do not commit, push, or create a PR. Follow the implement skill's normal final summary format with the "
+        "task ID and the headings '### Changes' and '### Verification'. A JSON object with exactly these fields "
+        "is also accepted: "
         '{"status":"completed","task_id":"TASK_ID","summary":"...","commit_type":"feat",'
         '"decisions":["..."],"follow_ups":["..."]}. Use the same task ID and choose commit_type '
-        "from feat, fix, refactor, docs, test, ci, chore, perf, build, or security."
+        "from feat, fix, refactor, docs, test, ci, chore, perf, build, or security. For a Markdown summary, "
+        f"the commit type is configured as {task.commit_type!r} in the manifest."
     )
 
 
@@ -420,7 +450,7 @@ def _run_junie(
                 os.chmod(output_path, 0o600)
             except OSError as permission_error:
                 raise WorkflowError("Unable to restrict Junie JSON output permissions.") from permission_error
-        return JunieInvocationResult(parse_junie_output(output_path), output_path)
+        return JunieInvocationResult(parse_junie_output(output_path, phase), output_path)
     except WorkflowError as error:
         if output_path.exists():
             try:
@@ -438,7 +468,9 @@ def _run_junie(
             shutil.rmtree(guard_dir, ignore_errors=True)
 
 
-def _agent_result_payload(invocation: dict[str, Any] | JunieInvocationResult) -> dict[str, Any]:
+def _agent_result_payload(
+    invocation: dict[str, Any] | str | JunieInvocationResult,
+) -> dict[str, Any] | str:
     return invocation.result if isinstance(invocation, JunieInvocationResult) else invocation
 
 

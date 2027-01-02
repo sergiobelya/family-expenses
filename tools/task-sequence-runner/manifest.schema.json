@@ -37,6 +37,10 @@
               "type": "string",
               "pattern": "^[A-Z][A-Z0-9]*-[0-9]+[a-z]?$"
             }
+          },
+          "commit_type": {
+            "type": "string",
+            "enum": ["feat", "fix", "refactor", "docs", "test", "ci", "chore", "perf", "build", "security"]
           }
         }
       }
