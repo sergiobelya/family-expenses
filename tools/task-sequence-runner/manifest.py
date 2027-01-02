@@ -11,6 +11,9 @@ TASK_ID_PATTERN = r"[A-Z][A-Z0-9]*-\d+[a-z]?"
 TASK_ID_RE = re.compile(rf"\b{TASK_ID_PATTERN}\b")
 TASK_ID_FULL_RE = re.compile(rf"^{TASK_ID_PATTERN}$")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+COMMIT_TYPES = frozenset(
+    {"feat", "fix", "refactor", "docs", "test", "ci", "chore", "perf", "build", "security"}
+)
 TASK_HEADER_RE = re.compile(
     rf"^\s*-\s+\[(?P<status>[ xX])\]\s+\*\*(?P<id>{TASK_ID_PATTERN})\s+[—–-]"
 )
@@ -33,6 +36,7 @@ class TaskSpec:
     slug: str
     depends_on: tuple[str, ...]
     completed: bool
+    commit_type: str = "feat"
 
     @property
     def branch_name(self) -> str:
@@ -94,15 +98,21 @@ def load_manifest(manifest_path: Path, repo_root: Path) -> TaskManifest:
         backlog_tasks[backlog] = parse_backlog(_resolve_backlog_path(backlog, resolved_root))
 
     for index, item in enumerate(payload["tasks"]):
-        if not isinstance(item, dict) or set(item) != {"id", "backlog", "slug", "depends_on"}:
+        required_fields = {"id", "backlog", "slug", "depends_on"}
+        if (
+            not isinstance(item, dict)
+            or not required_fields.issubset(item)
+            or set(item) - required_fields - {"commit_type"}
+        ):
             raise ManifestError(
-                f"Task at index {index} must contain exactly id, backlog, slug, and depends_on."
+                f"Task at index {index} must contain id, backlog, slug, and depends_on; only commit_type is optional."
             )
 
         task_id = item["id"]
         backlog = item["backlog"]
         slug = item["slug"]
         dependencies = item["depends_on"]
+        commit_type = item.get("commit_type", "feat")
         if not isinstance(task_id, str) or not TASK_ID_FULL_RE.fullmatch(task_id):
             raise ManifestError(f"Task at index {index} has an invalid task ID.")
         if task_id in task_ids:
@@ -120,6 +130,8 @@ def load_manifest(manifest_path: Path, repo_root: Path) -> TaskManifest:
             raise ManifestError(f"Task {task_id} dependencies must be an array of task IDs.")
         if len(set(dependencies)) != len(dependencies) or task_id in dependencies:
             raise ManifestError(f"Task {task_id} has duplicate or self dependencies.")
+        if not isinstance(commit_type, str) or commit_type not in COMMIT_TYPES:
+            raise ManifestError(f"Task {task_id} has an unsupported commit type.")
 
         if backlog not in backlog_tasks:
             backlog_tasks[backlog] = parse_backlog(backlog_path)
@@ -131,7 +143,7 @@ def load_manifest(manifest_path: Path, repo_root: Path) -> TaskManifest:
                 f"Task {task_id} dependencies do not match the backlog entry in {backlog}."
             )
 
-        task_spec = TaskSpec(task_id, backlog, slug, tuple(dependencies), entry.completed)
+        task_spec = TaskSpec(task_id, backlog, slug, tuple(dependencies), entry.completed, commit_type)
         if task_spec.branch_name in branch_names:
             raise ManifestError(f"Duplicate generated branch name: {task_spec.branch_name}.")
         branch_names.add(task_spec.branch_name)

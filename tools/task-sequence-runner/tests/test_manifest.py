@@ -59,7 +59,23 @@ class ManifestTest(unittest.TestCase):
 
         self.assertEqual("task/tst-02-first-task", manifest.tasks[0].branch_name)
         self.assertEqual(("TST-01",), manifest.tasks[0].depends_on)
+        self.assertEqual("feat", manifest.tasks[0].commit_type)
         self.assertEqual(64, len(manifest.sha256))
+
+    def test_accepts_configured_commit_type(self) -> None:
+        self.write_manifest(
+            [{**self.task("TST-02", "first-task", ["TST-01"]), "commit_type": "fix"}]
+        )
+
+        manifest = load_manifest(self.manifest_path, self.root)
+
+        self.assertEqual("fix", manifest.tasks[0].commit_type)
+
+        self.write_manifest(
+            [{**self.task("TST-02", "first-task", ["TST-01"]), "commit_type": "unknown"}]
+        )
+        with self.assertRaisesRegex(ManifestError, "unsupported commit type"):
+            load_manifest(self.manifest_path, self.root)
 
     def test_accepts_manifest_order_for_pending_dependencies(self) -> None:
         self.write_manifest(

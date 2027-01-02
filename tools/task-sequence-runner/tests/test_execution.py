@@ -244,6 +244,52 @@ class ExecutionTest(unittest.TestCase):
         self.assertEqual("failed", saved["check_status"])
         self.assertEqual("verify_failed", saved["last_result"])
 
+    def test_implementation_markdown_summary_is_accepted_with_manifest_commit_type(self) -> None:
+        summary = (
+            "TST-01 is implemented with the requested changes.\n\n"
+            "### Changes\n"
+            "- Added the task behavior and regression coverage.\n\n"
+            "### Verification\n"
+            "- Runner tests passed.\n"
+        )
+        phases: list[str] = []
+
+        def fake_agent(
+            root: Path,
+            task: Any,
+            prompt: str,
+            phase: str,
+            attempt: int,
+            output_dir: Path,
+            timeout: int,
+        ) -> dict[str, Any] | str:
+            phases.append(phase)
+            return self._review_result([]) if phase == "review" else summary
+
+        result = execute_task_workflow(
+            self.root,
+            self.manifest,
+            self.checkpoint_file,
+            self.state,
+            agent_invoker=fake_agent,
+            verify_invoker=lambda root, timeout: 0,
+        )
+
+        self.assertEqual(["implement", "review"], phases)
+        self.assertEqual("review_passed", result["last_result"])
+        self.assertEqual("feat", result["commit_type"])
+
+    def test_incomplete_implementation_markdown_is_rejected(self) -> None:
+        with self.assertRaisesRegex(WorkflowError, "completed Markdown summary"):
+            execute_task_workflow(
+                self.root,
+                self.manifest,
+                self.checkpoint_file,
+                self.state,
+                agent_invoker=lambda *args: "TST-01 is done, but no verification section is present.",
+                verify_invoker=lambda root, timeout: 0,
+            )
+
     def test_junie_cli_result_wrapper_matches_confirmed_poc(self) -> None:
         result = self._implementation_result()
         output = self.root / "junie-result.json"
@@ -279,6 +325,32 @@ class ExecutionTest(unittest.TestCase):
         )
 
         self.assertEqual(result, parse_junie_output(output))
+
+    def test_junie_cli_implementation_result_accepts_skill_markdown_summary(self) -> None:
+        summary = (
+            "TST-01 is implemented.\n\n"
+            "### Changes\n"
+            "- Added the requested behavior.\n\n"
+            "### Verification\n"
+            "- Checks passed."
+        )
+        output = self.root / "junie-markdown-result.json"
+        output.write_text(
+            json.dumps(
+                {
+                    "sessionId": "session-test",
+                    "taskName": "Runner task",
+                    "result": summary,
+                    "changes": [],
+                    "llmUsage": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        self.assertEqual(summary, parse_junie_output(output, "implement"))
+        with self.assertRaisesRegex(WorkflowError, "not machine-readable JSON"):
+            parse_junie_output(output, "review")
 
     def test_fake_junie_cli_uses_confirmed_json_envelope_without_github_tokens(self) -> None:
         fake_cli = self.root / "fake-junie"
