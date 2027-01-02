@@ -16,7 +16,7 @@ Operational defaults; implemented values are configurable, while values for pend
 
 - Completed inbox records: 7 days. Telegram keeps undelivered updates for at most 24 hours (Bot API), so deduplication needs a window above that, not an archive.
 - Inbox claim lease: 300 seconds; the session advisory lock keeps a live handler from being reclaimed while it runs.
-- Quarantine metadata (AH-04a): 30 days. Quarantined payload (AH-04b only): 7 days, purged earlier than the metadata and cleared on replay or discard.
+- Quarantine metadata (AH-04a): 30 days. Quarantined payload (AH-04b only): 7 days, purged earlier than the metadata and cleared after successful replay or discard; deferred replay attempts keep it quarantined until retry or expiry.
 - Polling quiet-period threshold: 5 days without a received update. AH-02b implements it. Telegram may pick a random next `update_id` after at least 7 days of silence; the threshold leaves the 24-hour update-retention window and a safety margin.
 - One idempotent cleanup console command, run periodically by cron or the project's scheduler, purges completed inbox/receipt data and logs only counts; AH-04a extends it for quarantine metadata.
 
@@ -190,7 +190,7 @@ Start these tasks when any of the following occurs:
 Risks accepted until then, with a single sequential poller:
 
 - A crash between an effect and completion can repeat a user-visible message; saving an expense is already protected by `ExpenseSaveAttempt`.
-- An update recorded but not processed before a crash is re-requested only while Telegram still holds it (at most 24 hours); AH-02b preserves offsetless recovery but the inbox does not retain payload, so a longer outage can still lose it.
+- An update recorded but not processed before a crash is re-requested only while Telegram still holds it (at most 24 hours); AH-02b preserves offsetless recovery but ordinary inbox rows do not retain delivery payloads, so a longer outage can still lose an unprocessed update. AH-04b retains only quarantined payloads for seven days.
 - Concurrent updates for one chat need parallel processing, which a single sequential poller does not do.
 - An exception raised outside the handler-level catching (inbox, context resolution, database) stops the poller on the same update until it is fixed; AH-04a addresses this.
 
@@ -225,7 +225,7 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
     - An empty batch keeps recovery active. A crash after entering recovery, and a crash after a batch is recorded but before it is processed, both resume in recovery and re-receive unprocessed updates.
     - The checkpoint does not advance until the prefix is complete, and recovery exits only on a current-epoch receipt.
     - Gaps in `update_id`, out-of-order completion, restart, and cleanup that retains receipts above the checkpoint.
-  - Done: Added a singleton PostgreSQL polling checkpoint, epoch-scoped idempotent delivery receipts, contiguous-prefix advancement, and offsetless recovery for missing/corrupt state or five quiet days. The poller pauses with exponential backoff on persistence failures, and `app:telegram:retention:cleanup` prunes only completed rows covered by the checkpoint. Added PostgreSQL coverage for lower IDs, current-epoch duplicates, out-of-order completion, corruption recovery, and cleanup preservation. Until AH-04 quarantine handling is implemented, an unfinished receipt intentionally blocks checkpoint advancement; Telegram payloads are not retained, so an update unavailable after its 24-hour delivery window cannot be replayed.
+  - Done: Added a singleton PostgreSQL polling checkpoint, epoch-scoped idempotent delivery receipts, contiguous-prefix advancement, and offsetless recovery for missing/corrupt state or five quiet days. The poller pauses with exponential backoff on persistence failures, and `app:telegram:retention:cleanup` prunes only completed rows covered by the checkpoint. Added PostgreSQL coverage for lower IDs, current-epoch duplicates, out-of-order completion, corruption recovery, and cleanup preservation. AH-04a makes durable quarantine terminal for checkpoint progress; AH-04b adds replay of minimal quarantined payloads for seven days. Ordinary delivery payloads are still not retained, so a long outage can lose an unprocessed update after Telegram's 24-hour delivery window.
   - Depends on: AH-02a.
 
 - [x] **AH-03 — Serialize updates per private chat with fencing** · Priority: P2 · Estimate: 500–900 lines
@@ -271,13 +271,14 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
   - After a bounded number of attempts, atomically persist `update_id`, failure class, sanitized error, attempt count, and first/last failure times before advancing the checkpoint or acknowledging a webhook. Do not store the Telegram payload. If persistence fails, do not advance or acknowledge; once quarantine is durable, later updates must not be blocked.
   - Operational process: log each quarantine at error level with `update_id`, failure class, and attempt count only, and provide a console command that lists quarantined updates. Purge records after the quarantine retention in [Operational defaults](#operational-defaults) using the shared cleanup command. Without payload the user recovers by repeating the action.
   - Test attempt limits, durable-before-advance ordering for polling and webhook delivery, continuation, persistence failure, listing, retention cleanup, and payload-free logs.
-  - Done: Added bounded failure metadata and atomic quarantine after five processing attempts; webhook retries transient failures and acknowledges durable quarantine, while polling advances only after processed/duplicate/quarantined outcomes and backs off on no checkpoint progress. Added the quarantine listing command and separate seven-day processed/30-day quarantined cleanup, with PostgreSQL and unit coverage; update payloads remain unpersisted.
+  - Done: Added bounded failure metadata and atomic quarantine after five processing attempts; webhook retries transient failures and acknowledges durable quarantine, while polling advances only after processed/duplicate/quarantined outcomes and backs off on no checkpoint progress. Added the quarantine listing command and separate seven-day processed/30-day quarantined cleanup, with PostgreSQL and unit coverage. AH-04b adds an opt-in replay payload for the quarantine flow.
   - Depends on: AH-02a, AH-02b.
 
-- [ ] **AH-04b — Quarantine replay and discard (conditional)** · Priority: P3 · Estimate: 250–450 lines
+- [x] **AH-04b — Quarantine replay and discard (conditional)** · Priority: P3 · Estimate: 250–450 lines
   - Start only when one of these occurs: a quarantined update represents an action the user cannot simply repeat, or the same failure class quarantines updates in three or more incidents within 30 days and recovery after a fix is wanted. Otherwise leave it unscheduled and revisit it during the AH-14 readiness review.
   - Store a minimal replay payload with the shorter payload retention from [Operational defaults](#operational-defaults), restrict access to it, and never log update content. Provide console commands (no web surface) to replay and discard; both clear the payload.
   - Test replay, discard, payload retention cleanup, and access restrictions.
+  - Done: Added a minimal JSONB replay payload with seven-day expiry, console-only replay and discard commands, and cleanup that removes expired payloads without depending on checkpoint availability. Replay acquires the inbox advisory lock and routes through the normal processor; successful replay clears the payload, failed replay does not renew its expiry, and malformed scalar fields are omitted. Payload contents are omitted from metadata listings, output, and logs.
   - Depends on: AH-04a.
 
 - [ ] **AH-21 — Make the outbox relay safe for multiple publishers** · Priority: P2 before relay scale-out · Estimate: 300–550 lines

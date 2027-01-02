@@ -38,7 +38,7 @@ readonly class TelegramUpdateProcessor
             throw new InvalidArgumentException('Telegram update must have a positive update_id.');
         }
 
-        return $this->processClaimed($update->updateId, $update, null);
+        return $this->processClaimed($update->updateId, $update, $update->raw === [] ? null : $update->raw);
     }
 
     /** @param array<string, mixed> $payload */
@@ -52,24 +52,41 @@ readonly class TelegramUpdateProcessor
         return $this->processClaimed($updateId, null, $payload);
     }
 
-    /** @param array<string, mixed>|null $payload */
-    private function processClaimed(int $updateId, ?TelegramUpdate $update, ?array $payload): TelegramUpdateProcessingResult
+    public function replayQuarantined(int $updateId): ?TelegramUpdateProcessingResult
     {
-        $claimResult = $this->inboxStore->claim($updateId);
-        if ($claimResult->status === TelegramUpdateInboxClaimStatus::PROCESSED) {
-            return TelegramUpdateProcessingResult::DUPLICATE;
+        $replay = $this->inboxStore->claimQuarantinedForReplay($updateId);
+        if ($replay === null) {
+            return null;
         }
 
-        if ($claimResult->status === TelegramUpdateInboxClaimStatus::QUARANTINED) {
-            return TelegramUpdateProcessingResult::QUARANTINED;
-        }
+        return $this->processClaimed($updateId, null, $replay->payload, $replay->claim);
+    }
 
-        if ($claimResult->status === TelegramUpdateInboxClaimStatus::IN_PROGRESS) {
-            return TelegramUpdateProcessingResult::IN_PROGRESS;
-        }
+    /** @param array<string, mixed>|null $payload */
+    private function processClaimed(
+        int $updateId,
+        ?TelegramUpdate $update,
+        ?array $payload,
+        ?TelegramUpdateInboxClaim $preclaimed = null,
+    ): TelegramUpdateProcessingResult {
+        $claim = $preclaimed;
+        if ($claim === null) {
+            $claimResult = $this->inboxStore->claim($updateId);
+            if ($claimResult->status === TelegramUpdateInboxClaimStatus::PROCESSED) {
+                return TelegramUpdateProcessingResult::DUPLICATE;
+            }
 
-        $claim = $claimResult->claim
-            ?? throw new LogicException('A claimed Telegram update must include its claim token.');
+            if ($claimResult->status === TelegramUpdateInboxClaimStatus::QUARANTINED) {
+                return TelegramUpdateProcessingResult::QUARANTINED;
+            }
+
+            if ($claimResult->status === TelegramUpdateInboxClaimStatus::IN_PROGRESS) {
+                return TelegramUpdateProcessingResult::IN_PROGRESS;
+            }
+
+            $claim = $claimResult->claim
+                ?? throw new LogicException('A claimed Telegram update must include its claim token.');
+        }
 
         $fenceLease = null;
         $claimReleasedForRetry = false;
@@ -77,7 +94,7 @@ readonly class TelegramUpdateProcessor
             try {
                 $update ??= $this->parsePayload($payload ?? [], $updateId);
             } catch (Throwable) {
-                return $this->recordFailure($claim, TelegramUpdateFailureClass::MALFORMED_UPDATE);
+                return $this->recordFailure($claim, TelegramUpdateFailureClass::MALFORMED_UPDATE, $payload);
             }
 
             try {
@@ -113,7 +130,7 @@ readonly class TelegramUpdateProcessor
                     return TelegramUpdateProcessingResult::IN_PROGRESS;
                 }
 
-                return $this->recordFailure($claim, TelegramUpdateFailureClass::PROCESSING_ERROR);
+                return $this->recordFailure($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, $payload);
             }
 
             if (!$this->inboxStore->markProcessed($claim)) {
@@ -134,11 +151,18 @@ readonly class TelegramUpdateProcessor
         }
     }
 
+    /** @param array<string, mixed>|null $payload */
     private function recordFailure(
         TelegramUpdateInboxClaim $claim,
         TelegramUpdateFailureClass $failureClass,
+        ?array $payload,
     ): TelegramUpdateProcessingResult {
-        $failure = $this->inboxStore->recordFailure($claim, $failureClass, $this->maxAttempts);
+        $failure = $this->inboxStore->recordFailure(
+            $claim,
+            $failureClass,
+            $this->maxAttempts,
+            $payload === null ? null : $this->minimalReplayPayload($payload),
+        );
         if (!$failure->quarantined) {
             return TelegramUpdateProcessingResult::RETRYABLE_FAILURE;
         }
@@ -150,6 +174,89 @@ readonly class TelegramUpdateProcessor
         ]);
 
         return TelegramUpdateProcessingResult::QUARANTINED;
+    }
+
+    /** @param array<string, mixed> $payload
+     *  @return array<string, mixed>
+     */
+    private function minimalReplayPayload(array $payload): array
+    {
+        $minimal = array_intersect_key($payload, ['update_id' => true]);
+        foreach (['message', 'channel_post'] as $field) {
+            if (array_key_exists($field, $payload)) {
+                $message = $this->minimalMessage($payload[$field]);
+                if ($message !== null) {
+                    $minimal[$field] = $message;
+                }
+            }
+        }
+
+        if (array_key_exists('callback_query', $payload)) {
+            $callback = $this->retainKeys($payload['callback_query'], ['id', 'data', 'from', 'message']);
+            if (is_array($callback)) {
+                if (array_key_exists('from', $callback)) {
+                    $callback['from'] = $this->retainKeys(
+                        $callback['from'],
+                        ['id', 'username', 'first_name', 'last_name', 'language_code'],
+                    );
+                }
+                if (array_key_exists('message', $callback)) {
+                    $callback['message'] = $this->retainMessageForCallback($callback['message']);
+                }
+            }
+            if (is_array($callback)) {
+                $minimal['callback_query'] = $callback;
+            }
+        }
+
+        return $minimal;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function minimalMessage(mixed $message): ?array
+    {
+        $minimal = $this->retainKeys($message, ['message_id', 'text', 'chat', 'from']);
+        if (is_array($minimal)) {
+            if (array_key_exists('chat', $minimal)) {
+                $minimal['chat'] = $this->retainKeys($minimal['chat'], ['id', 'type']);
+            }
+            if (array_key_exists('from', $minimal)) {
+                $minimal['from'] = $this->retainKeys(
+                    $minimal['from'],
+                    ['id', 'username', 'first_name', 'last_name', 'language_code'],
+                );
+            }
+        }
+
+        return $minimal;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function retainMessageForCallback(mixed $message): ?array
+    {
+        $minimal = $this->retainKeys($message, ['message_id', 'chat']);
+        if (is_array($minimal) && array_key_exists('chat', $minimal)) {
+            $minimal['chat'] = $this->retainKeys($minimal['chat'], ['id', 'type']);
+        }
+
+        return $minimal;
+    }
+
+    /**
+     * @param list<string> $keys
+     * @return array<string, mixed>|null
+     */
+    private function retainKeys(mixed $value, array $keys): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+
+        return array_intersect_key($value, array_fill_keys($keys, true));
     }
 
     /** @param array<string, mixed> $payload */

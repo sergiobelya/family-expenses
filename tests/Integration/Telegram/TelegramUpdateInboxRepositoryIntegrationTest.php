@@ -9,6 +9,8 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
 use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
+use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointState;
+use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointStore;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore;
 use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
@@ -160,7 +162,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         self::assertSame(TelegramUpdateInboxClaimStatus::PROCESSED, $this->store->claim(987)->status);
     }
 
-    public function testFifthFailureQuarantinesUpdateAndMakesItVisibleWithoutPayload(): void
+    public function testFifthFailureQuarantinesUpdateAndListsMetadataWithoutPayloadAccess(): void
     {
         for ($attempt = 1; $attempt <= 5; $attempt++) {
             $claimResult = $this->store->claim(654);
@@ -184,11 +186,193 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         self::assertSame(5, $quarantined[0]->attemptCount);
         self::assertSame(TelegramUpdateFailureClass::PROCESSING_ERROR, $quarantined[0]->failureClass);
         self::assertSame(TelegramUpdateFailureClass::PROCESSING_ERROR->sanitizedError(), $quarantined[0]->sanitizedError);
+        self::assertArrayNotHasKey('replayPayload', get_object_vars($quarantined[0]));
         self::assertSame(5, (int) $this->connection->fetchOne(
             'SELECT failure_attempt_count FROM telegram_update_inbox WHERE update_id = 654',
         ));
-        self::assertFalse($this->connection->fetchOne(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = 'telegram_update_inbox' AND column_name = 'payload'",
+        self::assertNull($this->connection->fetchOne(
+            'SELECT replay_payload FROM telegram_update_inbox WHERE update_id = 654',
         ));
+    }
+
+    public function testQuarantinedUpdateRetainsAReplayPayload(): void
+    {
+        $payload = [
+            'update_id' => 741,
+            'message' => [
+                'message_id' => 9,
+                'chat' => ['id' => 111, 'type' => 'private'],
+                'from' => ['id' => 222],
+                'text' => '/start',
+            ],
+        ];
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $claim = $this->store->claim(741)->claim;
+            self::assertNotNull($claim);
+            $this->store->recordFailure($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5, $payload);
+            $this->store->release($claim);
+        }
+
+        $stored = $this->connection->fetchAssociative(
+            'SELECT replay_payload, replay_payload_expires_at FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => 741],
+        );
+
+        self::assertIsArray($stored);
+        self::assertEquals($payload, json_decode((string) $stored['replay_payload'], true));
+        self::assertNotNull($stored['replay_payload_expires_at']);
+
+        $replay = $this->store->claimQuarantinedForReplay(741);
+        self::assertNotNull($replay);
+        self::assertEquals($payload, $replay->payload);
+        self::assertTrue($this->store->markProcessed($replay->claim));
+        $this->store->release($replay->claim);
+        self::assertNull($this->connection->fetchOne(
+            'SELECT replay_payload FROM telegram_update_inbox WHERE update_id = 741',
+        ));
+        self::assertNull($this->connection->fetchOne(
+            'SELECT quarantined_at FROM telegram_update_inbox WHERE update_id = 741',
+        ));
+    }
+
+    public function testRetryableReplayKeepsPayloadQuarantinedForAnotherAttempt(): void
+    {
+        $payload = [
+            'update_id' => 743,
+            'message' => ['message_id' => 1, 'chat' => ['id' => 111, 'type' => 'private'], 'text' => '/start'],
+        ];
+        $this->quarantineWithPayload(743, $payload);
+        $this->connection->executeStatement(
+            "UPDATE telegram_update_inbox SET claim_token = '11111111-1111-4111-8111-111111111111', lease_expires_at = clock_timestamp() - INTERVAL '1 second' WHERE update_id = :update_id",
+            ['update_id' => 743],
+        );
+
+        $replay = $this->store->claimQuarantinedForReplay(743);
+        self::assertNotNull($replay);
+        self::assertEquals($payload, $replay->payload);
+        self::assertNull($this->store->claimQuarantinedForReplay(743));
+        self::assertFalse($this->store->discardQuarantinedPayload(743));
+        $this->store->releaseForRetry($replay->claim);
+
+        $stored = $this->connection->fetchAssociative(
+            'SELECT replay_payload, quarantined_at, claim_token FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => 743],
+        );
+        self::assertIsArray($stored);
+        self::assertEquals($payload, json_decode((string) $stored['replay_payload'], true));
+        self::assertNotNull($stored['quarantined_at']);
+        self::assertNull($stored['claim_token']);
+    }
+
+    public function testFailedReplayCanUpdateQuarantinePayload(): void
+    {
+        $payload = [
+            'update_id' => 744,
+            'message' => ['message_id' => 1, 'chat' => ['id' => 111, 'type' => 'private'], 'text' => '/start'],
+        ];
+        $this->quarantineWithPayload(744, $payload);
+        $this->connection->executeStatement(
+            "UPDATE telegram_update_inbox SET replay_payload_expires_at = clock_timestamp() + INTERVAL '1 day' WHERE update_id = :update_id",
+            ['update_id' => 744],
+        );
+        $originalExpiry = $this->connection->fetchOne(
+            'SELECT replay_payload_expires_at FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => 744],
+        );
+        $replay = $this->store->claimQuarantinedForReplay(744);
+        self::assertNotNull($replay);
+
+        $failure = $this->store->recordFailure(
+            $replay->claim,
+            TelegramUpdateFailureClass::PROCESSING_ERROR,
+            5,
+            $payload,
+        );
+        $this->store->release($replay->claim);
+
+        self::assertTrue($failure->quarantined);
+        self::assertSame(6, $failure->attemptCount);
+        self::assertSame(TelegramUpdateInboxClaimStatus::QUARANTINED, $this->store->claim(744)->status);
+        $stored = $this->connection->fetchAssociative(
+            'SELECT replay_payload, replay_payload_expires_at FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => 744],
+        );
+        self::assertIsArray($stored);
+        self::assertEquals($payload, json_decode((string) $stored['replay_payload'], true));
+        self::assertSame($originalExpiry, $stored['replay_payload_expires_at']);
+    }
+
+    public function testExpiredPayloadIsNotRestoredAfterFailedReplay(): void
+    {
+        $updateId = 745;
+        $payload = [
+            'update_id' => $updateId,
+            'message' => ['message_id' => 1, 'chat' => ['id' => 111, 'type' => 'private'], 'text' => '/start'],
+        ];
+        $this->quarantineWithPayload($updateId, $payload);
+
+        $replay = $this->store->claimQuarantinedForReplay($updateId);
+        self::assertNotNull($replay);
+
+        $this->connection->executeStatement(
+            "UPDATE telegram_update_inbox SET replay_payload_expires_at = clock_timestamp() - INTERVAL '1 second' WHERE update_id = :update_id",
+            ['update_id' => $updateId],
+        );
+        $cleanup = new DoctrineTelegramPollingCheckpointStore(
+            $this->connection,
+            new DoctrineTelegramPollingCheckpointState(),
+        );
+        $cleanupResult = $cleanup->purgeCompletedBefore(
+            new \DateTimeImmutable('-7 days'),
+            new \DateTimeImmutable('-30 days'),
+        );
+
+        self::assertSame(1, $cleanupResult->replayPayloadsDeleted);
+        $failure = $this->store->recordFailure(
+            $replay->claim,
+            TelegramUpdateFailureClass::PROCESSING_ERROR,
+            5,
+            $payload,
+        );
+        $this->store->release($replay->claim);
+
+        self::assertTrue($failure->quarantined);
+        $stored = $this->connection->fetchAssociative(
+            'SELECT replay_payload, replay_payload_expires_at, quarantined_at FROM telegram_update_inbox WHERE update_id = :update_id',
+            ['update_id' => $updateId],
+        );
+        self::assertIsArray($stored);
+        self::assertNull($stored['replay_payload']);
+        self::assertNull($stored['replay_payload_expires_at']);
+        self::assertNotNull($stored['quarantined_at']);
+    }
+
+    public function testDiscardClearsOnlyTheQuarantinedPayload(): void
+    {
+        $this->quarantineWithPayload(742, [
+            'update_id' => 742,
+            'message' => ['message_id' => 1, 'chat' => ['id' => 111, 'type' => 'private'], 'text' => '/start'],
+        ]);
+
+        self::assertTrue($this->store->discardQuarantinedPayload(742));
+        self::assertNull($this->connection->fetchOne(
+            'SELECT replay_payload FROM telegram_update_inbox WHERE update_id = 742',
+        ));
+        self::assertNotNull($this->connection->fetchOne(
+            'SELECT quarantined_at FROM telegram_update_inbox WHERE update_id = 742',
+        ));
+        self::assertSame(TelegramUpdateInboxClaimStatus::QUARANTINED, $this->store->claim(742)->status);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function quarantineWithPayload(int $updateId, array $payload): void
+    {
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $claim = $this->store->claim($updateId)->claim;
+            self::assertNotNull($claim);
+            $this->store->recordFailure($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5, $payload);
+            $this->store->release($claim);
+        }
     }
 }

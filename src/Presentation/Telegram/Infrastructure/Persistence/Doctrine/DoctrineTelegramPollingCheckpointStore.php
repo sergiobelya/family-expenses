@@ -230,9 +230,10 @@ SQL,
         DateTimeImmutable $completedBefore,
         DateTimeImmutable $quarantinedBefore,
     ): TelegramUpdateInboxCleanupResult {
+        $replayPayloadsDeleted = $this->deleteExpiredReplayPayloads($connection);
         $checkpoint = $this->checkpointState->lockValidForCleanup($connection);
         if ($checkpoint === null) {
-            return new TelegramUpdateInboxCleanupResult(0, 0, 0);
+            return new TelegramUpdateInboxCleanupResult(0, 0, 0, $replayPayloadsDeleted);
         }
         $receiptsDeleted = $this->deleteCompletedReceipts(
             $connection,
@@ -250,6 +251,19 @@ SQL,
             $processedRowsDeleted + $quarantinedRowsDeleted,
             $receiptsDeleted,
             $quarantinedRowsDeleted,
+            $replayPayloadsDeleted,
+        );
+    }
+
+    private function deleteExpiredReplayPayloads(Connection $connection): int
+    {
+        return (int) $connection->executeStatement(
+            <<<'SQL'
+UPDATE telegram_update_inbox
+SET replay_payload = NULL,
+    replay_payload_expires_at = NULL
+WHERE replay_payload_expires_at <= clock_timestamp()
+SQL,
         );
     }
 

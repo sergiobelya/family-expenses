@@ -20,6 +20,8 @@
         <field name="lastFailureAt" column="last_failure_at" type="datetime_immutable" nullable="true"/>
         <field name="claimToken" column="claim_token" type="guid" nullable="true"/>
         <field name="leaseExpiresAt" column="lease_expires_at" type="datetime_immutable" nullable="true"/>
+        <field name="replayPayload" column="replay_payload" type="json" column-definition="JSONB" nullable="true"/>
+        <field name="replayPayloadExpiresAt" column="replay_payload_expires_at" type="datetime_immutable" nullable="true"/>
     </entity>
 
 </doctrine-mapping>

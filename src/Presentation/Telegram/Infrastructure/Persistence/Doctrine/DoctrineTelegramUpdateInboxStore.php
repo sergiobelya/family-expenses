@@ -7,6 +7,7 @@ use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimResult;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
 use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxFailureResult;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxReplayClaim;
 use App\Presentation\Telegram\Inbox\TelegramQuarantinedUpdate;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use Doctrine\DBAL\Connection;
@@ -22,9 +23,10 @@ final readonly class DoctrineTelegramUpdateInboxStore implements TelegramUpdateI
     public function __construct(
         private Connection $connection,
         private int $leaseSeconds,
+        private int $replayPayloadRetentionDays = 7,
     ) {
-        if ($this->leaseSeconds < 1) {
-            throw new InvalidArgumentException('Telegram update inbox lease duration must be positive.');
+        if ($this->leaseSeconds < 1 || $this->replayPayloadRetentionDays < 1) {
+            throw new InvalidArgumentException('Telegram update inbox lease and payload retention must be positive.');
         }
     }
 
@@ -67,15 +69,18 @@ final readonly class DoctrineTelegramUpdateInboxStore implements TelegramUpdateI
     }
 
     #[\Override]
+    /** @param array<string, mixed>|null $replayPayload */
     public function recordFailure(
         TelegramUpdateInboxClaim $claim,
         TelegramUpdateFailureClass $failureClass,
         int $maxAttempts,
+        ?array $replayPayload = null,
     ): TelegramUpdateInboxFailureResult {
         if ($maxAttempts < 1) {
             throw new InvalidArgumentException('Telegram update failure attempt limit must be positive.');
         }
 
+        $encodedPayload = $replayPayload === null ? null : json_encode($replayPayload, JSON_THROW_ON_ERROR);
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
 UPDATE telegram_update_inbox
@@ -85,21 +90,38 @@ SET failure_attempt_count = failure_attempt_count + 1,
     first_failure_at = COALESCE(first_failure_at, clock_timestamp()),
     last_failure_at = clock_timestamp(),
     quarantined_at = CASE
-        WHEN failure_attempt_count + 1 >= :max_attempts THEN clock_timestamp()
+        WHEN failure_attempt_count + 1 >= :max_attempts OR replay_payload IS NOT NULL THEN clock_timestamp()
         ELSE NULL
+    END,
+    replay_payload = CASE
+        WHEN failure_attempt_count + 1 >= :max_attempts THEN CASE
+            WHEN replay_payload IS NOT NULL OR quarantined_at IS NULL THEN CAST(:replay_payload AS JSONB)
+            ELSE NULL
+        END
+        ELSE replay_payload
+    END,
+    replay_payload_expires_at = CASE
+        WHEN failure_attempt_count + 1 >= :max_attempts THEN CASE
+            WHEN replay_payload IS NOT NULL THEN replay_payload_expires_at
+            WHEN quarantined_at IS NULL AND CAST(:replay_payload AS JSONB) IS NOT NULL
+                THEN clock_timestamp() + make_interval(days => :payload_retention_days)
+            ELSE NULL
+        END
+        ELSE replay_payload_expires_at
     END,
     claim_token = NULL,
     lease_expires_at = NULL
 WHERE update_id = :update_id
   AND claim_token = :claim_token
   AND processed_at IS NULL
-  AND quarantined_at IS NULL
 RETURNING failure_attempt_count, quarantined_at
 SQL,
             [
                 'failure_class' => $failureClass->value,
                 'sanitized_error' => $failureClass->sanitizedError(),
                 'max_attempts' => $maxAttempts,
+                'replay_payload' => $encodedPayload,
+                'payload_retention_days' => $this->replayPayloadRetentionDays,
                 'update_id' => $claim->updateId,
                 'claim_token' => $claim->claimToken,
             ],
@@ -122,12 +144,14 @@ SQL,
             <<<'SQL'
 UPDATE telegram_update_inbox
 SET processed_at = clock_timestamp(),
+    quarantined_at = NULL,
+    replay_payload = NULL,
+    replay_payload_expires_at = NULL,
     claim_token = NULL,
     lease_expires_at = NULL
 WHERE update_id = :update_id
   AND claim_token = :claim_token
   AND processed_at IS NULL
-  AND quarantined_at IS NULL
 SQL,
             ['update_id' => $claim->updateId, 'claim_token' => $claim->claimToken],
         ) === 1;
@@ -169,6 +193,94 @@ SQL,
     }
 
     #[\Override]
+    public function claimQuarantinedForReplay(int $updateId): ?TelegramUpdateInboxReplayClaim
+    {
+        if ($updateId < 1) {
+            throw new InvalidArgumentException('Telegram update ID must be positive.');
+        }
+        if (!$this->tryAcquireUpdateLock($updateId)) {
+            return null;
+        }
+
+        $claimToken = Uuid::v4()->toRfc4122();
+        $keepLock = false;
+        try {
+            $row = $this->connection->fetchAssociative(
+                <<<'SQL'
+WITH replayable AS (
+    SELECT update_id, replay_payload
+    FROM telegram_update_inbox
+    WHERE update_id = :update_id
+      AND quarantined_at IS NOT NULL
+      AND replay_payload IS NOT NULL
+      AND replay_payload_expires_at > clock_timestamp()
+      AND jsonb_typeof(replay_payload) = 'object'
+      AND (claim_token IS NULL OR lease_expires_at <= clock_timestamp())
+    FOR UPDATE
+)
+UPDATE telegram_update_inbox AS inbox
+SET claim_token = :claim_token,
+    lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
+FROM replayable
+WHERE inbox.update_id = replayable.update_id
+RETURNING replayable.replay_payload
+SQL,
+                [
+                    'update_id' => $updateId,
+                    'claim_token' => $claimToken,
+                    'lease_seconds' => $this->leaseSeconds,
+                ],
+            );
+            if ($row === false) {
+                return null;
+            }
+
+            $payload = json_decode((string) $row['replay_payload'], true, flags: JSON_THROW_ON_ERROR);
+            if (!is_array($payload)) {
+                throw new LogicException('A Telegram replay payload must be a JSON object.');
+            }
+
+            $keepLock = true;
+
+            return new TelegramUpdateInboxReplayClaim(new TelegramUpdateInboxClaim($updateId, $claimToken), $payload);
+        } finally {
+            if (!$keepLock && $this->connection->isConnected()) {
+                $this->releaseUpdateLock($updateId);
+            }
+        }
+    }
+
+    #[\Override]
+    public function discardQuarantinedPayload(int $updateId): bool
+    {
+        if ($updateId < 1) {
+            throw new InvalidArgumentException('Telegram update ID must be positive.');
+        }
+        if (!$this->tryAcquireUpdateLock($updateId)) {
+            return false;
+        }
+
+        try {
+            return $this->connection->executeStatement(
+                <<<'SQL'
+UPDATE telegram_update_inbox
+SET replay_payload = NULL,
+    replay_payload_expires_at = NULL
+WHERE update_id = :update_id
+  AND quarantined_at IS NOT NULL
+  AND replay_payload IS NOT NULL
+  AND (claim_token IS NULL OR lease_expires_at <= clock_timestamp())
+SQL,
+                ['update_id' => $updateId],
+            ) === 1;
+        } finally {
+            if ($this->connection->isConnected()) {
+                $this->releaseUpdateLock($updateId);
+            }
+        }
+    }
+
+    #[\Override]
     public function release(TelegramUpdateInboxClaim $claim): void
     {
         $this->releaseUpdateLock($claim->updateId);
@@ -185,7 +297,6 @@ SET claim_token = NULL,
 WHERE update_id = :update_id
   AND claim_token = :claim_token
   AND processed_at IS NULL
-  AND quarantined_at IS NULL
 SQL,
             ['update_id' => $claim->updateId, 'claim_token' => $claim->claimToken],
         );

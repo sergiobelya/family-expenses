@@ -8,5 +8,6 @@ final readonly class TelegramUpdateInboxCleanupResult
         public int $inboxRowsDeleted,
         public int $receiptsDeleted,
         public int $quarantinedRowsDeleted,
+        public int $replayPayloadsDeleted = 0,
     ) {}
 }

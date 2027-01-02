@@ -42,12 +42,14 @@ final class TelegramRetentionCleanupCommand extends Command
             'inbox_rows_deleted' => $result->inboxRowsDeleted,
             'receipts_deleted' => $result->receiptsDeleted,
             'quarantined_rows_deleted' => $result->quarantinedRowsDeleted,
+            'replay_payloads_deleted' => $result->replayPayloadsDeleted,
         ];
         $this->logger->info('Telegram update retention cleanup completed', $context);
         $output->writeln(sprintf(
-            'Deleted %d completed inbox rows (%d quarantined) and %d receipts.',
+            'Deleted %d completed inbox rows (%d quarantined), %d replay payloads and %d receipts.',
             $result->inboxRowsDeleted,
             $result->quarantinedRowsDeleted,
+            $result->replayPayloadsDeleted,
             $result->receiptsDeleted,
         ));
 
