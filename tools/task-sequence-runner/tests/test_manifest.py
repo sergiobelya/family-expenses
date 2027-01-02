@@ -34,8 +34,15 @@ class ManifestTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def write_manifest(self, tasks: list[dict[str, object]]) -> None:
-        self.manifest_path.write_text(json.dumps({"version": 1, "tasks": tasks}), encoding="utf-8")
+    def write_manifest(
+        self,
+        tasks: list[dict[str, object]],
+        dependency_backlogs: list[str] | None = None,
+    ) -> None:
+        payload: dict[str, object] = {"version": 1, "tasks": tasks}
+        if dependency_backlogs is not None:
+            payload["dependency_backlogs"] = dependency_backlogs
+        self.manifest_path.write_text(json.dumps(payload), encoding="utf-8")
 
     def task(self, task_id: str, slug: str, dependencies: list[str]) -> dict[str, object]:
         return {
@@ -63,6 +70,33 @@ class ManifestTest(unittest.TestCase):
         )
 
         self.assertEqual(2, len(load_manifest(self.manifest_path, self.root).tasks))
+
+    def test_accepts_completed_dependency_from_explicit_backlog(self) -> None:
+        self.backlog.write_text(
+            "- [ ] **TST-02 — Dependent task**\n"
+            "  - Depends on: EXT-01.\n",
+            encoding="utf-8",
+        )
+        dependency_backlog = self.root / "docs" / "tasks" / "foundation.md"
+        dependency_backlog.write_text(
+            "- [x] **EXT-01 — Completed prerequisite**\n"
+            "  - Depends on: none.\n",
+            encoding="utf-8",
+        )
+        self.write_manifest(
+            [self.task("TST-02", "dependent-task", ["EXT-01"])],
+            ["docs/tasks/foundation.md"],
+        )
+
+        self.assertEqual(1, len(load_manifest(self.manifest_path, self.root).tasks))
+
+        dependency_backlog.write_text(
+            "- [ ] **EXT-01 — Pending prerequisite**\n"
+            "  - Depends on: none.\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ManifestError, "pending and missing"):
+            load_manifest(self.manifest_path, self.root)
 
     def test_expands_dependency_ranges_from_backlog(self) -> None:
         self.backlog.write_text(

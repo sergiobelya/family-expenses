@@ -66,17 +66,32 @@ def load_manifest(manifest_path: Path, repo_root: Path) -> TaskManifest:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ManifestError("The manifest cannot be read as valid UTF-8 JSON.") from error
 
-    if not isinstance(payload, dict) or set(payload) != {"version", "tasks"}:
-        raise ManifestError("The manifest must contain only 'version' and 'tasks'.")
+    if (
+        not isinstance(payload, dict)
+        or not {"version", "tasks"}.issubset(payload)
+        or set(payload) - {"version", "tasks", "dependency_backlogs"}
+    ):
+        raise ManifestError(
+            "The manifest must contain 'version' and 'tasks', and may contain 'dependency_backlogs'."
+        )
     if type(payload["version"]) is not int or payload["version"] != 1:
         raise ManifestError("Unsupported manifest version; expected integer version 1.")
     if not isinstance(payload["tasks"], list) or not payload["tasks"]:
         raise ManifestError("The manifest must contain a non-empty ordered 'tasks' array.")
+    dependency_backlogs = payload.get("dependency_backlogs", [])
+    if not isinstance(dependency_backlogs, list) or any(
+        not isinstance(backlog, str) for backlog in dependency_backlogs
+    ):
+        raise ManifestError("'dependency_backlogs' must be an array of backlog paths.")
+    if len(set(dependency_backlogs)) != len(dependency_backlogs):
+        raise ManifestError("'dependency_backlogs' must not contain duplicate paths.")
 
     task_specs: list[TaskSpec] = []
     task_ids: set[str] = set()
     branch_names: set[str] = set()
     backlog_tasks: dict[str, dict[str, BacklogTask]] = {}
+    for backlog in dependency_backlogs:
+        backlog_tasks[backlog] = parse_backlog(_resolve_backlog_path(backlog, resolved_root))
 
     for index, item in enumerate(payload["tasks"]):
         if not isinstance(item, dict) or set(item) != {"id", "backlog", "slug", "depends_on"}:
