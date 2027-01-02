@@ -23,4 +23,9 @@ final readonly class TelegramUpdateInboxClaimResult
     {
         return new self(TelegramUpdateInboxClaimStatus::PROCESSED, null);
     }
+
+    public static function quarantined(): self
+    {
+        return new self(TelegramUpdateInboxClaimStatus::QUARANTINED, null);
+    }
 }

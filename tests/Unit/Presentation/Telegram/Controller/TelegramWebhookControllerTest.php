@@ -16,7 +16,7 @@ class TelegramWebhookControllerTest extends TestCase
     public function testRejectsInvalidSecretToken(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->never())->method('process');
+        $processor->expects($this->never())->method('processPayload');
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'expected_secret');
 
         $response = $controller($this->createRequest('wrong_secret'));
@@ -27,7 +27,7 @@ class TelegramWebhookControllerTest extends TestCase
     public function testRejectsRequestWhenConfiguredSecretIsMissing(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->never())->method('process');
+        $processor->expects($this->never())->method('processPayload');
         $controller = new TelegramWebhookController($processor, new NullLogger(), null);
 
         $response = $controller($this->createRequest('my_secret'));
@@ -38,7 +38,7 @@ class TelegramWebhookControllerTest extends TestCase
     public function testRejectsRequestWhenConfiguredSecretIsEmpty(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->never())->method('process');
+        $processor->expects($this->never())->method('processPayload');
         $controller = new TelegramWebhookController($processor, new NullLogger(), '');
 
         $response = $controller($this->createRequest('my_secret'));
@@ -49,7 +49,7 @@ class TelegramWebhookControllerTest extends TestCase
     public function testRejectsRequestWithoutToken(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->never())->method('process');
+        $processor->expects($this->never())->method('processPayload');
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
 
         $response = $controller($this->createRequest(null));
@@ -60,7 +60,7 @@ class TelegramWebhookControllerTest extends TestCase
     public function testRejectsRequestWithEmptyToken(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->never())->method('process');
+        $processor->expects($this->never())->method('processPayload');
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
 
         $response = $controller($this->createRequest(''));
@@ -71,7 +71,7 @@ class TelegramWebhookControllerTest extends TestCase
     public function testDoesNotLogConfiguredOrReceivedSecret(): void
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects($this->never())->method('process');
+        $processor->expects($this->never())->method('processPayload');
 
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())
@@ -89,7 +89,7 @@ class TelegramWebhookControllerTest extends TestCase
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
         $processor->expects($this->once())
-            ->method('process')
+            ->method('processPayload')
             ->willReturn(TelegramUpdateProcessingResult::PROCESSED);
 
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
@@ -117,7 +117,7 @@ class TelegramWebhookControllerTest extends TestCase
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
         $processor->expects($this->once())
-            ->method('process')
+            ->method('processPayload')
             ->willReturn(TelegramUpdateProcessingResult::DUPLICATE);
 
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');
@@ -136,7 +136,7 @@ class TelegramWebhookControllerTest extends TestCase
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
         $processor->expects($this->once())
-            ->method('process')
+            ->method('processPayload')
             ->willReturn(TelegramUpdateProcessingResult::IN_PROGRESS);
 
         $controller = new TelegramWebhookController($processor, new NullLogger(), 'my_secret');

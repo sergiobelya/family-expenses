@@ -8,6 +8,7 @@ use App\Presentation\Telegram\Client\TelegramApiClientInterface;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
+use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore;
 use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
@@ -17,6 +18,7 @@ use App\Tests\Integration\PostgreSql\ConcurrentPostgreSqlOperations;
 use App\Tests\Integration\PostgreSql\PostgreSqlOperationContext;
 use App\Tests\Integration\PostgreSql\PostgreSqlIntegrationTestCase;
 use Doctrine\DBAL\Connection;
+use Psr\Log\NullLogger;
 use RuntimeException;
 
 final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlIntegrationTestCase
@@ -103,7 +105,7 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
         $this->store->release($recoveredClaim);
     }
 
-    public function testFailureAfterAnEffectLeavesTheUpdateRetryableAfterLeaseExpiry(): void
+    public function testFailureAfterAnEffectLeavesTheUpdateRetryable(): void
     {
         $update = TelegramUpdate::fromArray([
             'update_id' => 987,
@@ -128,19 +130,14 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
             $this->store,
             $this->createMock(TelegramApiClientInterface::class),
             new InMemoryTelegramChatFenceCoordinator(),
+            new NullLogger(),
+            5,
         );
 
-        try {
-            $failedProcessor->process($update);
-            self::fail('The simulated failure should propagate.');
-        } catch (RuntimeException $exception) {
-            self::assertSame('Failure after the effect.', $exception->getMessage());
-        }
-
-        self::assertSame(TelegramUpdateInboxClaimStatus::IN_PROGRESS, $this->store->claim(987)->status);
-        $this->connection->executeStatement(
-            "UPDATE telegram_update_inbox SET lease_expires_at = clock_timestamp() - INTERVAL '1 second' WHERE update_id = 987",
-        );
+        self::assertSame(TelegramUpdateProcessingResult::RETRYABLE_FAILURE, $failedProcessor->process($update));
+        self::assertSame(1, (int) $this->connection->fetchOne(
+            'SELECT failure_attempt_count FROM telegram_update_inbox WHERE update_id = 987',
+        ));
 
         $retryRouter = $this->createMock(TelegramUpdateRouter::class);
         $retryRouter->expects(self::once())
@@ -154,10 +151,44 @@ final class TelegramUpdateInboxRepositoryIntegrationTest extends PostgreSqlInteg
             $this->store,
             $this->createMock(TelegramApiClientInterface::class),
             new InMemoryTelegramChatFenceCoordinator(),
+            new NullLogger(),
+            5,
         );
 
         self::assertSame(TelegramUpdateProcessingResult::PROCESSED, $retryProcessor->process($update));
         self::assertSame(2, $effectCount);
         self::assertSame(TelegramUpdateInboxClaimStatus::PROCESSED, $this->store->claim(987)->status);
+    }
+
+    public function testFifthFailureQuarantinesUpdateAndMakesItVisibleWithoutPayload(): void
+    {
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $claimResult = $this->store->claim(654);
+            self::assertSame(TelegramUpdateInboxClaimStatus::CLAIMED, $claimResult->status);
+            self::assertNotNull($claimResult->claim);
+
+            $failure = $this->store->recordFailure(
+                $claimResult->claim,
+                TelegramUpdateFailureClass::PROCESSING_ERROR,
+                5,
+            );
+            self::assertSame($attempt, $failure->attemptCount);
+            self::assertSame($attempt === 5, $failure->quarantined);
+            $this->store->release($claimResult->claim);
+        }
+
+        self::assertSame(TelegramUpdateInboxClaimStatus::QUARANTINED, $this->store->claim(654)->status);
+        $quarantined = $this->store->findQuarantined(50);
+        self::assertCount(1, $quarantined);
+        self::assertSame(654, $quarantined[0]->updateId);
+        self::assertSame(5, $quarantined[0]->attemptCount);
+        self::assertSame(TelegramUpdateFailureClass::PROCESSING_ERROR, $quarantined[0]->failureClass);
+        self::assertSame(TelegramUpdateFailureClass::PROCESSING_ERROR->sanitizedError(), $quarantined[0]->sanitizedError);
+        self::assertSame(5, (int) $this->connection->fetchOne(
+            'SELECT failure_attempt_count FROM telegram_update_inbox WHERE update_id = 654',
+        ));
+        self::assertFalse($this->connection->fetchOne(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'telegram_update_inbox' AND column_name = 'payload'",
+        ));
     }
 }

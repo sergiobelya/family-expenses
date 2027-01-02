@@ -11,6 +11,8 @@ parameters:
     app.messenger.interactive_retry_after_maximum_milliseconds: 300000
     app.telegram.update_inbox.lease_seconds: 300
     app.telegram.update_inbox.retention_days: 7
+    app.telegram.update_inbox.quarantine_retention_days: 30
+    app.telegram.update_inbox.max_attempts: 5
     app.telegram.update_handler.deadline_seconds: 240
     app.telegram.update_fence.meta_ttl_seconds: 600
     app.telegram.polling.quiet_period_seconds: 432000
@@ -151,15 +153,23 @@ services:
         arguments:
             $leaseSeconds: '%app.telegram.update_inbox.lease_seconds%'
 
+    App\Presentation\Telegram\TelegramUpdateProcessor:
+        arguments:
+            $maxAttempts: '%app.telegram.update_inbox.max_attempts%'
+
     App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointStore: ~
 
     App\Presentation\Telegram\Console\PollTelegramUpdatesCommand:
         arguments:
             $quietPeriodSeconds: '%app.telegram.polling.quiet_period_seconds%'
 
+    App\Presentation\Telegram\Console\Sleeper\SleeperInterface:
+        alias: App\Presentation\Telegram\Console\Sleeper\NativeSleeper
+
     App\Presentation\Telegram\Console\TelegramRetentionCleanupCommand:
         arguments:
             $retentionDays: '%app.telegram.update_inbox.retention_days%'
+            $quarantineRetentionDays: '%app.telegram.update_inbox.quarantine_retention_days%'
 
 
     App\Reporting\Application\Settings\ExpenseReportFamilySettingsProviderInterface:

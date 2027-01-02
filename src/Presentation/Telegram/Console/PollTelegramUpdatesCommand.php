@@ -3,18 +3,20 @@
 namespace App\Presentation\Telegram\Console;
 
 use App\Presentation\Telegram\Client\TelegramApiClientInterface;
-use App\Presentation\Telegram\DTO\TelegramUpdate;
+use App\Presentation\Telegram\Console\Sleeper\SleeperInterface;
 use App\Presentation\Telegram\Inbox\TelegramPollingCheckpoint;
 use App\Presentation\Telegram\Inbox\TelegramPollingCheckpointStoreInterface;
 use App\Presentation\Telegram\TelegramPollingUpdateResult;
 use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -26,6 +28,10 @@ final class PollTelegramUpdatesCommand extends Command
 {
     private const int LONG_POLL_TIMEOUT = 30;
     private const int STORAGE_RETRY_DELAY_SECONDS = 1;
+    private const int MAX_RETRY_DELAY_SECONDS = 30;
+
+    private int $storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+    private int $noProgressRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
 
     public function __construct(
         private TelegramApiClientInterface $telegramClient,
@@ -33,6 +39,7 @@ final class PollTelegramUpdatesCommand extends Command
         private TelegramPollingCheckpointStoreInterface $checkpointStore,
         private ClockInterface $clock,
         private LoggerInterface $logger,
+        private SleeperInterface $sleeper,
         private int $quietPeriodSeconds,
     ) {
         parent::__construct();
@@ -41,18 +48,37 @@ final class PollTelegramUpdatesCommand extends Command
     #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $output->writeln('Telegram long polling started. Press Ctrl+C to stop.');
-        $storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
-
-        while ($this->pollCycle($storageRetryDelay)) {
+        $maxCycles = filter_var($input->getOption('max-cycles'), FILTER_VALIDATE_INT);
+        if (!is_int($maxCycles) || $maxCycles < 0) {
+            throw new InvalidArgumentException('The maximum polling cycle count must be a non-negative integer.');
         }
 
-        return Command::FAILURE;
+        $output->writeln('Telegram long polling started. Press Ctrl+C to stop.');
+        $this->storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+        $this->noProgressRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+        $cycles = 0;
+
+        while (true) {
+            if (!$this->pollCycle()) {
+                return Command::FAILURE;
+            }
+
+            $cycles++;
+            if ($maxCycles > 0 && $cycles >= $maxCycles) {
+                return Command::SUCCESS;
+            }
+        }
     }
 
-    private function pollCycle(int &$storageRetryDelay): bool
+    #[\Override]
+    protected function configure(): void
     {
-        $checkpoint = $this->readCheckpoint($storageRetryDelay);
+        $this->addOption('max-cycles', null, InputOption::VALUE_REQUIRED, 'Stop after this many polling cycles; 0 means unlimited', '0');
+    }
+
+    private function pollCycle(): bool
+    {
+        $checkpoint = $this->readCheckpoint();
         if ($checkpoint === null) {
             return true;
         }
@@ -63,15 +89,16 @@ final class PollTelegramUpdatesCommand extends Command
             return true;
         }
         if ($updates === []) {
-            $storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+            $this->storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+            $this->noProgressRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
 
             return true;
         }
 
-        return $this->processBatch($updates, $offset, $storageRetryDelay);
+        return $this->processBatch($updates, $checkpoint);
     }
 
-    private function readCheckpoint(int &$storageRetryDelay): ?TelegramPollingCheckpoint
+    private function readCheckpoint(): ?TelegramPollingCheckpoint
     {
         try {
             $checkpoint = $this->checkpointStore->getForPolling($this->clock->now(), $this->quietPeriodSeconds);
@@ -82,7 +109,7 @@ final class PollTelegramUpdatesCommand extends Command
             $this->logger->error('Could not read or update the Telegram polling checkpoint; polling paused', [
                 'error' => $e->getMessage(),
             ]);
-            $this->pauseAfterStorageFailure($storageRetryDelay);
+            $this->pauseAfterStorageFailure();
 
             return null;
         }
@@ -98,41 +125,67 @@ final class PollTelegramUpdatesCommand extends Command
                 'offset' => $offset,
                 'error' => $e->getMessage(),
             ]);
-            sleep(1);
+            $this->sleeper->sleep(self::STORAGE_RETRY_DELAY_SECONDS);
 
             return null;
         }
     }
 
     /** @param list<array<string, mixed>> $updates */
-    private function processBatch(array $updates, ?int $offset, int &$storageRetryDelay): bool
-    {
+    private function processBatch(
+        array $updates,
+        TelegramPollingCheckpoint $checkpoint,
+    ): bool {
         $receivedAt = $this->clock->now();
+        $offset = $checkpoint->offset();
+        $checkpointReceiptSequence = $checkpoint->checkpointReceiptSequence;
         foreach ($updates as $data) {
-            $result = $this->processUpdate($data, $receivedAt, $offset);
+            $result = $this->processUpdate($data, $receivedAt, $offset, $checkpointReceiptSequence);
             if ($result === TelegramPollingUpdateResult::FAILED) {
                 return false;
             }
             if ($result === TelegramPollingUpdateResult::STORAGE_UNAVAILABLE) {
-                $this->pauseAfterStorageFailure($storageRetryDelay);
+                $this->pauseAfterStorageFailure();
 
                 return true;
             }
             if ($result === TelegramPollingUpdateResult::IN_PROGRESS) {
-                sleep(self::STORAGE_RETRY_DELAY_SECONDS);
+                $this->logger->warning('Telegram update is still claimed; polling paused without advancing its offset', [
+                    'update_id' => $data['update_id'] ?? null,
+                    'offset' => $offset,
+                ]);
+                $this->pauseAfterNoProgress();
+
+                return true;
+            }
+            if ($result === TelegramPollingUpdateResult::RETRYABLE_FAILURE) {
+                $this->sleeper->sleep(self::STORAGE_RETRY_DELAY_SECONDS);
+
+                return true;
+            }
+            if ($result === TelegramPollingUpdateResult::NO_PROGRESS) {
+                $this->logger->warning('Telegram polling checkpoint did not advance; polling paused', [
+                    'checkpoint_receipt_sequence' => $checkpointReceiptSequence,
+                ]);
+                $this->pauseAfterNoProgress();
 
                 return true;
             }
 
-            $storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+            $this->storageRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
+            $this->noProgressRetryDelay = self::STORAGE_RETRY_DELAY_SECONDS;
         }
 
         return true;
     }
 
     /** @param array<string, mixed> $data */
-    private function processUpdate(array $data, DateTimeImmutable $receivedAt, ?int $offset): TelegramPollingUpdateResult
-    {
+    private function processUpdate(
+        array $data,
+        DateTimeImmutable $receivedAt,
+        ?int $offset,
+        int &$checkpointReceiptSequence,
+    ): TelegramPollingUpdateResult {
         $updateId = $this->extractUpdateId($data, $offset);
         if ($updateId === null) {
             return TelegramPollingUpdateResult::FAILED;
@@ -141,23 +194,26 @@ final class PollTelegramUpdatesCommand extends Command
             return TelegramPollingUpdateResult::STORAGE_UNAVAILABLE;
         }
 
-        $update = $this->parseUpdate($data, $offset);
-        if ($update === null) {
-            return TelegramPollingUpdateResult::FAILED;
-        }
-
-        $result = $this->runProcessor($update, $offset);
-        if ($result === null) {
-            return TelegramPollingUpdateResult::FAILED;
+        $result = $this->runProcessor($data, $offset);
+        if ($result === TelegramPollingUpdateResult::STORAGE_UNAVAILABLE) {
+            return TelegramPollingUpdateResult::STORAGE_UNAVAILABLE;
         }
         if ($result === TelegramUpdateProcessingResult::IN_PROGRESS) {
             return TelegramPollingUpdateResult::IN_PROGRESS;
         }
-        if (!$this->advanceCheckpoint($update->updateId)) {
-            return TelegramPollingUpdateResult::STORAGE_UNAVAILABLE;
+        if ($result === TelegramUpdateProcessingResult::RETRYABLE_FAILURE) {
+            return TelegramPollingUpdateResult::RETRYABLE_FAILURE;
         }
 
-        return TelegramPollingUpdateResult::PROCESSED;
+        if (!in_array($result, [
+            TelegramUpdateProcessingResult::PROCESSED,
+            TelegramUpdateProcessingResult::DUPLICATE,
+            TelegramUpdateProcessingResult::QUARANTINED,
+        ], true)) {
+            return TelegramPollingUpdateResult::FAILED;
+        }
+
+        return $this->advanceCheckpoint($updateId, $checkpointReceiptSequence);
     }
 
     /** @param array<string, mixed> $data */
@@ -181,20 +237,6 @@ final class PollTelegramUpdatesCommand extends Command
         return null;
     }
 
-    /** @param array<string, mixed> $data */
-    private function parseUpdate(array $data, ?int $offset): ?TelegramUpdate
-    {
-        try {
-            return TelegramUpdate::fromArray($data);
-        } catch (Throwable $e) {
-            $this->logger->error('Failed to parse Telegram update; polling stopped without advancing its offset', [
-                'offset' => $offset,
-                'error' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
-    }
 
     private function recordDelivery(int $updateId, DateTimeImmutable $receivedAt): bool
     {
@@ -216,33 +258,43 @@ final class PollTelegramUpdatesCommand extends Command
         }
     }
 
-    private function runProcessor(TelegramUpdate $update, ?int $offset): ?TelegramUpdateProcessingResult
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function runProcessor(array $payload, ?int $offset): TelegramUpdateProcessingResult|TelegramPollingUpdateResult
     {
         try {
-            return $this->updateProcessor->process($update);
+            return $this->updateProcessor->processPayload($payload);
         } catch (Throwable $e) {
-            $this->logger->error('Failed to process Telegram update; polling stopped without advancing its offset', [
+            $this->logger->error('Could not durably process a Telegram update; polling paused without advancing its offset', [
                 'offset' => $offset,
                 'error' => $e->getMessage(),
             ]);
 
-            return null;
+            return TelegramPollingUpdateResult::STORAGE_UNAVAILABLE;
         }
     }
 
-    private function advanceCheckpoint(int $updateId): bool
+    private function advanceCheckpoint(int $updateId, int &$previousReceiptSequence): TelegramPollingUpdateResult
     {
         try {
-            $this->logRecovery($this->checkpointStore->advance());
+            $checkpoint = $this->checkpointStore->advance();
+            $this->logRecovery($checkpoint);
 
-            return true;
+            if ($checkpoint->checkpointReceiptSequence <= $previousReceiptSequence) {
+                return TelegramPollingUpdateResult::NO_PROGRESS;
+            }
+
+            $previousReceiptSequence = $checkpoint->checkpointReceiptSequence;
+
+            return TelegramPollingUpdateResult::PROCESSED;
         } catch (Throwable $e) {
             $this->logger->error('Could not advance the Telegram polling checkpoint; polling paused', [
                 'update_id' => $updateId,
                 'error' => $e->getMessage(),
             ]);
 
-            return false;
+            return TelegramPollingUpdateResult::STORAGE_UNAVAILABLE;
         }
     }
 
@@ -258,9 +310,15 @@ final class PollTelegramUpdatesCommand extends Command
         ]);
     }
 
-    private function pauseAfterStorageFailure(int &$retryDelay): void
+    private function pauseAfterStorageFailure(): void
     {
-        sleep($retryDelay);
-        $retryDelay = min($retryDelay * 2, 30);
+        $this->sleeper->sleep($this->storageRetryDelay);
+        $this->storageRetryDelay = min($this->storageRetryDelay * 2, self::MAX_RETRY_DELAY_SECONDS);
+    }
+
+    private function pauseAfterNoProgress(): void
+    {
+        $this->sleeper->sleep($this->noProgressRetryDelay);
+        $this->noProgressRetryDelay = min($this->noProgressRetryDelay * 2, self::MAX_RETRY_DELAY_SECONDS);
     }
 }

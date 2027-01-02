@@ -5,8 +5,14 @@ namespace App\Presentation\Telegram\Infrastructure\Persistence\Doctrine;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaim;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimResult;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimStatus;
+use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxFailureResult;
+use App\Presentation\Telegram\Inbox\TelegramQuarantinedUpdate;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -46,7 +52,11 @@ final readonly class DoctrineTelegramUpdateInboxStore implements TelegramUpdateI
                 throw new LogicException('A Telegram update claim could not be found after a failed claim attempt.');
             }
 
-            return $terminalState['processed_at'] !== null || $terminalState['quarantined_at'] !== null
+            if ($terminalState['quarantined_at'] !== null) {
+                return TelegramUpdateInboxClaimResult::quarantined();
+            }
+
+            return $terminalState['processed_at'] !== null
                 ? TelegramUpdateInboxClaimResult::processed()
                 : TelegramUpdateInboxClaimResult::inProgress();
         } finally {
@@ -54,6 +64,55 @@ final readonly class DoctrineTelegramUpdateInboxStore implements TelegramUpdateI
                 $this->releaseUpdateLock($updateId);
             }
         }
+    }
+
+    #[\Override]
+    public function recordFailure(
+        TelegramUpdateInboxClaim $claim,
+        TelegramUpdateFailureClass $failureClass,
+        int $maxAttempts,
+    ): TelegramUpdateInboxFailureResult {
+        if ($maxAttempts < 1) {
+            throw new InvalidArgumentException('Telegram update failure attempt limit must be positive.');
+        }
+
+        $row = $this->connection->fetchAssociative(
+            <<<'SQL'
+UPDATE telegram_update_inbox
+SET failure_attempt_count = failure_attempt_count + 1,
+    failure_class = :failure_class,
+    sanitized_error = :sanitized_error,
+    first_failure_at = COALESCE(first_failure_at, clock_timestamp()),
+    last_failure_at = clock_timestamp(),
+    quarantined_at = CASE
+        WHEN failure_attempt_count + 1 >= :max_attempts THEN clock_timestamp()
+        ELSE NULL
+    END,
+    claim_token = NULL,
+    lease_expires_at = NULL
+WHERE update_id = :update_id
+  AND claim_token = :claim_token
+  AND processed_at IS NULL
+  AND quarantined_at IS NULL
+RETURNING failure_attempt_count, quarantined_at
+SQL,
+            [
+                'failure_class' => $failureClass->value,
+                'sanitized_error' => $failureClass->sanitizedError(),
+                'max_attempts' => $maxAttempts,
+                'update_id' => $claim->updateId,
+                'claim_token' => $claim->claimToken,
+            ],
+        );
+
+        if ($row === false) {
+            throw new LogicException('A Telegram update failure could not be recorded for its current claim.');
+        }
+
+        return new TelegramUpdateInboxFailureResult(
+            (int) $row['failure_attempt_count'],
+            $row['quarantined_at'] !== null,
+        );
     }
 
     #[\Override]
@@ -72,6 +131,41 @@ WHERE update_id = :update_id
 SQL,
             ['update_id' => $claim->updateId, 'claim_token' => $claim->claimToken],
         ) === 1;
+    }
+
+    #[\Override]
+    public function findQuarantined(int $limit): array
+    {
+        if ($limit < 1 || $limit > 500) {
+            throw new InvalidArgumentException('Quarantined Telegram update list limit must be between 1 and 500.');
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+SELECT update_id, failure_attempt_count, failure_class, sanitized_error,
+       first_failure_at, last_failure_at, quarantined_at
+FROM telegram_update_inbox
+WHERE quarantined_at IS NOT NULL
+ORDER BY quarantined_at DESC, update_id DESC
+LIMIT :limit
+SQL,
+            ['limit' => $limit],
+            ['limit' => ParameterType::INTEGER],
+        );
+
+        return array_map(
+            fn(array $row): TelegramQuarantinedUpdate => new TelegramQuarantinedUpdate(
+                (int) $row['update_id'],
+                (int) $row['failure_attempt_count'],
+                is_string($row['failure_class']) ? TelegramUpdateFailureClass::tryFrom($row['failure_class']) : null,
+                is_string($row['sanitized_error']) ? $row['sanitized_error'] : null,
+                $this->dateTime($row['first_failure_at']),
+                $this->dateTime($row['last_failure_at']),
+                $this->dateTime($row['quarantined_at'])
+                    ?? throw new LogicException('A quarantined Telegram update must have a timestamp.'),
+            ),
+            $rows,
+        );
     }
 
     #[\Override]
@@ -139,6 +233,15 @@ SQL,
             'SELECT pg_advisory_unlock(hashtextextended(:lock_key, 0))',
             ['lock_key' => 'telegram-update-inbox:' . $updateId],
         );
+    }
+
+    private function dateTime(mixed $value): ?DateTimeImmutable
+    {
+        if ($value instanceof DateTimeImmutable) {
+            return $value;
+        }
+
+        return is_string($value) ? new DateTimeImmutable($value, new DateTimeZone('UTC')) : null;
     }
 
 }
