@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Presentation\Telegram\Console;
 
 use App\Presentation\Telegram\Console\PollTelegramUpdatesCommand;
+use App\Presentation\Telegram\Console\Sleeper\SleeperInterface;
 use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Inbox\TelegramPollingCheckpoint;
 use App\Presentation\Telegram\Inbox\TelegramPollingCheckpointStoreInterface;
@@ -29,11 +30,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $store->expects(self::once())->method('recordDelivery')->willReturn($checkpoint);
         $processor = $this->createMock(TelegramUpdateProcessor::class);
         $processor->expects(self::once())
-            ->method('process')
-            ->willThrowException(new RuntimeException('Stop after first polled update.'));
+            ->method('processPayload')
+            ->willReturn(TelegramUpdateProcessingResult::RETRYABLE_FAILURE);
         $command = $this->command($client, $store, $processor, $this->clock($this->date('2026-12-10 12:00:00')));
 
-        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '1']));
         self::assertSame([null], $client->requestedOffsets);
     }
 
@@ -49,18 +50,16 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $recovering = $this->recoveringCheckpoint(2);
         $normal = $this->normalCheckpoint(17, 1, $now);
         $store = $this->pollingStore([$recovering, $recovering, $recovering, $normal]);
-        $store->expects(self::exactly(2))->method('recordDelivery')->willReturn($recovering);
+        $store->expects(self::exactly(2))->method('recordDelivery')->willReturnOnConsecutiveCalls($recovering, $normal);
         $store->expects(self::once())->method('advance')->willReturn($normal);
-        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
-            if ($update->updateId === 90_002) {
-                throw new RuntimeException('Stop after checking the resumed offset.');
-            }
-
-            return TelegramUpdateProcessingResult::PROCESSED;
+        $processor = $this->processor(static function (array $payload): TelegramUpdateProcessingResult {
+            return (int) $payload['update_id'] === 90_002
+                ? TelegramUpdateProcessingResult::RETRYABLE_FAILURE
+                : TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = $this->command($client, $store, $processor, $this->clock($now));
 
-        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '4']));
         self::assertSame([null, null, null, 18], $client->requestedOffsets);
     }
 
@@ -74,18 +73,16 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $afterFirst = $this->normalCheckpoint(17, 1, $now);
         $afterSecond = $this->normalCheckpoint(18, 2, $now);
         $store = $this->pollingStore([$afterFirst, $afterSecond]);
-        $store->expects(self::exactly(2))->method('recordDelivery')->willReturn($afterFirst);
+        $store->expects(self::exactly(2))->method('recordDelivery')->willReturnOnConsecutiveCalls($afterFirst, $afterSecond);
         $store->expects(self::once())->method('advance')->willReturn($afterSecond);
-        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
-            if ($update->updateId === 19) {
-                throw new RuntimeException('Stop after checking the restart offset.');
-            }
-
-            return TelegramUpdateProcessingResult::PROCESSED;
+        $processor = $this->processor(static function (array $payload): TelegramUpdateProcessingResult {
+            return (int) $payload['update_id'] === 19
+                ? TelegramUpdateProcessingResult::RETRYABLE_FAILURE
+                : TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = $this->command($client, $store, $processor, $this->clock($now));
 
-        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '2']));
         self::assertSame([18, 19], $client->requestedOffsets);
     }
 
@@ -100,7 +97,7 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         ]);
         $firstProcessor = $this->createMock(TelegramUpdateProcessor::class);
         $firstProcessor->expects(self::once())
-            ->method('process')
+            ->method('processPayload')
             ->willReturnCallback(static function (): never {
                 throw new RuntimeException('Crash after recording but before processing.');
             });
@@ -110,10 +107,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             $repository,
             $this->clock($now),
             new NullLogger(),
+            $this->createMock(SleeperInterface::class),
             432_000,
         );
 
-        self::assertSame(Command::FAILURE, (new CommandTester($firstCommand))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($firstCommand))->execute(['--max-cycles' => '1']));
         self::assertSame([null], $firstClient->requestedOffsets);
 
         $retryClient = new FakeTelegramApiClient([
@@ -122,14 +120,12 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         ]);
         $normal17 = $this->normalCheckpoint(17, 1, $now);
         $retryStore = $this->pollingStore([$recovery, $normal17]);
-        $retryStore->expects(self::exactly(2))->method('recordDelivery')->willReturn($recovery);
+        $retryStore->expects(self::exactly(2))->method('recordDelivery')->willReturnOnConsecutiveCalls($recovery, $normal17);
         $retryStore->expects(self::once())->method('advance')->willReturn($normal17);
-        $retryProcessor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
-            if ($update->updateId === 18) {
-                throw new RuntimeException('Stop after the retried update was processed.');
-            }
-
-            return TelegramUpdateProcessingResult::DUPLICATE;
+        $retryProcessor = $this->processor(static function (array $payload): TelegramUpdateProcessingResult {
+            return (int) $payload['update_id'] === 18
+                ? TelegramUpdateProcessingResult::RETRYABLE_FAILURE
+                : TelegramUpdateProcessingResult::DUPLICATE;
         });
         $command = new PollTelegramUpdatesCommand(
             $retryClient,
@@ -137,10 +133,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             $retryStore,
             $this->clock($now),
             new NullLogger(),
+            $this->createMock(SleeperInterface::class),
             432_000,
         );
 
-        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '2']));
         self::assertSame([null, 18], $retryClient->requestedOffsets);
     }
 
@@ -154,18 +151,16 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $normal17 = $this->normalCheckpoint(17, 1, $now->modify('-5 days +1 second'));
         $normal18 = $this->normalCheckpoint(18, 2, $now);
         $store = $this->pollingStore([$normal17, $normal18]);
-        $store->expects(self::exactly(2))->method('recordDelivery')->willReturn($normal17);
+        $store->expects(self::exactly(2))->method('recordDelivery')->willReturnOnConsecutiveCalls($normal17, $normal18);
         $store->expects(self::once())->method('advance')->willReturn($normal18);
-        $processor = $this->processor(static function (TelegramUpdate $update): TelegramUpdateProcessingResult {
-            if ($update->updateId === 19) {
-                throw new RuntimeException('Stop after checking increasing identifiers.');
-            }
-
-            return TelegramUpdateProcessingResult::PROCESSED;
+        $processor = $this->processor(static function (array $payload): TelegramUpdateProcessingResult {
+            return (int) $payload['update_id'] === 19
+                ? TelegramUpdateProcessingResult::RETRYABLE_FAILURE
+                : TelegramUpdateProcessingResult::PROCESSED;
         });
         $command = $this->command($client, $store, $processor, $this->clock($now));
 
-        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '2']));
         self::assertSame([18, 19], $client->requestedOffsets);
     }
 
@@ -175,28 +170,70 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $client = new FakeTelegramApiClient([
             [['update_id' => 17]],
             [['update_id' => 17]],
+            [['update_id' => 17]],
+            [['update_id' => 17]],
+            [['update_id' => 17]],
+            [['update_id' => 17]],
+            [['update_id' => 17]],
+            [['update_id' => 17]],
             [['update_id' => 18]],
         ]);
         $results = [
+            TelegramUpdateProcessingResult::IN_PROGRESS,
+            TelegramUpdateProcessingResult::IN_PROGRESS,
+            TelegramUpdateProcessingResult::IN_PROGRESS,
+            TelegramUpdateProcessingResult::IN_PROGRESS,
+            TelegramUpdateProcessingResult::IN_PROGRESS,
+            TelegramUpdateProcessingResult::IN_PROGRESS,
             TelegramUpdateProcessingResult::IN_PROGRESS,
             TelegramUpdateProcessingResult::PROCESSED,
         ];
         $normal16 = $this->normalCheckpoint(16, 1, $now);
         $normal17 = $this->normalCheckpoint(17, 2, $now);
-        $store = $this->pollingStore([$normal16, $normal16, $normal17]);
-        $store->expects(self::exactly(3))->method('recordDelivery')->willReturn($normal16);
+        $store = $this->pollingStore([
+            $normal16,
+            $normal16,
+            $normal16,
+            $normal16,
+            $normal16,
+            $normal16,
+            $normal16,
+            $normal16,
+            $normal17,
+        ]);
+        $store->expects(self::exactly(9))
+            ->method('recordDelivery')
+            ->willReturnOnConsecutiveCalls(
+                $normal16,
+                $normal16,
+                $normal16,
+                $normal16,
+                $normal16,
+                $normal16,
+                $normal16,
+                $normal16,
+                $normal17,
+            );
         $store->expects(self::once())->method('advance')->willReturn($normal17);
-        $processor = $this->processor(static function (TelegramUpdate $update) use (&$results): TelegramUpdateProcessingResult {
-            if ($update->updateId === 18) {
-                throw new RuntimeException('Stop after confirming the retried offset.');
+        $processor = $this->processor(static function (array $payload) use (&$results): TelegramUpdateProcessingResult {
+            if ((int) $payload['update_id'] === 18) {
+                return TelegramUpdateProcessingResult::RETRYABLE_FAILURE;
             }
 
             return array_shift($results) ?? throw new RuntimeException('Unexpected repeated update.');
         });
-        $command = $this->command($client, $store, $processor, $this->clock($now));
+        $delays = [];
+        $sleeper = $this->createMock(SleeperInterface::class);
+        $sleeper->expects(self::exactly(8))
+            ->method('sleep')
+            ->willReturnCallback(static function (int $seconds) use (&$delays): void {
+                $delays[] = $seconds;
+            });
+        $command = $this->command($client, $store, $processor, $this->clock($now), $sleeper);
 
-        self::assertSame(Command::FAILURE, (new CommandTester($command))->execute([]));
-        self::assertSame([17, 17, 18], $client->requestedOffsets);
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '9']));
+        self::assertSame([17, 17, 17, 17, 17, 17, 17, 17, 18], $client->requestedOffsets);
+        self::assertSame([1, 2, 4, 8, 16, 30, 30, 1], $delays);
     }
 
     public function testCheckpointReadFailurePausesBeforeCallingTelegram(): void
@@ -217,9 +254,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         $store->expects(self::once())->method('recordDelivery')->willReturn($state);
         $client = new FakeTelegramApiClient([[['update_id' => 17]]]);
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects(self::once())->method('process')->willThrowException(new RuntimeException('Stop.'));
+        $processor->expects(self::once())
+            ->method('processPayload')
+            ->willReturn(TelegramUpdateProcessingResult::RETRYABLE_FAILURE);
 
-        self::assertSame(Command::FAILURE, (new CommandTester($this->command($client, $store, $processor, $this->clock($now))))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($this->command($client, $store, $processor, $this->clock($now))))->execute(['--max-cycles' => '2']));
         self::assertSame([null], $client->requestedOffsets);
     }
 
@@ -240,9 +279,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             });
         $client = new FakeTelegramApiClient([[['update_id' => 17]], [['update_id' => 17]]]);
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->expects(self::once())->method('process')->willThrowException(new RuntimeException('Stop.'));
+        $processor->expects(self::once())
+            ->method('processPayload')
+            ->willReturn(TelegramUpdateProcessingResult::RETRYABLE_FAILURE);
 
-        self::assertSame(Command::FAILURE, (new CommandTester($this->command($client, $store, $processor, $this->clock($now))))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($this->command($client, $store, $processor, $this->clock($now))))->execute(['--max-cycles' => '2']));
         self::assertSame([null, null], $client->requestedOffsets);
     }
 
@@ -269,16 +310,42 @@ final class PollTelegramUpdatesCommandTest extends TestCase
             [['update_id' => 18]],
         ]);
         $results = [TelegramUpdateProcessingResult::PROCESSED, TelegramUpdateProcessingResult::DUPLICATE];
-        $processor = $this->processor(static function (TelegramUpdate $update) use (&$results): TelegramUpdateProcessingResult {
-            if ($update->updateId === 18) {
-                throw new RuntimeException('Stop.');
+        $processor = $this->processor(static function (array $payload) use (&$results): TelegramUpdateProcessingResult {
+            if ((int) $payload['update_id'] === 18) {
+                return TelegramUpdateProcessingResult::RETRYABLE_FAILURE;
             }
 
             return array_shift($results) ?? throw new RuntimeException('Unexpected repeated update.');
         });
 
-        self::assertSame(Command::FAILURE, (new CommandTester($this->command($client, $store, $processor, $this->clock($now))))->execute([]));
+        self::assertSame(Command::SUCCESS, (new CommandTester($this->command($client, $store, $processor, $this->clock($now))))->execute(['--max-cycles' => '3']));
         self::assertSame([null, null, 18], $client->requestedOffsets);
+    }
+
+    public function testNoCheckpointProgressKeepsTheSameOffsetAndBacksOff(): void
+    {
+        $now = $this->date('2026-12-10 12:00:00');
+        $checkpoint = $this->normalCheckpoint(16, 5, $now);
+        $client = new FakeTelegramApiClient([
+            [['update_id' => 17]],
+            [['update_id' => 17]],
+        ]);
+        $store = $this->pollingStore([$checkpoint, $checkpoint]);
+        $store->expects(self::exactly(2))->method('recordDelivery')->willReturn($checkpoint);
+        $store->expects(self::exactly(2))->method('advance')->willReturn($checkpoint);
+        $processor = $this->processor(static fn(array $payload): TelegramUpdateProcessingResult => TelegramUpdateProcessingResult::PROCESSED);
+        $delays = [];
+        $sleeper = $this->createMock(SleeperInterface::class);
+        $sleeper->expects(self::exactly(2))
+            ->method('sleep')
+            ->willReturnCallback(static function (int $seconds) use (&$delays): void {
+                $delays[] = $seconds;
+            });
+        $command = $this->command($client, $store, $processor, $this->clock($now), $sleeper);
+
+        self::assertSame(Command::SUCCESS, (new CommandTester($command))->execute(['--max-cycles' => '2']));
+        self::assertSame([17, 17], $client->requestedOffsets);
+        self::assertSame([1, 2], $delays);
     }
 
     private function command(
@@ -286,8 +353,17 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         TelegramPollingCheckpointStoreInterface $store,
         TelegramUpdateProcessor $processor,
         ClockInterface $clock,
+        ?SleeperInterface $sleeper = null,
     ): PollTelegramUpdatesCommand {
-        return new PollTelegramUpdatesCommand($client, $processor, $store, $clock, new NullLogger(), 432_000);
+        return new PollTelegramUpdatesCommand(
+            $client,
+            $processor,
+            $store,
+            $clock,
+            new NullLogger(),
+            $sleeper ?? $this->createMock(SleeperInterface::class),
+            432_000,
+        );
     }
 
     /** @param list<TelegramPollingCheckpoint> $checkpoints */
@@ -301,11 +377,11 @@ final class PollTelegramUpdatesCommandTest extends TestCase
         return $store;
     }
 
-    /** @param callable(TelegramUpdate): TelegramUpdateProcessingResult $process */
+    /** @param callable(array<string, mixed>): TelegramUpdateProcessingResult $process */
     private function processor(callable $process): TelegramUpdateProcessor
     {
         $processor = $this->createMock(TelegramUpdateProcessor::class);
-        $processor->method('process')->willReturnCallback($process);
+        $processor->method('processPayload')->willReturnCallback($process);
 
         return $processor;
     }

@@ -2,7 +2,6 @@
 
 namespace App\Presentation\Telegram\Controller;
 
-use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\TelegramUpdateProcessor;
 use App\Presentation\Telegram\TelegramUpdateProcessingResult;
 use Psr\Log\LoggerInterface;
@@ -54,20 +53,26 @@ final readonly class TelegramWebhookController
         }
 
         try {
-            $result = $this->updateProcessor->process(TelegramUpdate::fromArray($data));
+            $result = $this->updateProcessor->processPayload($data);
         } catch (Throwable $e) {
             $this->logger->error('Error processing Telegram update', [
                 'update_id' => $updateId,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception_class' => $e::class,
             ]);
 
-            return new JsonResponse(['error' => 'Update processing failed'], Response::HTTP_INTERNAL_SERVER_ERROR);
+            return new JsonResponse(
+                ['error' => 'Update processing temporarily unavailable'],
+                Response::HTTP_SERVICE_UNAVAILABLE,
+                ['Retry-After' => '1'],
+            );
         }
 
-        if ($result === TelegramUpdateProcessingResult::IN_PROGRESS) {
+        if (
+            $result === TelegramUpdateProcessingResult::IN_PROGRESS
+            || $result === TelegramUpdateProcessingResult::RETRYABLE_FAILURE
+        ) {
             return new JsonResponse(
-                ['error' => 'Update is still being processed'],
+                ['error' => 'Update is being retried'],
                 Response::HTTP_SERVICE_UNAVAILABLE,
                 ['Retry-After' => '1'],
             );

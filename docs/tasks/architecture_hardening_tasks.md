@@ -267,10 +267,11 @@ Tasks for durable inbox processing, chat-level serialization, idempotent effects
   - Enablement gate shared with AH-03: webhook delivery and parallel processing require both, plus AH-03b if triggered.
   - Done: Added deterministic update-purpose execution keys for non-idempotent family, invitation, settings, identity, expense-save, report-draft, rate-resolution, and export effects. Documented natural-key/revision protections for other commands, transactional outbox/inbox behavior, asynchronous write preconditions, and at-least-once Telegram delivery. Added PostgreSQL redelivery tests for synchronous writes, a concurrent report-generation conflict test, and a concurrent exchange-rate natural-key upsert test.
 
-- [ ] **AH-04a — Minimal quarantine, operator visibility, and cleanup** · Priority: P3 · Estimate: 300–500 lines
+- [x] **AH-04a — Minimal quarantine, operator visibility, and cleanup** · Priority: P3 · Estimate: 300–500 lines
   - After a bounded number of attempts, atomically persist `update_id`, failure class, sanitized error, attempt count, and first/last failure times before advancing the checkpoint or acknowledging a webhook. Do not store the Telegram payload. If persistence fails, do not advance or acknowledge; once quarantine is durable, later updates must not be blocked.
   - Operational process: log each quarantine at error level with `update_id`, failure class, and attempt count only, and provide a console command that lists quarantined updates. Purge records after the quarantine retention in [Operational defaults](#operational-defaults) using the shared cleanup command. Without payload the user recovers by repeating the action.
   - Test attempt limits, durable-before-advance ordering for polling and webhook delivery, continuation, persistence failure, listing, retention cleanup, and payload-free logs.
+  - Done: Added bounded failure metadata and atomic quarantine after five processing attempts; webhook retries transient failures and acknowledges durable quarantine, while polling advances only after processed/duplicate/quarantined outcomes and backs off on no checkpoint progress. Added the quarantine listing command and separate seven-day processed/30-day quarantined cleanup, with PostgreSQL and unit coverage; update payloads remain unpersisted.
   - Depends on: AH-02a, AH-02b.
 
 - [ ] **AH-04b — Quarantine replay and discard (conditional)** · Priority: P3 · Estimate: 250–450 lines

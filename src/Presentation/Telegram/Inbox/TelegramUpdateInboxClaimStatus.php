@@ -7,4 +7,5 @@ enum TelegramUpdateInboxClaimStatus
     case CLAIMED;
     case IN_PROGRESS;
     case PROCESSED;
+    case QUARANTINED;
 }

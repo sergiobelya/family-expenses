@@ -23,18 +23,18 @@ final class TelegramRetentionCleanupCommandTest extends TestCase
         $store = $this->createMock(TelegramPollingCheckpointStoreInterface::class);
         $store->expects(self::once())
             ->method('purgeCompletedBefore')
-            ->with($now->modify('-7 days'))
-            ->willReturn(new TelegramUpdateInboxCleanupResult(3, 5));
+            ->with($now->modify('-7 days'), $now->modify('-30 days'))
+            ->willReturn(new TelegramUpdateInboxCleanupResult(5, 5, 2));
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('info')->with(
             'Telegram update retention cleanup completed',
-            ['inbox_rows_deleted' => 3, 'receipts_deleted' => 5],
+            ['inbox_rows_deleted' => 5, 'receipts_deleted' => 5, 'quarantined_rows_deleted' => 2],
         );
 
-        $command = new TelegramRetentionCleanupCommand($store, $clock, $logger, 7);
+        $command = new TelegramRetentionCleanupCommand($store, $clock, $logger, 7, 30);
         $tester = new CommandTester($command);
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
-        self::assertSame('Deleted 3 completed inbox rows and 5 receipts.', trim($tester->getDisplay()));
+        self::assertSame('Deleted 5 completed inbox rows (2 quarantined) and 5 receipts.', trim($tester->getDisplay()));
     }
 }

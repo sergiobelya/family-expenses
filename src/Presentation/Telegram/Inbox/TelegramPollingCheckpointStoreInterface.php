@@ -12,5 +12,8 @@ interface TelegramPollingCheckpointStoreInterface
 
     public function advance(): TelegramPollingCheckpoint;
 
-    public function purgeCompletedBefore(DateTimeImmutable $completedBefore): TelegramUpdateInboxCleanupResult;
+    public function purgeCompletedBefore(
+        DateTimeImmutable $completedBefore,
+        DateTimeImmutable $quarantinedBefore,
+    ): TelegramUpdateInboxCleanupResult;
 }

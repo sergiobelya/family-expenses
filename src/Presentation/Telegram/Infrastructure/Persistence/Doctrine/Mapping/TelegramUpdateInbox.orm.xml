@@ -13,6 +13,11 @@
         <field name="receivedAt" column="received_at" type="datetime_immutable"/>
         <field name="processedAt" column="processed_at" type="datetime_immutable" nullable="true"/>
         <field name="quarantinedAt" column="quarantined_at" type="datetime_immutable" nullable="true"/>
+        <field name="failureAttemptCount" column="failure_attempt_count" type="integer"/>
+        <field name="failureClass" column="failure_class" type="string" length="64" nullable="true"/>
+        <field name="sanitizedError" column="sanitized_error" type="string" length="500" nullable="true"/>
+        <field name="firstFailureAt" column="first_failure_at" type="datetime_immutable" nullable="true"/>
+        <field name="lastFailureAt" column="last_failure_at" type="datetime_immutable" nullable="true"/>
         <field name="claimToken" column="claim_token" type="guid" nullable="true"/>
         <field name="leaseExpiresAt" column="lease_expires_at" type="datetime_immutable" nullable="true"/>
     </entity>

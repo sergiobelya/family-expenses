@@ -22,8 +22,9 @@ final class TelegramRetentionCleanupCommand extends Command
         private ClockInterface $clock,
         private LoggerInterface $logger,
         private int $retentionDays,
+        private int $quarantineRetentionDays,
     ) {
-        if ($this->retentionDays < 1) {
+        if ($this->retentionDays < 1 || $this->quarantineRetentionDays < 1) {
             throw new InvalidArgumentException('Telegram update inbox retention must be positive.');
         }
 
@@ -33,16 +34,20 @@ final class TelegramRetentionCleanupCommand extends Command
     #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $completedBefore = $this->clock->now()->modify(sprintf('-%d days', $this->retentionDays));
-        $result = $this->checkpointStore->purgeCompletedBefore($completedBefore);
+        $now = $this->clock->now();
+        $completedBefore = $now->modify(sprintf('-%d days', $this->retentionDays));
+        $quarantinedBefore = $now->modify(sprintf('-%d days', $this->quarantineRetentionDays));
+        $result = $this->checkpointStore->purgeCompletedBefore($completedBefore, $quarantinedBefore);
         $context = [
             'inbox_rows_deleted' => $result->inboxRowsDeleted,
             'receipts_deleted' => $result->receiptsDeleted,
+            'quarantined_rows_deleted' => $result->quarantinedRowsDeleted,
         ];
         $this->logger->info('Telegram update retention cleanup completed', $context);
         $output->writeln(sprintf(
-            'Deleted %d completed inbox rows and %d receipts.',
+            'Deleted %d completed inbox rows (%d quarantined) and %d receipts.',
             $result->inboxRowsDeleted,
+            $result->quarantinedRowsDeleted,
             $result->receiptsDeleted,
         ));
 

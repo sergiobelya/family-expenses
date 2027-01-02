@@ -58,12 +58,15 @@ final readonly class DoctrineTelegramPollingCheckpointStore implements TelegramP
     }
 
     #[\Override]
-    public function purgeCompletedBefore(DateTimeImmutable $completedBefore): TelegramUpdateInboxCleanupResult
-    {
+    public function purgeCompletedBefore(
+        DateTimeImmutable $completedBefore,
+        DateTimeImmutable $quarantinedBefore,
+    ): TelegramUpdateInboxCleanupResult {
         return $this->connection->transactional(
             fn(Connection $connection): TelegramUpdateInboxCleanupResult => $this->purgeInTransaction(
                 $connection,
                 $completedBefore,
+                $quarantinedBefore,
             ),
         );
     }
@@ -222,22 +225,39 @@ SQL,
         );
     }
 
-    private function purgeInTransaction(Connection $connection, DateTimeImmutable $completedBefore): TelegramUpdateInboxCleanupResult
-    {
+    private function purgeInTransaction(
+        Connection $connection,
+        DateTimeImmutable $completedBefore,
+        DateTimeImmutable $quarantinedBefore,
+    ): TelegramUpdateInboxCleanupResult {
         $checkpoint = $this->checkpointState->lockValidForCleanup($connection);
         if ($checkpoint === null) {
-            return new TelegramUpdateInboxCleanupResult(0, 0);
+            return new TelegramUpdateInboxCleanupResult(0, 0, 0);
         }
-        $receiptsDeleted = $this->deleteCompletedReceipts($connection, $checkpoint, $completedBefore);
-        $inboxRowsDeleted = $this->deleteOrphanedCompletedInboxRows($connection, $completedBefore);
+        $receiptsDeleted = $this->deleteCompletedReceipts(
+            $connection,
+            $checkpoint,
+            $completedBefore,
+            $quarantinedBefore,
+        );
+        $quarantinedRowsDeleted = $this->deleteOrphanedQuarantinedInboxRows(
+            $connection,
+            $quarantinedBefore,
+        );
+        $processedRowsDeleted = $this->deleteOrphanedProcessedInboxRows($connection, $completedBefore);
 
-        return new TelegramUpdateInboxCleanupResult($inboxRowsDeleted, $receiptsDeleted);
+        return new TelegramUpdateInboxCleanupResult(
+            $processedRowsDeleted + $quarantinedRowsDeleted,
+            $receiptsDeleted,
+            $quarantinedRowsDeleted,
+        );
     }
 
     private function deleteCompletedReceipts(
         Connection $connection,
         TelegramPollingCheckpoint $checkpoint,
         DateTimeImmutable $completedBefore,
+        DateTimeImmutable $quarantinedBefore,
     ): int {
         return (int) $connection->executeStatement(
             <<<'SQL'
@@ -245,21 +265,26 @@ DELETE FROM telegram_update_delivery_receipts AS r
 USING telegram_update_inbox AS i
 WHERE i.update_id = r.update_id
   AND r.receipt_sequence <= :checkpoint_receipt_sequence
-  AND COALESCE(i.processed_at, i.quarantined_at) < :completed_before
+  AND (
+      (i.processed_at IS NOT NULL AND i.processed_at < :completed_before)
+      OR (i.quarantined_at IS NOT NULL AND i.quarantined_at < :quarantined_before)
+  )
 SQL,
             [
                 'checkpoint_receipt_sequence' => $checkpoint->checkpointReceiptSequence,
                 'completed_before' => $this->checkpointState->formatDateTime($completedBefore),
+                'quarantined_before' => $this->checkpointState->formatDateTime($quarantinedBefore),
             ],
         );
     }
 
-    private function deleteOrphanedCompletedInboxRows(Connection $connection, DateTimeImmutable $completedBefore): int
+    private function deleteOrphanedProcessedInboxRows(Connection $connection, DateTimeImmutable $completedBefore): int
     {
         return (int) $connection->executeStatement(
             <<<'SQL'
 DELETE FROM telegram_update_inbox AS i
-WHERE COALESCE(i.processed_at, i.quarantined_at) < :completed_before
+WHERE i.processed_at IS NOT NULL
+  AND i.processed_at < :completed_before
   AND NOT EXISTS (
       SELECT 1
       FROM telegram_update_delivery_receipts AS r
@@ -267,6 +292,25 @@ WHERE COALESCE(i.processed_at, i.quarantined_at) < :completed_before
   )
 SQL,
             ['completed_before' => $this->checkpointState->formatDateTime($completedBefore)],
+        );
+    }
+
+    private function deleteOrphanedQuarantinedInboxRows(
+        Connection $connection,
+        DateTimeImmutable $quarantinedBefore,
+    ): int {
+        return (int) $connection->executeStatement(
+            <<<'SQL'
+DELETE FROM telegram_update_inbox AS i
+WHERE i.quarantined_at IS NOT NULL
+  AND i.quarantined_at < :quarantined_before
+  AND NOT EXISTS (
+      SELECT 1
+      FROM telegram_update_delivery_receipts AS r
+      WHERE r.update_id = i.update_id
+  )
+SQL,
+            ['quarantined_before' => $this->checkpointState->formatDateTime($quarantinedBefore)],
         );
     }
 

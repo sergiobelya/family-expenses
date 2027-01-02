@@ -14,6 +14,15 @@ final class TelegramUpdateInbox
     private DateTimeImmutable $receivedAt;
     private ?DateTimeImmutable $processedAt = null;
     private ?DateTimeImmutable $quarantinedAt = null;
+    private int $failureAttemptCount = 0;
+    // @phpstan-ignore property.unusedType (Doctrine hydrates the DBAL-written failure metadata.)
+    private ?string $failureClass = null;
+    // @phpstan-ignore property.unusedType (Doctrine hydrates the DBAL-written failure metadata.)
+    private ?string $sanitizedError = null;
+    // @phpstan-ignore property.unusedType (Doctrine hydrates the DBAL-written failure metadata.)
+    private ?DateTimeImmutable $firstFailureAt = null;
+    // @phpstan-ignore property.unusedType (Doctrine hydrates the DBAL-written failure metadata.)
+    private ?DateTimeImmutable $lastFailureAt = null;
     private ?string $claimToken = null;
     private ?DateTimeImmutable $leaseExpiresAt = null;
 
@@ -50,6 +59,31 @@ final class TelegramUpdateInbox
     public function getQuarantinedAt(): ?DateTimeImmutable
     {
         return $this->quarantinedAt;
+    }
+
+    public function getFailureAttemptCount(): int
+    {
+        return $this->failureAttemptCount;
+    }
+
+    public function getFailureClass(): ?string
+    {
+        return $this->failureClass;
+    }
+
+    public function getSanitizedError(): ?string
+    {
+        return $this->sanitizedError;
+    }
+
+    public function getFirstFailureAt(): ?DateTimeImmutable
+    {
+        return $this->firstFailureAt;
+    }
+
+    public function getLastFailureAt(): ?DateTimeImmutable
+    {
+        return $this->lastFailureAt;
     }
 
     public function getClaimToken(): ?string

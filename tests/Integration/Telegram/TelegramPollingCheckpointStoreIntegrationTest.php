@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Telegram;
 
 use App\Presentation\Telegram\Inbox\TelegramPollingMode;
+use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointState;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramPollingCheckpointStore;
 use App\Presentation\Telegram\Infrastructure\Persistence\Doctrine\DoctrineTelegramUpdateInboxStore;
@@ -306,7 +307,7 @@ SQL,
         self::assertSame(17, $before->checkpointUpdateId);
         self::assertSame(1, $before->checkpointReceiptSequence);
 
-        $cleanup = $this->checkpointStore->purgeCompletedBefore($now->modify('+8 days'));
+        $cleanup = $this->checkpointStore->purgeCompletedBefore($now->modify('+8 days'), $now->modify('+8 days'));
         $after = $this->checkpointStore->getForPolling($now->modify('+1 second'), 432_000);
 
         self::assertSame(1, $cleanup->receiptsDeleted);
@@ -317,6 +318,40 @@ SQL,
         self::assertSame($before->lastReceivedAt?->getTimestamp(), $after->lastReceivedAt?->getTimestamp());
         self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM telegram_update_delivery_receipts'));
         self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM telegram_update_inbox'));
+    }
+
+    public function testQuarantineRetentionIsLongerThanCompletedInboxRetention(): void
+    {
+        $now = $this->date('2027-01-02 12:00:00');
+        $oldQuarantineAt = $now->modify('-31 days');
+        $recentQuarantineAt = $now->modify('-20 days');
+
+        $this->checkpointStore->recordDelivery(11, $now, 432_000);
+        $this->quarantineInboxUpdate(11);
+        $this->connection->executeStatement(
+            'UPDATE telegram_update_inbox SET quarantined_at = :quarantined_at WHERE update_id = 11',
+            ['quarantined_at' => $this->checkpointState()->formatDateTime($oldQuarantineAt)],
+        );
+        $this->checkpointStore->advance();
+        $this->checkpointStore->recordDelivery(12, $now, 432_000);
+        $this->quarantineInboxUpdate(12);
+        $this->connection->executeStatement(
+            'UPDATE telegram_update_inbox SET quarantined_at = :quarantined_at WHERE update_id = 12',
+            ['quarantined_at' => $this->checkpointState()->formatDateTime($recentQuarantineAt)],
+        );
+        $this->checkpointStore->advance();
+
+        $cleanup = $this->checkpointStore->purgeCompletedBefore(
+            $now->modify('-7 days'),
+            $now->modify('-30 days'),
+        );
+
+        self::assertSame(1, $cleanup->inboxRowsDeleted);
+        self::assertSame(1, $cleanup->quarantinedRowsDeleted);
+        self::assertSame(1, $cleanup->receiptsDeleted);
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM telegram_update_inbox'));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM telegram_update_delivery_receipts'));
+        self::assertSame(12, $this->checkpointStore->getForPolling($now, 432_000)->checkpointUpdateId);
     }
 
     private function completeDelivery(int $updateId, DateTimeImmutable $receivedAt): void
@@ -332,6 +367,24 @@ SQL,
         self::assertNotNull($claim);
         self::assertTrue($this->inboxStore->markProcessed($claim));
         $this->inboxStore->release($claim);
+    }
+
+    private function quarantineInboxUpdate(int $updateId): void
+    {
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $claim = $this->inboxStore->claim($updateId)->claim;
+            self::assertNotNull($claim);
+            $failure = $this->inboxStore->recordFailure($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5);
+            self::assertSame($attempt, $failure->attemptCount);
+            self::assertSame($attempt === 5, $failure->quarantined);
+            $this->inboxStore->release($claim);
+        }
+
+    }
+
+    private function checkpointState(): DoctrineTelegramPollingCheckpointState
+    {
+        return new DoctrineTelegramPollingCheckpointState();
     }
 
     private function date(string $value): DateTimeImmutable

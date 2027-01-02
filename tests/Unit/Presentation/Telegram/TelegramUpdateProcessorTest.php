@@ -7,6 +7,8 @@ use App\Presentation\Telegram\DTO\TelegramUpdate;
 use App\Presentation\Telegram\Flow\TelegramUpdateRouter;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaim;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxClaimResult;
+use App\Presentation\Telegram\Inbox\TelegramUpdateFailureClass;
+use App\Presentation\Telegram\Inbox\TelegramUpdateInboxFailureResult;
 use App\Presentation\Telegram\Inbox\TelegramUpdateInboxStoreInterface;
 use App\Presentation\Telegram\Inbox\TelegramChatFenceCoordinatorInterface;
 use App\Presentation\Telegram\Inbox\TelegramChatFenceLease;
@@ -18,6 +20,7 @@ use App\Tests\Fixtures\InMemoryTelegramChatFenceCoordinator;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class TelegramUpdateProcessorTest extends TestCase
 {
@@ -282,7 +285,7 @@ final class TelegramUpdateProcessorTest extends TestCase
         self::assertSame(TelegramUpdateProcessingResult::IN_PROGRESS, $processor->process($update));
     }
 
-    public function testReleasesClaimAfterAnUnhandledRoutingFailure(): void
+    public function testRecordsRetryableFailureAfterAnUnhandledRoutingFailure(): void
     {
         $update = TelegramUpdate::fromArray([
             'update_id' => 458,
@@ -308,12 +311,39 @@ final class TelegramUpdateProcessorTest extends TestCase
         $inboxStore->expects(self::never())->method('markProcessed');
         $inboxStore->expects(self::once())->method('release')->with($claim);
         $inboxStore->expects(self::never())->method('releaseForRetry');
+        $inboxStore->expects(self::once())
+            ->method('recordFailure')
+            ->with($claim, TelegramUpdateFailureClass::PROCESSING_ERROR, 5)
+            ->willReturn(new TelegramUpdateInboxFailureResult(1, false));
 
         $processor = $this->createProcessor($router, $inboxStore, $this->createMock(TelegramApiClientInterface::class));
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unhandled route failure.');
 
-        $processor->process($update);
+        self::assertSame(TelegramUpdateProcessingResult::RETRYABLE_FAILURE, $processor->process($update));
+    }
+
+    public function testQuarantinesMalformedPayloadAfterBoundedAttempts(): void
+    {
+        $claim = new TelegramUpdateInboxClaim(461, 'owner-token');
+        $router = $this->createMock(TelegramUpdateRouter::class);
+        $router->expects(self::never())->method('route');
+        $inboxStore = $this->createMock(TelegramUpdateInboxStoreInterface::class);
+        $inboxStore->expects(self::once())
+            ->method('claim')
+            ->with(461)
+            ->willReturn(TelegramUpdateInboxClaimResult::claimed($claim));
+        $inboxStore->expects(self::once())
+            ->method('recordFailure')
+            ->with($claim, TelegramUpdateFailureClass::MALFORMED_UPDATE, 5)
+            ->willReturn(new TelegramUpdateInboxFailureResult(5, true));
+        $inboxStore->expects(self::never())->method('markProcessed');
+        $inboxStore->expects(self::once())->method('release')->with($claim);
+
+        $processor = $this->createProcessor($router, $inboxStore, $this->createMock(TelegramApiClientInterface::class));
+
+        self::assertSame(TelegramUpdateProcessingResult::QUARANTINED, $processor->processPayload([
+            'update_id' => 461,
+            'message' => 'invalid-shape',
+        ]));
     }
 
     public function testRejectsUpdateWithoutPositiveId(): void
@@ -359,6 +389,8 @@ final class TelegramUpdateProcessorTest extends TestCase
             $inboxStore,
             $this->createMock(TelegramApiClientInterface::class),
             $coordinator,
+            new NullLogger(),
+            5,
         );
 
         self::assertSame(TelegramUpdateProcessingResult::IN_PROGRESS, $processor->process($update));
@@ -402,6 +434,8 @@ final class TelegramUpdateProcessorTest extends TestCase
             $inboxStore,
             $this->createMock(TelegramApiClientInterface::class),
             $coordinator,
+            new NullLogger(),
+            5,
         );
 
         self::assertSame(TelegramUpdateProcessingResult::IN_PROGRESS, $processor->process($update));
@@ -417,6 +451,8 @@ final class TelegramUpdateProcessorTest extends TestCase
             $inboxStore,
             $telegramClient,
             new InMemoryTelegramChatFenceCoordinator(),
+            new NullLogger(),
+            5,
         );
     }
 }

@@ -283,8 +283,9 @@ Insert the inbox marker in the same database transaction as consumer side effect
 - `id`, unique `update_id`, `received_at`
 - `claim_token` and `lease_expires_at` for AH-02a ownership
 - Nullable mutually exclusive `processed_at` and `quarantined_at`
+- `failure_attempt_count`, nullable `failure_class` and `sanitized_error`, nullable `first_failure_at` and `last_failure_at`
 
-The inbox is the durable deduplication and processing record; it does not retain update payloads. A polling delivery receipt references its inbox row, and its done state is derived from the row being processed or quarantined.
+The inbox is the durable deduplication and processing record; it does not retain update payloads. After five processing attempts, persist sanitized failure metadata and quarantine the update before acknowledging or advancing past it. Quarantined rows remain visible for 30 days; processed rows remain for seven days. A polling delivery receipt references its inbox row, and its done state is derived from the row being processed or quarantined.
 
 **TelegramPollingCheckpoint** (one singleton row)
 - `checkpoint_update_id` (nullable), `checkpoint_receipt_sequence`, `last_received_at`
@@ -302,7 +303,7 @@ Retain one row per private chat so token values are never reused; a session-leve
 - `receipt_sequence` (monotonic primary key), `epoch`, `update_id` (FK to inbox), `received_at`
 - Unique `(epoch, update_id)`
 
-Keep the checkpoint and last-received timestamp when pruning. The default completed inbox/receipt retention is seven days; delete only terminal inbox records whose receipts are at or below the checkpoint. Never purge receipts above the checkpoint, including completed later receipts blocked by an earlier unfinished update.
+Keep the checkpoint and last-received timestamp when pruning. The default processed inbox/receipt retention is seven days and quarantine retention is 30 days; delete only terminal inbox records whose receipts are at or below the checkpoint. Never purge receipts above the checkpoint, including completed later receipts blocked by an earlier unfinished update.
 
 **OutboxMessage**
 - `id`
