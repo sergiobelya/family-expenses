@@ -262,39 +262,131 @@ class GitStateTest(unittest.TestCase):
         state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)
         accepted_head = self._commit_backlog_change("Runner fix committed")
 
-        _, _, commits, worktree_paths, snapshot, confirmation_token = preview_current_head_adoption(
-            self.root,
-            self.manifest,
+        _, _, commits, worktree_paths, snapshot, confirmation_token, baseline_changes = (
+            preview_current_head_adoption(self.root, self.manifest)
         )
 
         self.assertEqual(accepted_head, commits[0]["sha"])
         self.assertEqual(accepted_head, snapshot.head)
         self.assertEqual(("Runner fix committed",), tuple(commit["subject"] for commit in commits))
         self.assertEqual((), worktree_paths)
+        self.assertEqual((), baseline_changes)
         self.assertEqual(initial_state, json.loads(state_file.read_text(encoding="utf-8")))
 
-        _, adopted_state, adopted_commits, adopted_paths, worktree_matches = adopt_current_head(
-            self.root,
-            self.manifest,
-            confirmation_token,
-        )
+        (
+            _,
+            adopted_state,
+            adopted_commits,
+            adopted_paths,
+            worktree_matches,
+            adopted_baseline_changes,
+        ) = adopt_current_head(self.root, self.manifest, confirmation_token)
 
         self.assertEqual(commits, adopted_commits)
         self.assertEqual((), adopted_paths)
+        self.assertEqual((), adopted_baseline_changes)
         self.assertTrue(worktree_matches)
         self.assertEqual(accepted_head, adopted_state["expected_head"])
         self.assertEqual("checkpoint_head_accepted", adopted_state["last_result"])
         self.assertEqual((state_file, adopted_state), validate_resume(self.root, self.manifest))
 
+    def test_head_adoption_accepts_changed_and_deleted_baseline_paths(self) -> None:
+        changed_baseline = self.root / "local-notes.txt"
+        deleted_baseline = self.root / "operator-data.json"
+        changed_baseline.write_text("original notes", encoding="utf-8")
+        deleted_baseline.write_text('{"state":"original"}', encoding="utf-8")
+        state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)
+        accepted_head = self._commit_backlog_change("Runner recovery committed")
+        changed_baseline.write_text("updated local notes", encoding="utf-8")
+        deleted_baseline.unlink()
+
+        (
+            _,
+            _,
+            commits,
+            worktree_paths,
+            snapshot,
+            confirmation_token,
+            baseline_changes,
+        ) = preview_current_head_adoption(self.root, self.manifest)
+
+        self.assertEqual(accepted_head, commits[0]["sha"])
+        self.assertEqual((), worktree_paths)
+        self.assertEqual(
+            ["local-notes.txt", "operator-data.json"],
+            [change["path"] for change in baseline_changes],
+        )
+        self.assertEqual(
+            ["modified", "deleted"],
+            [change["status"] for change in baseline_changes],
+        )
+        self.assertIsNone(baseline_changes[1]["current_sha256"])
+        self.assertEqual(initial_state, json.loads(state_file.read_text(encoding="utf-8")))
+
+        (
+            _,
+            adopted_state,
+            _,
+            adopted_paths,
+            worktree_matches,
+            adopted_baseline_changes,
+        ) = adopt_current_head(self.root, self.manifest, confirmation_token)
+
+        self.assertEqual((), adopted_paths)
+        self.assertTrue(worktree_matches)
+        self.assertEqual(baseline_changes, adopted_baseline_changes)
+        self.assertEqual(["local-notes.txt"], adopted_state["untracked_baseline"])
+        self.assertEqual(
+            snapshot.untracked_hashes["local-notes.txt"],
+            adopted_state["untracked_baseline_sha256"]["local-notes.txt"],
+        )
+        self.assertEqual(accepted_head, adopted_state["expected_head"])
+        self.assertEqual((state_file, adopted_state), validate_resume(self.root, self.manifest))
+        self.assertIn("?? local-notes.txt", self._git("status", "--short"))
+
+    def test_head_adoption_keeps_other_worktree_changes_for_separate_adoption(self) -> None:
+        baseline = self.root / "local-notes.txt"
+        baseline.write_text("original notes", encoding="utf-8")
+        state_file, _ = create_initial_checkpoint(self.root, self.manifest)
+        self._commit_backlog_change("Runner recovery committed")
+        baseline.write_text("updated notes", encoding="utf-8")
+        task_output = self.root / "task-output.txt"
+        task_output.write_text("separate task changes", encoding="utf-8")
+
+        _, _, _, _, _, confirmation_token, baseline_changes = preview_current_head_adoption(
+            self.root,
+            self.manifest,
+        )
+        self.assertEqual("modified", baseline_changes[0]["status"])
+
+        _, adopted_state, _, worktree_paths, worktree_matches, _ = adopt_current_head(
+            self.root,
+            self.manifest,
+            confirmation_token,
+        )
+
+        self.assertEqual(("task-output.txt",), worktree_paths)
+        self.assertFalse(worktree_matches)
+        with self.assertRaisesRegex(RunnerError, "working-tree state differs"):
+            validate_resume(self.root, self.manifest)
+
+        _, _, paths_to_adopt, _, state_confirmation = preview_current_state_adoption(self.root, self.manifest)
+        self.assertEqual(("task-output.txt",), paths_to_adopt)
+        _, adopted_state, _ = adopt_current_state(self.root, self.manifest, state_confirmation)
+        self.assertEqual((state_file, adopted_state), validate_resume(self.root, self.manifest))
+
     def test_head_adoption_confirmation_expires_when_worktree_changes(self) -> None:
+        baseline = self.root / "operator-notes.txt"
+        baseline.write_text("original notes", encoding="utf-8")
         state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)
         self._commit_backlog_change("Runner fix committed")
-        task_output = self.root / "task-output.txt"
-        task_output.write_text("first preview state", encoding="utf-8")
+        baseline.write_text("first preview state", encoding="utf-8")
 
-        _, _, _, worktree_paths, _, confirmation_token = preview_current_head_adoption(self.root, self.manifest)
-        self.assertEqual(("task-output.txt",), worktree_paths)
-        task_output.write_text("changed after preview", encoding="utf-8")
+        _, _, _, worktree_paths, _, confirmation_token, _ = preview_current_head_adoption(
+            self.root, self.manifest
+        )
+        self.assertEqual((), worktree_paths)
+        baseline.write_text("changed after preview", encoding="utf-8")
 
         with self.assertRaisesRegex(RunnerError, "working tree changed after the adoption preview"):
             adopt_current_head(self.root, self.manifest, confirmation_token)
@@ -384,8 +476,11 @@ class GitStateTest(unittest.TestCase):
         self.assertEqual((state_file, confirmed["state"]), validate_resume(self.root, self.manifest))
 
     def test_head_adoption_cli_requires_preview_then_confirmation(self) -> None:
+        baseline = self.root / "operator-notes.txt"
+        baseline.write_text("original notes", encoding="utf-8")
         state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)
         accepted_head = self._commit_backlog_change("Runner fix committed")
+        baseline.write_text("updated notes", encoding="utf-8")
         output = io.StringIO()
 
         with patch.object(Path, "cwd", return_value=self.root), redirect_stdout(output):
@@ -398,7 +493,11 @@ class GitStateTest(unittest.TestCase):
         self.assertEqual(accepted_head, preview["current_head"])
         self.assertFalse(preview["checkpoint_written"])
         self.assertEqual("Runner fix committed", preview["commits_to_accept"][0]["subject"])
-        self.assertIn("later push may send", preview["warning"])
+        self.assertEqual("operator-notes.txt", preview["baseline_changes_to_accept"][0]["path"])
+        self.assertEqual("modified", preview["baseline_changes_to_accept"][0]["status"])
+        self.assertTrue(preview["working_tree_matches_after_head_adoption"])
+        self.assertIn("may be pushed later", preview["warning"])
+        self.assertIn("remain untracked", preview["warning"])
 
         output = io.StringIO()
         with patch.object(Path, "cwd", return_value=self.root), redirect_stdout(output):
@@ -415,8 +514,19 @@ class GitStateTest(unittest.TestCase):
         confirmed = json.loads(output.getvalue())
         self.assertEqual(0, confirm_exit)
         self.assertEqual("checkpoint_head_accepted", confirmed["status"])
+        self.assertEqual(preview["baseline_changes_to_accept"], confirmed["accepted_baseline_changes"])
         self.assertEqual(accepted_head, confirmed["state"]["expected_head"])
         self.assertEqual((state_file, confirmed["state"]), validate_resume(self.root, self.manifest))
+
+    def test_head_adoption_rejects_baseline_paths_that_are_now_tracked(self) -> None:
+        baseline = self.root / "operator-notes.txt"
+        baseline.write_text("original notes", encoding="utf-8")
+        create_initial_checkpoint(self.root, self.manifest)
+        self._commit_backlog_change("Runner fix committed")
+        self._git("add", "operator-notes.txt")
+
+        with self.assertRaisesRegex(RunnerError, "no longer untracked"):
+            preview_current_head_adoption(self.root, self.manifest)
 
     def test_sequence_cancellation_requires_confirmation_and_preserves_git_state(self) -> None:
         state_file, initial_state = create_initial_checkpoint(self.root, self.manifest)

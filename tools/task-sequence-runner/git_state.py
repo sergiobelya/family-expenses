@@ -493,7 +493,15 @@ def preview_current_state_adoption(
 def preview_current_head_adoption(
     root: Path,
     manifest: TaskManifest,
-) -> tuple[Path, dict[str, Any], tuple[dict[str, str], ...], tuple[str, ...], GitSnapshot, str]:
+) -> tuple[
+    Path,
+    dict[str, Any],
+    tuple[dict[str, str], ...],
+    tuple[str, ...],
+    GitSnapshot,
+    str,
+    tuple[dict[str, str | None], ...],
+]:
     state_file, state = read_checkpoint(root, manifest)
     if state["phase"] not in HEAD_ADOPTION_PHASES:
         raise RunnerError("Checkpoint adoption blocked: HEAD cannot be adopted during commit, push, or completed phases.")
@@ -509,7 +517,13 @@ def preview_current_head_adoption(
         allowed_branches.add(state["target_branch"])
     if snapshot.branch not in allowed_branches:
         raise RunnerError("Checkpoint adoption blocked: current branch differs from the checkpoint.")
-    _assert_original_untracked_baseline_unchanged(state, snapshot)
+    for path in state["untracked_baseline"]:
+        if _is_generated_python_bytecode_path(path) or path in snapshot.untracked_hashes:
+            continue
+        if (root / path).exists() or (root / path).is_symlink():
+            raise RunnerError(
+                "Checkpoint adoption blocked: a baseline path still exists but is no longer untracked."
+            )
 
     expected_head = state["expected_head"]
     if not _is_full_object_id(expected_head):
@@ -543,9 +557,11 @@ def preview_current_head_adoption(
         path for path in state["untracked_baseline"] if not _is_generated_python_bytecode_path(path)
     }
     working_tree_paths = tuple(path for path in snapshot.changed_paths if path not in baseline_paths)
+    baseline_changes = _untracked_baseline_changes(state, snapshot)
     token_payload = {
         "checkpoint": state,
         "commits": commits,
+        "baseline_changes": baseline_changes,
         "manifest_sha256": manifest.sha256,
         "snapshot": {
             "branch": snapshot.branch,
@@ -553,28 +569,89 @@ def preview_current_head_adoption(
             "push_remote": snapshot.push_remote,
             "remote_fingerprints": snapshot.remote_fingerprints,
             "state_sha256": snapshot.state_sha256,
+            "untracked_hashes": snapshot.untracked_hashes,
         },
     }
     token_bytes = json.dumps(token_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     confirmation_token = hashlib.sha256(token_bytes).hexdigest()
-    return state_file, state, tuple(commits), working_tree_paths, snapshot, confirmation_token
+    return state_file, state, tuple(commits), working_tree_paths, snapshot, confirmation_token, baseline_changes
 
 
 def adopt_current_head(
     root: Path,
     manifest: TaskManifest,
     confirmation_token: str,
-) -> tuple[Path, dict[str, Any], tuple[dict[str, str], ...], tuple[str, ...], bool]:
-    state_file, state, commits, working_tree_paths, snapshot, current_token = preview_current_head_adoption(root, manifest)
-    if confirmation_token != current_token:
+) -> tuple[
+    Path,
+    dict[str, Any],
+    tuple[dict[str, str], ...],
+    tuple[str, ...],
+    bool,
+    tuple[dict[str, str | None], ...],
+]:
+    (
+        state_file,
+        state,
+        commits,
+        working_tree_paths,
+        snapshot,
+        current_token,
+        baseline_changes,
+    ) = preview_current_head_adoption(root, manifest)
+    if not hmac.compare_digest(confirmation_token, current_token):
         raise RunnerError("HEAD or working tree changed after the adoption preview; review a fresh preview first.")
 
-    working_tree_matches_checkpoint = snapshot.state_sha256 == state["git_state_sha256"]
+    if inspect_git(root) != snapshot:
+        raise RunnerError("Git state changed while confirming HEAD adoption; review a fresh preview first.")
+
+    stable_baseline = [
+        path
+        for path in state["untracked_baseline"]
+        if not _is_generated_python_bytecode_path(path) and path in snapshot.untracked_hashes
+    ]
+    state["untracked_baseline"] = stable_baseline
+    state["untracked_baseline_sha256"] = {
+        path: snapshot.untracked_hashes[path] for path in stable_baseline
+    }
     state["expected_head"] = snapshot.head
+    if not working_tree_paths:
+        state["git_state_sha256"] = snapshot.state_sha256
     state["last_step"] = "operator_adopt_head"
     state["last_result"] = "checkpoint_head_accepted"
+    working_tree_matches_checkpoint = state["git_state_sha256"] == snapshot.state_sha256
     write_checkpoint(state_file, state)
-    return state_file, state, commits, working_tree_paths, working_tree_matches_checkpoint
+    return (
+        state_file,
+        state,
+        commits,
+        working_tree_paths,
+        working_tree_matches_checkpoint,
+        baseline_changes,
+    )
+
+
+def _untracked_baseline_changes(
+    state: dict[str, Any],
+    snapshot: GitSnapshot,
+) -> tuple[dict[str, str | None], ...]:
+    baseline_hashes = state["untracked_baseline_sha256"]
+    changes: list[dict[str, str | None]] = []
+    for path in sorted(baseline_hashes):
+        if _is_generated_python_bytecode_path(path):
+            continue
+        previous_hash = baseline_hashes[path]
+        current_hash = snapshot.untracked_hashes.get(path)
+        if current_hash == previous_hash:
+            continue
+        changes.append(
+            {
+                "path": path,
+                "status": "deleted" if current_hash is None else "modified",
+                "previous_sha256": previous_hash,
+                "current_sha256": current_hash,
+            }
+        )
+    return tuple(changes)
 
 
 def _assert_original_untracked_baseline_unchanged(state: dict[str, Any], snapshot: GitSnapshot) -> None:

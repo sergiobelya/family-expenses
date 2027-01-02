@@ -27,7 +27,8 @@ from runner_lock import sequence_lock
 
 
 HEAD_ADOPTION_WARNING = (
-    "Accepted commits become ancestors of the task branch; a later push may send commits not already on the remote."
+    "Accepted commits become ancestors of the task branch and may be pushed later; "
+    "accepted baseline files remain untracked and are not staged."
 )
 
 
@@ -110,16 +111,20 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.adopt_current_head:
             if arguments.confirm_head_adopt is not None:
                 with sequence_lock(root):
-                    state_file, state, commits, working_tree_paths, working_tree_matches = adopt_current_head(
-                        root,
-                        manifest,
-                        arguments.confirm_head_adopt,
-                    )
+                    (
+                        state_file,
+                        state,
+                        commits,
+                        working_tree_paths,
+                        working_tree_matches,
+                        baseline_changes,
+                    ) = adopt_current_head(root, manifest, arguments.confirm_head_adopt)
                 _print_json(
                     {
                         "status": "checkpoint_head_accepted",
                         "checkpoint": _display_path(root, state_file),
                         "accepted_commits": list(commits),
+                        "accepted_baseline_changes": list(baseline_changes),
                         "working_tree_paths": list(working_tree_paths),
                         "working_tree_matches_checkpoint": working_tree_matches,
                         "warning": HEAD_ADOPTION_WARNING,
@@ -127,9 +132,15 @@ def main(argv: list[str] | None = None) -> int:
                     }
                 )
             else:
-                state_file, state, commits, working_tree_paths, snapshot, confirmation_token = (
-                    preview_current_head_adoption(root, manifest)
-                )
+                (
+                    state_file,
+                    state,
+                    commits,
+                    working_tree_paths,
+                    snapshot,
+                    confirmation_token,
+                    baseline_changes,
+                ) = preview_current_head_adoption(root, manifest)
                 _print_json(
                     {
                         "status": "head_adoption_preview",
@@ -137,8 +148,10 @@ def main(argv: list[str] | None = None) -> int:
                         "checkpoint_head": state["expected_head"],
                         "current_head": snapshot.head,
                         "commits_to_accept": list(commits),
+                        "baseline_changes_to_accept": list(baseline_changes),
                         "working_tree_paths": list(working_tree_paths),
                         "working_tree_matches_checkpoint": snapshot.state_sha256 == state["git_state_sha256"],
+                        "working_tree_matches_after_head_adoption": not working_tree_paths,
                         "warning": HEAD_ADOPTION_WARNING,
                         "confirmation_token": confirmation_token,
                         "confirmation_command": (
