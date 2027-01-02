@@ -20,7 +20,10 @@ jobs:
     changes:
         runs-on: ubuntu-latest
         outputs:
+            php: ${{ steps.filter.outputs.php }}
             postgres: ${{ steps.filter.outputs.postgres }}
+            python: ${{ steps.filter.outputs.python }}
+            translations: ${{ steps.filter.outputs.translations }}
         steps:
             -   uses: actions/checkout@v7
                 with:
@@ -31,6 +34,21 @@ jobs:
                 with:
                     base: ${{ github.ref }}
                     filters: |
+                        php:
+                            - 'src/**'
+                            - '**/*.php'
+                            - 'composer.json'
+                            - 'composer.lock'
+                            - 'symfony.lock'
+                            - 'Dockerfile'
+                            - 'compose.yaml'
+                            - 'config/**'
+                            - 'phpstan.neon'
+                            - 'psalm.xml'
+                            - 'phpunit*.xml'
+                            - '.php-cs-fixer.dist.php'
+                            - '.github/actions/setup-php-app/**'
+                            - '.github/workflows/ci.yml'
                         postgres:
                             - 'src/**/Domain/Entity/**'
                             - 'src/**/Repository/**'
@@ -49,8 +67,14 @@ jobs:
                             - 'Dockerfile'
                             - 'composer.json'
                             - 'composer.lock'
+                        python:
+                            - 'tools/task-sequence-runner/**'
+                        translations:
+                            - 'translations/**'
 
     build:
+        needs: changes
+        if: ${{ needs.changes.outputs.php == 'true' || needs.changes.outputs.postgres == 'true' || needs.changes.outputs.translations == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
@@ -98,7 +122,8 @@ jobs:
                     overwrite: true
 
     static-analysis:
-        needs: build
+        needs: [ build, changes ]
+        if: ${{ needs.changes.outputs.php == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -119,15 +144,9 @@ jobs:
                 if: ${{ !cancelled() }}
                 run: docker compose run --rm -T php-app vendor/bin/php-cs-fixer check --diff --no-interaction
 
-            -   name: Lint translations
-                if: ${{ !cancelled() }}
-                run: |
-                    for locale in uk en pl ru; do
-                      docker compose run --rm -T php-app bin/console lint:translations --locale="$locale"
-                    done
-
     psalm:
-        needs: build
+        needs: [ build, changes ]
+        if: ${{ needs.changes.outputs.php == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -137,7 +156,8 @@ jobs:
                 run: docker compose run --rm -T php-app vendor/bin/psalm --no-cache --output-format=github
 
     architecture:
-        needs: build
+        needs: [ build, changes ]
+        if: ${{ needs.changes.outputs.php == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -151,7 +171,8 @@ jobs:
                 run: docker compose run --rm -T php-app composer architecture:check
 
     phpunit:
-        needs: build
+        needs: [ build, changes ]
+        if: ${{ needs.changes.outputs.php == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -159,6 +180,38 @@ jobs:
             -   uses: ./.github/actions/setup-php-app
             -   name: PHPUnit
                 run: docker compose run --rm -T php-app vendor/bin/phpunit
+
+    python-tests:
+        needs: changes
+        if: ${{ needs.changes.outputs.python == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            -   uses: actions/checkout@v7
+
+            -   uses: actions/setup-python@v6
+                with:
+                    python-version: '3.x'
+
+            -   name: Python task-sequence runner tests
+                run: |
+                    mkdir -p var
+                    python -m unittest discover -s tools/task-sequence-runner/tests -v
+
+    translations:
+        needs: [ build, changes ]
+        if: ${{ needs.changes.outputs.translations == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            -   uses: actions/checkout@v7
+            -   uses: ./.github/actions/setup-php-app
+
+            -   name: Lint translations
+                run: |
+                    for locale in uk en pl ru; do
+                      docker compose run --rm -T php-app bin/console lint:translations --locale="$locale"
+                    done
 
     postgres-integration:
         needs: [ build, changes ]
@@ -178,24 +231,57 @@ jobs:
 
     ci:
         if: ${{ always() }}
-        needs: [ changes, static-analysis, psalm, architecture, phpunit, postgres-integration ]
+        needs: [ changes, build, static-analysis, psalm, architecture, phpunit, postgres-integration, python-tests, translations ]
         runs-on: ubuntu-latest
         steps:
             -   name: All checks passed
                 env:
                     CHANGES_RESULT: ${{ needs.changes.result }}
                     POSTGRES_REQUIRED: ${{ needs.changes.outputs.postgres }}
+                    PHP_REQUIRED: ${{ needs.changes.outputs.php }}
+                    PYTHON_REQUIRED: ${{ needs.changes.outputs.python }}
+                    TRANSLATIONS_REQUIRED: ${{ needs.changes.outputs.translations }}
+                    BUILD_REQUIRED: ${{ needs.changes.outputs.php == 'true' || needs.changes.outputs.postgres == 'true' || needs.changes.outputs.translations == 'true' }}
+                    BUILD_RESULT: ${{ needs.build.result }}
                     STATIC_ANALYSIS_RESULT: ${{ needs.static-analysis.result }}
                     PSALM_RESULT: ${{ needs.psalm.result }}
                     ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
                     PHPUNIT_RESULT: ${{ needs.phpunit.result }}
                     POSTGRES_RESULT: ${{ needs.postgres-integration.result }}
+                    PYTHON_RESULT: ${{ needs.python-tests.result }}
+                    TRANSLATIONS_RESULT: ${{ needs.translations.result }}
                 run: |
                     [ "$CHANGES_RESULT" = "success" ]
-                    [ "$STATIC_ANALYSIS_RESULT" = "success" ]
-                    [ "$PSALM_RESULT" = "success" ]
-                    [ "$ARCHITECTURE_RESULT" = "success" ]
-                    [ "$PHPUNIT_RESULT" = "success" ]
+
+                    if [ "$BUILD_REQUIRED" = "true" ]; then
+                        [ "$BUILD_RESULT" = "success" ]
+                    else
+                        [ "$BUILD_RESULT" = "skipped" ]
+                    fi
+
+                    if [ "$PHP_REQUIRED" = "true" ]; then
+                        [ "$STATIC_ANALYSIS_RESULT" = "success" ]
+                        [ "$PSALM_RESULT" = "success" ]
+                        [ "$ARCHITECTURE_RESULT" = "success" ]
+                        [ "$PHPUNIT_RESULT" = "success" ]
+                    else
+                        [ "$STATIC_ANALYSIS_RESULT" = "skipped" ]
+                        [ "$PSALM_RESULT" = "skipped" ]
+                        [ "$ARCHITECTURE_RESULT" = "skipped" ]
+                        [ "$PHPUNIT_RESULT" = "skipped" ]
+                    fi
+
+                    if [ "$PYTHON_REQUIRED" = "true" ]; then
+                        [ "$PYTHON_RESULT" = "success" ]
+                    else
+                        [ "$PYTHON_RESULT" = "skipped" ]
+                    fi
+
+                    if [ "$TRANSLATIONS_REQUIRED" = "true" ]; then
+                        [ "$TRANSLATIONS_RESULT" = "success" ]
+                    else
+                        [ "$TRANSLATIONS_RESULT" = "skipped" ]
+                    fi
 
                     if [ "$POSTGRES_REQUIRED" = "true" ]; then
                         [ "$POSTGRES_RESULT" = "success" ]
